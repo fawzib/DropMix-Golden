@@ -1,6 +1,6 @@
 # How the offline build works
 
-[Builder.java](../builder/Builder.java) is the build entry point. On both platforms the bundled Java runtime compiles it directly from source. The normal build has no Python dependencies or network steps. See the [Golden 1.2.1 screenshot guide](../README.md#install-and-play) for the player experience.
+[Builder.java](../builder/Builder.java) is the build entry point. On both platforms the bundled Java runtime compiles it directly from source. The normal build has no Python dependencies or network steps. See the [Golden screenshot guide](../README.md#install-and-play) for the player experience.
 
 1. Check the SHA-256 hashes of the original APK and compiler tools. Generate `BuildConfig.RELEASE_TAG` from [VERSION](../VERSION), compile it with the [launcher sources](../launcher/) using Java 8 compatibility and convert the result to `classes2.dex` with D8.
 2. Read [layout.tsv](../builder/layout.tsv). Each row gives the source, ZIP compression method, expected SHA-256 and path of an APK entry. The builder copies 230 entries from the original APK, applies 146 entries from the compatibility patch, edits four native libraries and adds the compiled launcher. After verifying these inputs, it applies [board.tsv](../builder/board.tsv) to the manifest and both `libil2cpp.so` files and checks their final hashes.
