@@ -35,7 +35,7 @@ To verify setup, run `adb logcat -d -s DropMixSetup:I` after a clean install and
 
 Golden 1.2.3 introduced [Swaps and Update in the header](../docs/screenshots/swaps-button.png). Starting with 1.2.4, [Golden.java](../launcher/Golden.java) shows both controls only on the home screen. Swaps keeps its enabled count and Update appears to its left when available. Both positions scale with the centered game area and leave room for the board battery indicator beside Help.
 
-The development build adds **About** at the far left of the same home bar. [About.java](../launcher/About.java) draws the page offline and opens links through Android only when tapped. Its version label and release notes URL use the same `BuildConfig.RELEASE_TAG` as setup and the updater. Set [VERSION](../VERSION) once per release. Android’s package version still identifies the original game.
+Golden 1.2.5 adds [**About**](../docs/screenshots/about.png) at the far left of the same home bar. [About.java](../launcher/About.java) draws the page offline and opens links through Android only when tapped. Its version label and release notes URL use the same `BuildConfig.RELEASE_TAG` as setup and the updater. Set [VERSION](../VERSION) once per release. Android’s package version still identifies the original game.
 
 [The ARM patches](board.py) publish a visibility flag at offset `0x40004` in the private scan map, immediately after the two card tables. At the end of each `MenuController.Update`, Unity checks that the splash has finished, the main menu is current and its top bar is active. A popup, board search or board firmware prompt hides the controls. Android reads the flag while the game is in the foreground and hides the entire row, including its touch targets, when the flag clears.
 
