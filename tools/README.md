@@ -1,6 +1,6 @@
 # How the offline build works
 
-[Builder.java](../builder/Builder.java) is the build entry point. On both platforms the bundled Java runtime compiles it directly from source. The normal build has no Python dependencies or network steps. See the [Golden 1.2 screenshot guide](../README.md#install-and-play) for the player experience.
+[Builder.java](../builder/Builder.java) is the build entry point. On both platforms the bundled Java runtime compiles it directly from source. The normal build has no Python dependencies or network steps. See the [Golden 1.2.1 screenshot guide](../README.md#install-and-play) for the player experience.
 
 1. Check the SHA-256 hashes of the original APK and compiler tools. Compile the five [launcher sources](../launcher/) with Java 8 compatibility and convert them to `classes2.dex` with D8. This includes the installer and in-game swap interface in both signing modes.
 2. Read [layout.tsv](../builder/layout.tsv). Each row gives the source, ZIP compression method, expected SHA-256 and path of an APK entry. The builder copies 230 entries from the original APK, applies 146 entries from the compatibility patch, edits four native libraries and adds the compiled launcher. After verifying these inputs, it applies [board.tsv](../builder/board.tsv) to the manifest and both `libil2cpp.so` files and checks their final hashes.
@@ -9,7 +9,7 @@
 
 ## Reproducing a signed release
 
-This checkout reproduces the [signed reference build](../builder/release.sha256) with the updated card preview. The default build works offline without a keystore. It writes the same ZIP entries in the same order with fixed timestamps and Android's four-byte alignment field. After the final content file, it replaces the generated ZIP directory with [the end of the signed reference APK](../builder/release-tail.bin). This contains padding, the three v1 signature files, the APK signing block and the original ZIP directory. The [F-Droid reproducible build documentation](https://f-droid.org/docs/Reproducible_Builds/) describes the same principle of verifying an independent rebuild with upstream signatures.
+This checkout reproduces the [**Golden 1.2.1 release APK**](https://github.com/fawzib/DropMix-Golden/releases/tag/1.2.1). The default build works offline without a keystore. It writes the same ZIP entries in the same order with fixed timestamps and Android's four-byte alignment field. After the final content file, it replaces the generated ZIP directory with [the end of the signed reference APK](../builder/release-tail.bin). This contains padding, the three v1 signature files, the APK signing block and the original ZIP directory. The [F-Droid reproducible build documentation](https://f-droid.org/docs/Reproducible_Builds/) describes the same principle of verifying an independent rebuild with upstream signatures.
 
 The builder requires the complete file to match [the release SHA-256](../builder/release.sha256) and runs `apksigner verify --verbose --print-certs`. If any bytes change, the release build stops. There is no fallback to a new signing key. The [public certificate](../docs/DropMix-Golden.pem) can identify the signer, but it cannot sign changes.
 
