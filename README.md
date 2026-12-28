@@ -2,13 +2,19 @@
 
 [![Windows and Linux builds](https://github.com/fawzib/DropMix-Golden/actions/workflows/check.yml/badge.svg)](https://github.com/fawzib/DropMix-Golden/actions/workflows/check.yml)
 
-**[Download DropMix Golden as a ZIP](https://github.com/fawzib/DropMix-Golden/archive/refs/heads/main.zip)** · [What it fixes](#what-it-fixes) · [Original files and credits](#original-files-and-credits)
+**[Download DropMix Golden 1.0 for Android (APK, 752 MB)](https://github.com/fawzib/DropMix-Golden/releases/download/1.0/DropMix-Golden.apk)** · [Release notes and checksum](https://github.com/fawzib/DropMix-Golden/releases/tag/1.0)
 
-Build a single **DropMix 1.9.0 APK** for Android from one repository download. The ZIP includes the original APK, expansion, card library, compatibility fixes and build tools for Windows and Linux. Once you have the ZIP, you can disconnect from the internet. The build and first-launch setup both work offline.
+DropMix Golden packages **DropMix 1.9.0**, the expansion, the card library and Android compatibility fixes in one APK. Download it on your phone and [follow the installation steps](#install-and-play). The first launch sets up the game offline.
+
+[Build from source](#build-the-apk) · [What it fixes](#what-it-fixes) · [Board pairing](#board-pairing) · [Troubleshooting](#troubleshooting) · [Credits](#original-files-and-credits)
+
+[![Buy me a coffee](docs/buy-me-a-coffee.svg)](https://buymeacoffee.com/fawzib)
 
 ## Build the APK
 
-1. **Download the ZIP** above and extract the entire folder. Choose a short path such as `C:\DropMix` on Windows. The archive contains nearly 10,000 game files, so extraction can take a few minutes.
+If you downloaded the release APK, skip to [Install and play](#install-and-play). To build your own copy offline, the repository ZIP includes the original APK, expansion, card library, patches and build tools.
+
+1. **[Download the repository ZIP](https://github.com/fawzib/DropMix-Golden/archive/refs/heads/main.zip)** and extract the entire folder. Choose a short path such as `C:\DropMix` on Windows. The archive contains nearly 10,000 game files, so extraction can take a few minutes.
 2. **Run the script** for your computer. Leave the window open while it compiles, packs, signs and verifies the APK.
 3. When you see **Ready**, copy **`output/DropMix-Golden.apk`** to your phone. This is the only file your phone needs.
 
@@ -25,7 +31,7 @@ Allow about **5 GB free on the computer** for the ZIP, extracted folder, build a
 2. Launch **DropMix**. Keep it open while **Preparing DropMix** installs the expansion and card files into the app’s own folders. Later launches reuse those files. There’s no manual copying into `Android/obb` or `Android/data`.
 3. For board play, switch on Bluetooth and location services. Allow location **while using the app** when prompted. The original board discovery code uses this permission.
 
-**Keep the `keys/` folder private and backed up.** The first build creates a signing key and its password on your computer. Reuse both files for updates, including after extracting a newer ZIP. Android can reject an update if the existing installation has a different signing key. Back up any saves you need before uninstalling an older copy.
+**Updating an existing installation?** Android requires the same signing key for updates. If you built your own APK, keep your `keys/` folder private and back it up. Reuse both files when rebuilding from a newer ZIP. The published APK and local builds use different keys. Back up any saves you need before uninstalling an older copy.
 
 ## What it fixes
 
@@ -47,6 +53,17 @@ The library is available offline. A collection can still show **0/420** until yo
 
 ## Troubleshooting
 
+### Board pairing
+
+If the board won’t connect, check the batteries, turn on Bluetooth and location services, and allow DropMix to use location while the app is open. If it still won’t pair, try this sequence on the board.
+
+1. Press the **DropMix** button once.
+2. Press and hold it for **five seconds**, until a slot turns **blue**.
+3. Release the button, then quickly press it **four times**. Look for **flashing green lights**.
+4. Open your phone’s **Bluetooth settings**. If DropMix appears in the paired devices list, select it and tap **Forget** or **Unpair**. Return to **DropMix** and reconnect through the game.
+
+### Installation and startup
+
 | Symptom | What to try |
 | --- | --- |
 | Script stops with a missing file or checksum mismatch | Extract the entire repository to a new, short local path. Check that your archive program reported no errors. Keep all three OBB parts in place. |
@@ -54,7 +71,6 @@ The library is available offline. A collection can still show **0/420** until yo
 | Linux reports “Permission denied” | Extract onto a local filesystem that allows executables and run `bash build.sh`. |
 | Android reports a conflicting package | Rebuild with the original `keys/` folder if you have it. Removing a differently signed installation can erase its local saves. |
 | First launch was interrupted | Free space, reopen the app and choose **Try again** if prompted. |
-| Board won’t connect | Check the board batteries, Bluetooth, location services and the app’s foreground location permission. |
 | Blank text or a crash remains | [Report your device model, Android version and affected screen](https://github.com/fawzib/DropMix-Golden/issues/new). Remove personal paths and identifiers. Never attach your signing files. |
 
 ## Original files and credits
