@@ -53,6 +53,15 @@ public final class Prepare extends Activity implements Library.Listener {
         credit.setText("Packaged by Fawzi");
         credit.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         setContentView(box);
+        TextView version=new TextView(this);
+        version.setText(BuildConfig.RELEASE_TAG);
+        version.setContentDescription("DropMix Golden "+BuildConfig.RELEASE_TAG);
+        version.setTextSize(12);
+        version.setTextColor(0xffb2bad3);
+        FrameLayout.LayoutParams corner=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.RIGHT);
+        corner.rightMargin=dp(16);
+        corner.bottomMargin=dp(12);
+        addContentView(version,corner);
         screenStarted=SystemClock.uptimeMillis();
         begin();
     }

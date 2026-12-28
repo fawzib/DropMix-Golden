@@ -17,6 +17,7 @@ jobs:
     timeout-minutes: 25
     outputs:
       digest: ${{ steps.verify.outputs.digest }}
+      version: ${{ steps.verify.outputs.version }}
     strategy:
       fail-fast: false
       matrix:
@@ -48,6 +49,7 @@ jobs:
           git check-ignore -q keys/signing.password
           git diff --exit-code --stat
           echo "digest=sha256:$(cut -d ' ' -f1 builder/release.sha256)" >> "$GITHUB_OUTPUT"
+          echo "version=$(tr -d '[:space:]' < VERSION)" >> "$GITHUB_OUTPUT"
 
   publish:
     if: github.event_name == 'workflow_dispatch' && inputs.publish_draft_id != '' && github.ref == 'refs/heads/main'
@@ -63,6 +65,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DRAFT_ID: ${{ inputs.publish_draft_id }}
           DIGEST: ${{ needs.build.outputs.digest }}
+          VERSION: ${{ needs.build.outputs.version }}
         shell: bash
         run: |
           set -euo pipefail
@@ -72,6 +75,10 @@ jobs:
           draft=$(gh api "$release")
           tag=$(jq -er '.tag_name' <<<"$draft")
           [[ "$tag" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]
+          [[ "$tag" == "$VERSION" ]] || {
+            echo "::error::The draft tag must match the Golden version built from VERSION."
+            exit 1
+          }
           [[ "$(gh api "$repo/git/ref/tags/$tag" --jq .object.sha)" == "$GITHUB_SHA" ]] || {
             echo "::error::The release tag must point to the verified main commit."
             exit 1

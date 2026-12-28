@@ -79,8 +79,15 @@ public class Builder {
         String classes = Files.createDirectory(work.resolve("classes")).toString();
         String jar = work.resolve("installer.jar").toString();
         String stubs = "vendor/android-stubs.jar";
+        // Signing happens before tagging, and offline builds have no Git history.
+        String tag = Files.readString(Path.of("VERSION"), US_ASCII).strip();
+        if (!tag.matches("[0-9]+[.][0-9]+([.][0-9]+)?"))
+            throw new IOException("VERSION must contain a numeric X.Y or X.Y.Z release tag.");
+        Path config = Files.writeString(work.resolve("BuildConfig.java"),
+                "package com.hasbro.dropmix.preservation;\n" +
+                "final class BuildConfig { static final String RELEASE_TAG = \"" + tag + "\"; }\n", US_ASCII);
         run(null, "javac", "-encoding", "UTF-8", "--release", "8", "-classpath", stubs,
-                "-d", classes, "launcher/Prepare.java", "launcher/Library.java", "launcher/Swaps.java",
+                "-d", classes, config.toString(), "launcher/Prepare.java", "launcher/Library.java", "launcher/Swaps.java",
                 "launcher/CardArt.java", "launcher/Golden.java");
         run(null, "jar", "cf", jar, "-C", classes, ".");
         run(null, "java", "-Xmx512m", "-cp", "vendor/d8.jar", "com.android.tools.r8.D8",

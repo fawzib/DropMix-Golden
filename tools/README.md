@@ -2,14 +2,14 @@
 
 [Builder.java](../builder/Builder.java) is the build entry point. On both platforms the bundled Java runtime compiles it directly from source. The normal build has no Python dependencies or network steps. See the [Golden 1.2.1 screenshot guide](../README.md#install-and-play) for the player experience.
 
-1. Check the SHA-256 hashes of the original APK and compiler tools. Compile the five [launcher sources](../launcher/) with Java 8 compatibility and convert them to `classes2.dex` with D8. This includes the installer and in-game swap interface in both signing modes.
+1. Check the SHA-256 hashes of the original APK and compiler tools. Generate `BuildConfig.RELEASE_TAG` from [VERSION](../VERSION), compile it with the [launcher sources](../launcher/) using Java 8 compatibility and convert the result to `classes2.dex` with D8.
 2. Read [layout.tsv](../builder/layout.tsv). Each row gives the source, ZIP compression method, expected SHA-256 and path of an APK entry. The builder copies 230 entries from the original APK, applies 146 entries from the compatibility patch, edits four native libraries and adds the compiled launcher. After verifying these inputs, it applies [board.tsv](../builder/board.tsv) to the manifest and both `libil2cpp.so` files and checks their final hashes.
 3. Join the three parts of the expansion in memory. Check its SHA-256 and stream it with the [ordered card list](../builder/cards.txt) into an uncompressed `assets/dropmix.pack` entry. The pack contains a big-endian file count followed by the name, byte length, CRC32 and bytes of each file. The completed pack must match the reference SHA-256.
 4. Verify all 382 payload entries. The default build also checks the complete APK hash and requires one verified signer matching the original Golden certificate before replacing `output/DropMix-Golden.apk`.
 
 ## Reproducing a signed release
 
-This checkout reproduces the [**Golden 1.2.1 release APK**](https://github.com/fawzib/DropMix-Golden/releases/tag/1.2.1). The default build works offline without a keystore. It writes the same ZIP entries in the same order with fixed timestamps and Android's four-byte alignment field. After the final content file, it replaces the generated ZIP directory with [the end of the signed reference APK](../builder/release-tail.bin). This contains padding, the three v1 signature files, the APK signing block and the original ZIP directory. The [F-Droid reproducible build documentation](https://f-droid.org/docs/Reproducible_Builds/) describes the same principle of verifying an independent rebuild with upstream signatures.
+Use the source from the [matching release tag](https://github.com/fawzib/DropMix-Golden/releases) to reproduce a signed APK. The default build works offline without a keystore. It writes the same ZIP entries in the same order with fixed timestamps and Android's four-byte alignment field. After the final content file, it replaces the generated ZIP directory with [the end of the signed reference APK](../builder/release-tail.bin). This contains padding, the three v1 signature files, the APK signing block and the original ZIP directory. The [F-Droid reproducible build documentation](https://f-droid.org/docs/Reproducible_Builds/) describes the same principle of verifying an independent rebuild with upstream signatures.
 
 The builder requires the complete file to match [the release SHA-256](../builder/release.sha256) and runs `apksigner verify --verbose --print-certs`. If any bytes change, the release build stops. There is no fallback to a new signing key. The [public certificate](../docs/DropMix-Golden.pem) can identify the signer, but it cannot sign changes.
 
@@ -17,7 +17,7 @@ For modified packages and older self-signed installations, `build.bat --local` o
 
 ## First-launch installer
 
-On the phone, [Prepare.java](../launcher/Prepare.java) reads the bundled pack before starting Unity. [Library.java](../launcher/Library.java) checks the installed library and reuses intact files across compatible updates.
+On the phone, [Prepare.java](../launcher/Prepare.java) reads the bundled pack before starting Unity. The lower-right corner shows the Golden release tag even when offline. Android settings still show the original game's version. [Library.java](../launcher/Library.java) checks the installed library and reuses intact files across compatible updates.
 
 The [first-launch screenshots](../README.md#first-launch) show the progress bar and the home screen that opens when setup finishes.
 
@@ -131,7 +131,7 @@ The following steps are only for developers changing the compatibility patch. Th
 - The reference was decoded and rebuilt with [Apktool 3.0.3](https://apktool.org/). The functions in [patches.py](patches.py) update the decoded manifest, smali, native libraries and font textures. Pass the decoded APK’s `lib/` directory to `patch_native` so it can update both ARM architectures. [UnityPy](https://github.com/K0lb3/UnityPy) was used to read and rewrite the Unity textures.
 - To export the base compatibility patch from a reviewed reference APK **before applying the board edits**, run `python tools/make_patch.py path/to/reviewed.apk` with Python 3.11+ from the repository root. This regenerates the patch, layout and card list locally. Review the diff before committing. Never commit the reference APK or private keys.
 - To regenerate the manifest and native scan edits after reviewing [board.py](board.py), run `uv run --with keystone-engine==0.9.2 python tools/board.py`. Review the changed offsets and hashes in [board.tsv](../builder/board.tsv). The end-user builder reads this file directly.
-- When editing any launcher source, review the compiled `classes2.dex` and update its reference hash in the layout. The builder intentionally rejects unreviewed changes to the shipped payload.
+- Before building a new release, set [VERSION](../VERSION) to the planned GitHub tag (`X.Y` or `X.Y.Z`). Changes to this file or any launcher source require reviewing the compiled `classes2.dex` and updating its reference hash in [layout.tsv](../builder/layout.tsv).
 - To check sign-in behavior, launch with Google Play services enabled, open Collection, return to the main menu and repeat. Confirm that the collection loads each time, with no profile picker or stuck sign-in screen. Repeat after reopening the app.
 
 ### Release signing
@@ -142,7 +142,7 @@ The default offline build reproduces the existing release. To sign a **new** APK
 2. Signing starts automatically when the owner dispatches the workflow on `main`. Only the owner can rerun it. The job builds offline in a container, checks the keystore against the original certificate, signs the APK, verifies its signer and compares it byte for byte with an independent rebuild. It cannot publish a release.
 3. Download the signed artifact within seven days. Extract it outside the checkout. Copy its `output/DropMix-Golden.apk` to a new `output/<version>/` folder. Copy `builder/release-tail.bin` and `builder/release.sha256` to the same paths in the reviewed checkout. Run the default build and `python tools/export_release.py --verify output/<version>/DropMix-Golden.apk` with Python 3.11+. Compare the APK checksum with the workflow summary and update the README.
 4. Install the previous GitHub APK on an emulator, create test data, then run `adb install -r output/<version>/DropMix-Golden.apk`. Verify that the original installation time and data survive the update.
-5. Commit the public release metadata and documentation. Push a lightweight version tag such as `1.2.1` on the release commit at the tip of `main`. Upload only the verified versioned APK to a stable GitHub draft for this tag.
+5. Commit the public release metadata and documentation. Push the lightweight tag from [VERSION](../VERSION) on the release commit at the tip of `main`. Upload only the verified versioned APK to a stable GitHub draft for this tag. Publishing rejects a draft whose tag differs from the version shown during setup.
 6. Run **Actions → Offline builds → Run workflow** on `main` with the numeric draft ID from the GitHub API. Both systems must reproduce the signed APK. The publishing job checks the tag, asset name and GitHub SHA-256 before publishing the draft. Leave the ID blank to run checks only. Pushes and pull requests never publish a release.
 
 #### Recovery and offline signing
