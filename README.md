@@ -4,10 +4,9 @@
 
 **DropMix Golden brings DropMix 1.9.0 to modern Android.** One APK includes the game expansion, card art and audio. The first time you open it, Golden sets up the library offline and starts the game automatically.
 
-| Version | How to get it |
-| --- | --- |
-| **1.1 · Public release** | [Download DropMix-Golden.apk](https://github.com/fawzib/DropMix-Golden/releases/latest/download/DropMix-Golden.apk) (about 752 MB) · [Phone shortcut](https://tinyurl.com/dropmix-golden) · [Release notes and SHA-256](https://github.com/fawzib/DropMix-Golden/releases/latest). This version has no Swaps menu. |
-| **1.2 · Test build** | Use the test APK or [build this checkout](#build-the-apk) to swap cards and whole sets in the game. This build is unpublished. [Check a swap on your board](#test-a-swap-on-your-board). |
+**[Download DropMix Golden 1.2](https://github.com/fawzib/DropMix-Golden/releases/download/1.2/DropMix-Golden.apk)** (APK, about 752 MB) · [Phone shortcut](https://tinyurl.com/dropmix-golden) · [Release notes and SHA-256](https://github.com/fawzib/DropMix-Golden/releases/tag/1.2)
+
+**New in 1.2** — Swap [two cards](#in-game-card-swaps) or [whole sets](#swap-a-whole-set) without leaving the game. Save your swaps, turn them on or off and [try them on your board](#test-a-swap-on-your-board).
 
 [Install and play](#install-and-play) · [First launch](#first-launch) · [Card swaps](#in-game-card-swaps) · [Whole sets](#swap-a-whole-set) · [Saved swaps](#toggle-or-undo-swaps)
 
@@ -18,14 +17,14 @@
 ## Install and play
 
 1. Leave about **3 GB free** on the Android device. Open **DropMix-Golden.apk** in your file manager and follow Android’s prompts.
-2. Launch **DropMix**. Keep the app open through [first launch](#first-launch). Once the game opens, you can browse the library offline. In the 1.2 test build, you can also set up swaps.
+2. Launch **DropMix**. Keep the app open through [first launch](#first-launch). Once the game opens, you can browse the library and set up swaps offline.
 3. To play with a board, turn on Bluetooth and location services. Allow location **while using the app** so DropMix can find the board. You’ll need a compatible DropMix board and physical cards.
 
 **Updating an existing installation?** Keep DropMix installed to preserve your progress and saved swaps. Open the APK signed with the same key and choose **Update**. Android may still show **1.9.0**, the original game’s version.
 
 | Your existing installation | Which 1.2 APK to use |
 | --- | --- |
-| GitHub 1.0 or 1.1, or a matching rebuild | The default `DropMix-Golden.apk` from [this build](#build-the-apk). |
+| GitHub 1.0 or 1.1, or a matching rebuild | [Download the 1.2 APK](https://github.com/fawzib/DropMix-Golden/releases/download/1.2/DropMix-Golden.apk) or use the [default build](#build-the-apk). |
 | Earlier `DropMix-Golden-InGame.apk` test copy | The matching locally signed test update, also named `DropMix-Golden.apk`. Check with the person who supplied the test copy if Android reports a conflict. |
 | Your own signed build | [Rebuild with your original key](#personal-builds-and-forks). |
 
@@ -37,13 +36,13 @@
 | --- | --- |
 | [![Preparing DropMix unpacking card art and audio at 80%](docs/screenshots/first-launch.png)](docs/screenshots/first-launch.png) | [![DropMix home screen with the translucent Swaps button on the right edge in Golden 1.2](docs/screenshots/swaps-button.png)](docs/screenshots/swaps-button.png) |
 
-Golden checks all **9,938 files** before opening the game. When you update from an earlier test build, allow extra time for a one-time check. Later launches check file sizes and recheck changed files. Golden restores missing or damaged files directly from the APK. If you see **Setup paused**, check that at least **800 MB** is still free and tap **Try again**.
+Golden checks all **9,938 files** before opening the game. When you update from 1.0 or 1.1, allow extra time for a one-time check. Later launches check file sizes and recheck changed files. Golden restores missing or damaged files directly from the APK. If you see **Setup paused**, check that at least **800 MB** is still free and tap **Try again**.
 
 **Collection says 0/420?** That counter tracks the cards you’ve added to your collection. The 1.2 **Swaps** browser can already show all **440 cards**, including Baffler and Promo.
 
 ## In-game card swaps
 
-**In the 1.2 test build**, choose two cards to exchange their artwork, song, part and **scoring power** in play. The swap works both ways and stays on this device. You can change it inside the game without editing files, rebuilding the APK or restarting.
+Choose two cards to exchange their artwork, song, part and **scoring power** in play. The swap works both ways and stays on this device. You can change it inside the game without editing files, rebuilding the APK or restarting.
 
 The game looks up the replacement when you place the card on the board. Golden uses [local audio](tools/README.md#offline-card-audio) for both starter and expansion cards. The updated audio behavior still needs confirmation on a physical board.
 
@@ -155,7 +154,7 @@ Compare the result with the **APK SHA-256** in the [release notes for your versi
 | Linux | `sha256sum DropMix-Golden.apk` |
 | macOS | `shasum -a 256 DropMix-Golden.apk` |
 
-**[Golden 1.2 test APK SHA-256](builder/release.sha256)** for the default build with the release certificate. A locally signed APK has a different checksum.
+**[Golden 1.2 APK SHA-256](builder/release.sha256)** applies to the GitHub download and the default build. A locally signed APK has a different checksum.
 
 ```text
 1237f896f1860add707bd5778d0104912c1387f546e35fb50068c2c4d7e81a12
@@ -171,7 +170,7 @@ apksigner verify --verbose --print-certs DropMix-Golden.apk
 
 Look for `Verifies` and `Number of signers: 1`. Compare the full `Signer #1 certificate SHA-256 digest` with the fingerprint below. The [public signing certificate](docs/DropMix-Golden.pem) identifies the signer across releases. The file checksum above changes with each new APK.
 
-**Signing certificate SHA-256 for Golden 1.0, 1.1 and the default 1.2 test build**
+**Signing certificate SHA-256 for Golden 1.0, 1.1 and 1.2**
 
 ```text
 351533df78c5c88abe4ee5d0ceba0eeb6d67ed827d9e6b82d40fbb5fc9645ef7
@@ -181,9 +180,9 @@ If verification fails or a claimed official release has a different checksum or 
 
 ## Build the APK
 
-**The default build reproduces the signed APK for this checkout byte for byte.** The 1.2 test build includes in-game swaps. It uses the same certificate as the GitHub releases. The builder checks the entire APK against the [reference checksum](builder/release.sha256) using public signature data. No private signing key is needed.
+**The default build reproduces the signed Golden 1.2 APK byte for byte.** The builder uses public signature data and checks the entire APK against the [reference checksum](builder/release.sha256). No private signing key is needed.
 
-1. **Use the complete project folder** for the version you want. For the current public build, [download the repository ZIP](https://github.com/fawzib/DropMix-Golden/archive/refs/heads/main.zip) and extract it. Choose a short path such as `C:\DropMix` on Windows. The archive contains nearly 10,000 game files, so extraction can take a few minutes.
+1. **Use the complete project folder** for the version you want. For Golden 1.2, [download the source ZIP](https://github.com/fawzib/DropMix-Golden/archive/refs/tags/1.2.zip) and extract it. Choose a short path such as `C:\DropMix` on Windows. The archive contains nearly 10,000 game files, so extraction can take a few minutes.
 2. **Run the script** for your computer. Leave the window open while it compiles, packs and verifies the APK.
 3. When you see **Ready**, copy **`output/DropMix-Golden.apk`** to your phone. This is the only file your phone needs.
 
@@ -208,7 +207,7 @@ The [first-launch installer](launcher/Prepare.java) checks the length and CRC of
 
 ### Android 16 and 17
 
-On Android 17 emulators, both the default and locally signed 1.2 test APKs updated their matching 1.1 installations and reused the game files. The swap interface was checked at 1440 × 720 and 1480 × 924.
+On Android 17 emulators, both the default and locally signed 1.2 APKs updated their matching 1.1 installations and reused the game files. The swap interface was checked at 1440 × 720 and 1480 × 924.
 
 Golden 1.1 reached readable menus on **Android 16 and 17 emulators** with ARM64 translation and 4 KB memory pages. Android 17 testing included offline startup and the collection screens. On Android 16 the app reused installed content after relaunch. These tests do not establish support for every GPU, native 16 KB device or physical board.
 
@@ -236,10 +235,10 @@ If the board won’t connect, check the batteries, turn on Bluetooth and locatio
 | Linux reports “Permission denied” | Extract onto a local filesystem that allows executables and run `bash build.sh`. |
 | Android reports a conflicting package | Use the default build for GitHub installations. For a self-signed copy, use `--local` with the original `keys/` folder. Uninstalling can erase local saves. |
 | First launch was interrupted | Free space, reopen the app and choose **Try again** if prompted. |
-| Google Play Games repeatedly asks you to choose a profile | Update to [Golden 1.1](https://github.com/fawzib/DropMix-Golden/releases/tag/1.1) or later or rebuild with your original signing files. You can leave your Google Play Games settings unchanged. |
+| Google Play Games repeatedly asks you to choose a profile | Update to [Golden 1.2](https://github.com/fawzib/DropMix-Golden/releases/tag/1.2) or rebuild with your original signing files. You can leave your Google Play Games settings unchanged. |
 | No Swaps button | Check that you installed Golden 1.2. The button appears when the game finishes loading the card catalog. |
-| Saved shows On but the game still shows or plays the original card | Earlier test APKs could miss physical board scans. Install the matching 1.2 test update and [compare Off and On using the same card](#test-a-swap-on-your-board). |
-| The replacement appears but stays silent or asks to download | Update to the latest matching 1.2 test APK, fully close the app and reopen it from the launcher. Let the file check finish, then lift and replace the card. You can keep your saved swaps. If it still happens, note the two card IDs and game mode. |
+| Saved shows On but the game still shows or plays the original card | Earlier test APKs could miss physical board scans. [Install the matching 1.2 update](#install-and-play) and [compare Off and On using the same card](#test-a-swap-on-your-board). |
+| The replacement appears but stays silent or asks to download | [Update to 1.2](#install-and-play), fully close the app and reopen it from the launcher. Let the file check finish, then lift and replace the card. You can keep your saved swaps. If it still happens, note the two card IDs and game mode. |
 | Blank text or a crash remains | [Report your device model, Android version and affected screen](https://github.com/fawzib/DropMix-Golden/issues/new). Remove personal paths and identifiers. Never attach your signing files. |
 
 ## Original files and credits

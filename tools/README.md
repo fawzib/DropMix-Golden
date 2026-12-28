@@ -9,7 +9,7 @@
 
 ## Reproducing a signed release
 
-This checkout reproduces the **unpublished 1.2 test APK**. The default build works offline without a keystore. It writes the same ZIP entries in the same order with fixed timestamps and Android's four-byte alignment field. After the final content file, it replaces the generated ZIP directory with [the end of the signed reference APK](../builder/release-tail.bin). This contains padding, the three v1 signature files, the APK signing block and the original ZIP directory. The [F-Droid reproducible build documentation](https://f-droid.org/docs/Reproducible_Builds/) describes the same principle of verifying an independent rebuild with upstream signatures.
+This checkout reproduces the [**Golden 1.2 release APK**](https://github.com/fawzib/DropMix-Golden/releases/tag/1.2). The default build works offline without a keystore. It writes the same ZIP entries in the same order with fixed timestamps and Android's four-byte alignment field. After the final content file, it replaces the generated ZIP directory with [the end of the signed reference APK](../builder/release-tail.bin). This contains padding, the three v1 signature files, the APK signing block and the original ZIP directory. The [F-Droid reproducible build documentation](https://f-droid.org/docs/Reproducible_Builds/) describes the same principle of verifying an independent rebuild with upstream signatures.
 
 The builder requires the complete file to match [the release SHA-256](../builder/release.sha256) and runs `apksigner verify --verbose --print-certs`. If any bytes change, the release build stops. There is no fallback to a new signing key. The [public certificate](../docs/DropMix-Golden.pem) can identify the signer, but it cannot sign changes.
 

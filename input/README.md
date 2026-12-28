@@ -13,7 +13,7 @@ The builder joins parts `.001`, `.002` and `.003` in memory. The first two parts
 
 The original archive included device caches and player-specific files. Only the expansion and CardAssets tree are used. The local install creates its own application data.
 
-## What you see in the Golden 1.2 test build
+## What you see in Golden 1.2
 
 On [first launch](../README.md#first-launch), **Preparing DropMix** unpacks the expansion and 9,937 card files from the APK. The phone needs only `DropMix-Golden.apk`. Leave the files in this folder on the build computer.
 
