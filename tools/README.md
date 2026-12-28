@@ -33,15 +33,13 @@ To verify setup, run `adb logcat -d -s DropMixSetup:I` after a clean install and
 
 ## Header and update checks
 
-The first release with these controls needs a manual update over the previous GitHub APK. The published 1.2.2 build still has the draggable Swaps button. In the new launcher, [Golden.java](../launcher/Golden.java) places Swaps and its enabled count in the header. Update has its own fixed spot to the left. Both positions scale with the centered game area and leave room for the close button in Collection and High Scores.
+Starting with Golden 1.2.3, [Golden.java](../launcher/Golden.java) places Swaps and its enabled count in the [game header](../docs/screenshots/swaps-button.png). Update has its own fixed spot to the left. Both positions scale with the centered game area and leave room for the close button in Collection and High Scores. Players on 1.2.2 or earlier need to [install the APK manually](https://github.com/fawzib/DropMix-Golden/wiki/Install-and-update#choose-the-right-update) to get these controls.
 
 [Updater.java](../launcher/Updater.java) waits for Unity to hide its splash screen. Five seconds later it makes one background check per game launch. Resuming the game and returning from Android settings reuse the same check. An offline launch, a timeout, an incomplete release, a different signing certificate or a version that is already current produces no update UI. Setup, the card library and gameplay still work offline.
 
 [Release.java](../launcher/Release.java) compares the numeric Golden tag with [GitHub's latest stable release](https://api.github.com/repos/fawzib/DropMix-Golden/releases/latest). It requires an uploaded `DropMix-Golden.apk` with a matching versioned URL, size and SHA-256 digest. Tapping the icon shows the version and download size. **Later** leaves the icon available and reuses those details.
 
 Only **Update** in the dialog starts a download. The app checks the file size, digest, package ID and single original signer in private storage. On Android 8 and later the player may need to allow installs from DropMix. The app stages the verified file in an Android install session and asks for confirmation. It discards incomplete files and never uninstalls the existing app. Allow room for both the download and the staged copy.
-
-When releasing, check the new header on phones and tablets and replace the old Swaps screenshot with a capture of the signed release. Update the README and the wiki pages **Install and update**, **Board pairing**, **Saved swaps** and **Troubleshooting** with the new location and update flow. Keep the public guides matched to the published version.
 
 ## Live card swaps
 
@@ -151,6 +149,8 @@ The following steps are only for developers changing the compatibility patch. Th
 ### Release signing
 
 The default offline build reproduces the existing release. To sign a **new** APK, the repository owner runs [Sign release APK](../.github/workflows/sign.yml). Only the signing step receives the protected environment secrets. Ordinary pushes, pull requests and the publishing job have no access to them.
+
+[Offline builds](../.github/workflows/check.yml) runs on Windows and Linux. Development pushes and pull requests use `--release-input` to verify every packaged file, then discard the temporary output. This lets you check the app before the new signature exists. A branch push that changes either `builder/release-tail.bin` or `builder/release.sha256`, a tag push or a manual run must reproduce the exact signed APK and verify its certificate. Run the workflow manually with the draft ID blank to check a signed build without publishing.
 
 1. Review the app changes, the expected payload hashes and the signing workflow on `main`. Open [Actions → Sign release APK](https://github.com/fawzib/DropMix-Golden/actions/workflows/sign.yml) and choose **Run workflow** on `main`. For a test without any downloadable files, select **Test signing and the offline rebuild without uploading any files**.
 2. Signing starts automatically when the owner dispatches the workflow on `main`. Only the owner can rerun it. The job builds offline in a container, checks the keystore against the original certificate, signs the APK, verifies its signer and compares it byte for byte with an independent rebuild. It cannot publish a release.
