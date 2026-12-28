@@ -11,7 +11,8 @@ ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "builder"
 APK = ROOT / "input/DropMix_1.9.0_dbg-sig.apk"
 CARDS = ROOT / "input/android/data/com.hasbro.dropmix/files/CardAssets"
-NATIVE = ("lib/arm64-v8a/libunity.so", "lib/arm64-v8a/libfmod.so")
+NATIVE = ("lib/arm64-v8a/libunity.so", "lib/arm64-v8a/libfmod.so",
+          "lib/arm64-v8a/libil2cpp.so", "lib/armeabi-v7a/libil2cpp.so")
 EXPECTED = "28581557a6840c7f09770bab5d13b7c88326be7b0c7b7f22b4568e87e037eb5c"
 
 
@@ -27,7 +28,7 @@ def export(reference):
             ZipFile(BUILD / "patch.zip", "w") as patch:
         for name in NATIVE:
             base.extract(name, tmp)
-        patch_native(Path(tmp) / "lib/arm64-v8a")
+        patch_native(Path(tmp) / "lib")
         for entry in golden.infolist():
             name = entry.filename
             if name.startswith("META-INF/"):

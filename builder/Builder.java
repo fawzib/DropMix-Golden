@@ -84,7 +84,7 @@ public class Builder {
     static void edit(byte[] data, int at, String before, String after) throws IOException {
         byte[] replacement = HEX.parseHex(after);
         if (before.length() != after.length() || !before.equals(HEX.formatHex(data, at, at + replacement.length)))
-            throw new IOException("Unexpected ARM64 instruction at " + Integer.toHexString(at));
+            throw new IOException("Unexpected native instruction at " + Integer.toHexString(at));
         System.arraycopy(replacement, 0, data, at, replacement.length);
     }
 
@@ -98,6 +98,10 @@ public class Builder {
             case "lib/arm64-v8a/libfmod.so" ->
                 // Check the ARM64 ASIMD feature bit instead of the ARMv7 NEON bit.
                 edit(data, 0xdbe98, "d57b0094a0002037e003132a", "d57b0094a0000837e003132a");
+            // In PlayGamesClientFactory, fall through to DummyClient on both ABIs.
+            // It completes the sign-in callback with false without opening Google UI.
+            case "lib/arm64-v8a/libil2cpp.so" -> edit(data, 0x151c8e4, "40020036", "1f2003d5");
+            case "lib/armeabi-v7a/libil2cpp.so" -> edit(data, 0x12ac208, "1200001a", "00f020e3");
             default -> throw new IOException("Unrecognized library " + name);
         }
         return data;

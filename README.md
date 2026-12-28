@@ -18,6 +18,7 @@ On your Android phone, open **[tinyurl.com/dropmix-golden](https://tinyurl.com/d
 
 | Problem | What Golden changes |
 | --- | --- |
+| Google Play Games keeps asking you to sign in when you open Collection or Cards | Builds from this source keep DropMix signed out, so you can browse locally without choosing a Google profile. This change only affects DropMix. |
 | Menu icons appear but labels and other text are blank | Converts all nine TextMesh Pro font textures from Alpha8 to RGBA32 so affected devices can display the text. The conversion preserves the shape and opacity of every glyph. |
 | Startup stalls at the splash screen with FMOD error 41 | Corrects how the ARM64 audio engine checks for CPU support so FMOD can initialize. The original mixer and card audio stay intact. |
 | Unity crashes when Android connects to a service | Uses [SamuelZoladz’s callback fix](https://github.com/SulidSanke/PlayLink_Patch/pull/1) to pass the two arguments that older Unity expects when Android supplies three. |
@@ -60,7 +61,9 @@ The [first-launch installer](launcher/Prepare.java) checks the length and CRC of
 
 The reference package reached readable menus on **Android 16 and 17 emulators** with ARM64 translation and 4 KB memory pages. Android 17 testing included offline startup and the collection screens. On Android 16 the app reused installed content after relaunch. These tests do not establish support for every GPU, native 16 KB device or physical board.
 
-The library is available offline. A collection can still show **0/420** until you add cards. Board play requires a compatible DropMix board and physical cards. Discontinued online services and Google Play Games sign-in may remain unavailable.
+During testing of the sign-in fix, the Android 17 emulator twice hit Unity’s “16GB of memory” error at startup. After an emulator reboot, Collection opened four times with networking enabled, including once after resuming the app. No Google Play Games prompt appeared.
+
+The library is available offline. A collection can still show **0/420** until you add cards. Board play requires a compatible DropMix board and physical cards. Builds from this source disable Google Play Games sign-in. Discontinued online services may remain unavailable.
 
 ## Troubleshooting
 
@@ -82,6 +85,7 @@ If the board won’t connect, check the batteries, turn on Bluetooth and locatio
 | Linux reports “Permission denied” | Extract onto a local filesystem that allows executables and run `bash build.sh`. |
 | Android reports a conflicting package | Rebuild with the original `keys/` folder if you have it. Removing a differently signed installation can erase its local saves. |
 | First launch was interrupted | Free space, reopen the app and choose **Try again** if prompted. |
+| Google Play Games repeatedly asks you to choose a profile | Golden 1.0 can retry sign-in when you open Collection. Try **Back** to dismiss the prompt. To keep your local progress, install the fix as an update signed with the same key. |
 | Blank text or a crash remains | [Report your device model, Android version and affected screen](https://github.com/fawzib/DropMix-Golden/issues/new). Remove personal paths and identifiers. Never attach your signing files. |
 
 ## Original files and credits

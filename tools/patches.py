@@ -152,7 +152,7 @@ def replace_bytes(data, offset, before, after):
 def patch_native(lib):
     # The two sites identified by PlayLink's Unity high-memory fix in this APK.
     # Preserve the original destination and leave allocator arithmetic intact.
-    unity = lib / "libunity.so"
+    unity = lib / "arm64-v8a/libunity.so"
     data = bytearray(unity.read_bytes())
     for offset in (0x16DAE8, 0x16DD8C):
         replace_bytes(data, offset, "a1010054", "0d000014")
@@ -160,10 +160,21 @@ def patch_native(lib):
 
     # FMOD checks bit 4 like ARMv7. The bundled ARM64 detector reports ASIMD
     # at bit 1. Keep the conditional branch and use the ARM64 feature bit.
-    fmod = lib / "libfmod.so"
+    fmod = lib / "arm64-v8a/libfmod.so"
     data = bytearray(fmod.read_bytes())
     replace_bytes(data, 0xDBE98, "d57b0094a0002037e003132a", "d57b0094a0000837e003132a")
     fmod.write_bytes(data)
+
+    # PlayGamesClientFactory.GetPlatformPlayGamesClient: NOP the branch to
+    # AndroidClient so the plugin's DummyClient completes sign-in as signed out.
+    for abi, offset, branch, nop in (
+        ("arm64-v8a", 0x151C8E4, "40020036", "1f2003d5"),
+        ("armeabi-v7a", 0x12AC208, "1200001a", "00f020e3"),
+    ):
+        il2cpp = lib / abi / "libil2cpp.so"
+        data = bytearray(il2cpp.read_bytes())
+        replace_bytes(data, offset, branch, nop)
+        il2cpp.write_bytes(data)
 
 
 def patch_fonts(folder):
