@@ -2,13 +2,17 @@
 
 [![Windows and Linux builds](https://github.com/fawzib/DropMix-Golden/actions/workflows/check.yml/badge.svg)](https://github.com/fawzib/DropMix-Golden/actions/workflows/check.yml)
 
-**[Download DropMix Golden for Android (APK, about 752 MB)](https://github.com/fawzib/DropMix-Golden/releases/latest/download/DropMix-Golden.apk)** · [Release notes and checksum](https://github.com/fawzib/DropMix-Golden/releases/latest)
+**[Download DropMix Golden for Android (APK, about 752 MB)](https://github.com/fawzib/DropMix-Golden/releases/latest/download/DropMix-Golden.apk)** · [Release notes and SHA-256](https://github.com/fawzib/DropMix-Golden/releases/latest)
 
 On your Android phone, open **[tinyurl.com/dropmix-golden](https://tinyurl.com/dropmix-golden)** to download the latest APK directly.
 
-**DropMix Golden patches DropMix 1.9.0 for modern Android.** It restores missing menu text, fixes an audio startup failure that can leave the game stuck on the splash screen, and addresses two Unity crashes.
+**DropMix Golden patches DropMix 1.9.0 for modern Android.** Each APK includes the expansion and card library, so the game can set up offline.
 
-[Install the APK on your phone](#install-and-play) or [build it offline on Windows or Linux](#build-the-apk). On first launch, Golden installs the expansion and card library directly from the APK, even without an internet connection.
+**[New in Golden 1.1](https://github.com/fawzib/DropMix-Golden/releases/tag/1.1)** — Cards and Collection open without repeated Google Play Games prompts. This release also fixes a startup crash on some 64-bit Android devices that reported a “16GB of memory” error.
+
+**Already using the GitHub release of 1.0?** Open the new `DropMix-Golden.apk` and choose **Update**. Leave the existing app installed to keep your local progress. Android may still show **1.9.0**, the original game's version.
+
+[Install the APK on your phone](#install-and-play) or [build it offline on Windows or Linux](#build-the-apk).
 
 [What it fixes](#what-it-fixes) · [Android 16 and 17 tests](#android-16-and-17) · [Board pairing](#board-pairing) · [Troubleshooting](#troubleshooting) · [Credits](#original-files-and-credits)
 
@@ -18,11 +22,11 @@ On your Android phone, open **[tinyurl.com/dropmix-golden](https://tinyurl.com/d
 
 | Problem | What Golden changes |
 | --- | --- |
-| Google Play Games keeps asking you to sign in when you open Collection or Cards | Builds from this source keep DropMix signed out, so you can browse locally without choosing a Google profile. This change only affects DropMix. |
+| Google Play Games keeps asking you to sign in when you open Collection or Cards | Golden 1.1 keeps DropMix signed out, so you can browse locally without choosing a Google profile. Other games are unaffected. |
 | Menu icons appear but labels and other text are blank | Converts all nine TextMesh Pro font textures from Alpha8 to RGBA32 so affected devices can display the text. The conversion preserves the shape and opacity of every glyph. |
 | Startup stalls at the splash screen with FMOD error 41 | Corrects how the ARM64 audio engine checks for CPU support so FMOD can initialize. The original mixer and card audio stay intact. |
 | Unity crashes when Android connects to a service | Uses [SamuelZoladz’s callback fix](https://github.com/SulidSanke/PlayLink_Patch/pull/1) to pass the two arguments that older Unity expects when Android supplies three. |
-| Unity stops with a “16GB of memory” error | Builds from this source expand Unity’s ARM64 address table from 5 to 16 entries. The error can occur even on phones with less than 16 GB of RAM because it depends on where Android places allocations. |
+| Unity stops with a “16GB of memory” error | Golden 1.1 expands Unity’s ARM64 address table from 5 to 16 entries. The error can occur even on phones with less than 16 GB of RAM because it depends on where Android places allocations. |
 | The game requests unnecessary permissions | Removes requests for account, phone-state and broad storage access. Skips Unity’s automatic background-location request while keeping foreground location for board discovery. |
 | Two ARM64 libraries use 4 KB alignment | Asks Android to extract the libraries at install time and enables page-size compatibility mode. Devices with 16 KB memory pages still need testing. |
 
@@ -49,7 +53,9 @@ Allow about **5 GB free on the computer** for the ZIP, extracted folder, build a
 2. Launch **DropMix**. Keep it open while **Preparing DropMix** installs the expansion and card files into the app’s own folders. There’s no manual copying into `Android/obb` or `Android/data`.
 3. For board play, switch on Bluetooth and location services. Allow location **while using the app** when prompted. The original board discovery code uses this permission.
 
-**Updating an existing installation?** Android requires the same signing key for updates. If you built your own APK, keep your `keys/` folder private and back it up. Reuse both files when rebuilding from a newer ZIP. The published APK and local builds use different keys. Back up any saves you need before uninstalling an older copy.
+**Updating from GitHub?** The published 1.0 and 1.1 APKs use the same signing key. Install 1.1 over 1.0. If Android reports a package conflict, stop before uninstalling. Removing the app can erase your local saves.
+
+**Updating a build you made yourself?** Copy both files from your original `keys/` folder into the same folder in the new source tree before building. Keep a private backup. Android requires the same signing key for updates, and the GitHub release uses a different key from a typical local build.
 
 ### Offline setup and verification
 
@@ -63,7 +69,7 @@ The reference package reached readable menus on **Android 16 and 17 emulators** 
 
 Before the address table change, startup failed twice on Android 17 with Unity’s “16GB of memory” error. The [ARM64 regression test](tools/test_unity.py) reproduces the failure in Golden 1.0 and verifies that the expanded table handles the same allocation. With both fixes installed and Google Play services enabled, Collection opened three times on the Android 17 emulator, including once after resuming the game. No profile picker appeared.
 
-The library is available offline. A collection can still show **0/420** until you add cards. Board play requires a compatible DropMix board and physical cards. Builds from this source disable Google Play Games sign-in. Discontinued online services may remain unavailable.
+The library is available offline. A collection can still show **0/420** until you add cards. Board play requires a compatible DropMix board and physical cards. Golden 1.1 disables Google Play Games sign-in. Discontinued online services may remain unavailable.
 
 ## Troubleshooting
 
@@ -85,7 +91,7 @@ If the board won’t connect, check the batteries, turn on Bluetooth and locatio
 | Linux reports “Permission denied” | Extract onto a local filesystem that allows executables and run `bash build.sh`. |
 | Android reports a conflicting package | Rebuild with the original `keys/` folder if you have it. Removing a differently signed installation can erase its local saves. |
 | First launch was interrupted | Free space, reopen the app and choose **Try again** if prompted. |
-| Google Play Games repeatedly asks you to choose a profile | Golden 1.0 can retry sign-in when you open Collection. Try **Back** to dismiss the prompt. To keep your local progress, install the fix as an update signed with the same key. |
+| Google Play Games repeatedly asks you to choose a profile | Update to [Golden 1.1](https://github.com/fawzib/DropMix-Golden/releases/tag/1.1) or rebuild with your original signing files. You can leave your Google Play Games settings unchanged. |
 | Blank text or a crash remains | [Report your device model, Android version and affected screen](https://github.com/fawzib/DropMix-Golden/issues/new). Remove personal paths and identifiers. Never attach your signing files. |
 
 ## Original files and credits
