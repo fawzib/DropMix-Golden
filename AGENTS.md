@@ -1,4 +1,6 @@
-# DropMix Golden release rules
+# DropMix Golden
+
+## Release rules
 
 - For installs, previews and updates, supply the release-signed `DropMix-Golden.apk`. Never hand out a personal APK as an update to a GitHub installation. Identify the installed build before providing an update for a legacy test copy.
 - Keep package `com.hasbro.dropmix` and the original release certificate. Its SHA-256 is `351533df78c5c88abe4ee5d0ceba0eeb6d67ed827d9e6b82d40fbb5fc9645ef7`. Never change the expected fingerprint to make a build pass. Never generate a replacement release key.
@@ -6,3 +8,11 @@
 - Import only the verified APK and its two public reference files from the signing run. For offline recovery, follow the private `RELEASE.local.md` if available. Stop if the original signer is unavailable.
 - Before uploading, run the default build and `python tools/export_release.py --verify output/<version>/DropMix-Golden.apk`. Test an in-place update over the previous GitHub APK on a disposable Android emulator without uninstalling or clearing data.
 - Upload only the verified versioned APK to a draft. Use the [verified publishing workflow](.github/workflows/check.yml) on the tagged main commit. It checks GitHub's uploaded digest against the rebuilt APK before publishing. Never bypass a failed check by publishing manually.
+
+## README and wiki
+
+- Before finishing a change, check the [live wiki](https://github.com/fawzib/DropMix-Golden/wiki) and README for affected instructions, examples, screenshots and links. Update the pages that need it, including Home and the sidebar when navigation changes.
+- Keep the README short and visual. Show the download, real in-game screenshots, setup steps and update warning. Put detailed guides and reference material in the wiki.
+- Reuse [existing screenshots](docs/screenshots/) in both places. Use relative image paths in the README and raw GitHub URLs pinned to a matching release tag in the wiki. Add descriptive alt text and avoid duplicate image files.
+- The wiki has its own Git repository at `https://github.com/fawzib/DropMix-Golden.wiki.git`. Fetch the latest pages before editing, preserve other contributors’ changes and verify published links and images. A push to `main` does not update the wiki.
+- Keep public instructions aligned with the released APK. After a release, check the version, download links, screenshots and [verification table](https://github.com/fawzib/DropMix-Golden/wiki/Verify-the-APK#check-the-file) against the published GitHub asset.
