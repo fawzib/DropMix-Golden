@@ -9,7 +9,7 @@
 
 ## Reproducing a signed release
 
-This checkout reproduces the [**Golden 1.2 release APK**](https://github.com/fawzib/DropMix-Golden/releases/tag/1.2). The default build works offline without a keystore. It writes the same ZIP entries in the same order with fixed timestamps and Android's four-byte alignment field. After the final content file, it replaces the generated ZIP directory with [the end of the signed reference APK](../builder/release-tail.bin). This contains padding, the three v1 signature files, the APK signing block and the original ZIP directory. The [F-Droid reproducible build documentation](https://f-droid.org/docs/Reproducible_Builds/) describes the same principle of verifying an independent rebuild with upstream signatures.
+This checkout reproduces the [signed reference build](../builder/release.sha256) with the updated card preview. The default build works offline without a keystore. It writes the same ZIP entries in the same order with fixed timestamps and Android's four-byte alignment field. After the final content file, it replaces the generated ZIP directory with [the end of the signed reference APK](../builder/release-tail.bin). This contains padding, the three v1 signature files, the APK signing block and the original ZIP directory. The [F-Droid reproducible build documentation](https://f-droid.org/docs/Reproducible_Builds/) describes the same principle of verifying an independent rebuild with upstream signatures.
 
 The builder requires the complete file to match [the release SHA-256](../builder/release.sha256) and runs `apksigner verify --verbose --print-certs`. If any bytes change, the release build stops. There is no fallback to a new signing key. The [public certificate](../docs/DropMix-Golden.pem) can identify the signer, but it cannot sign changes.
 
@@ -36,6 +36,8 @@ To verify setup, run `adb logcat -d -s DropMixSetup:I` after a clean install and
 Golden 1.2 uses [Golden.java](../launcher/Golden.java) to add the [Swaps menu](../README.md#in-game-card-swaps) to the game window. [Swaps.java](../launcher/Swaps.java) reads all 440 original catalog entries. Pairs and on/off settings live in app preferences. The APK contains no preset pairs.
 
 ### Card art and set matching
+
+The card preview joins each printed card to its source by Source CID. The printed card supplies the set, number, part and scoring power. The source supplies the artwork, artist, illustrator, instruments, tempo, bars, key, mode, genre and year. Wild cards list distinct instruments. Missing values stay hidden. Baffler omits the set total because its 16 cards have nonconsecutive printed numbers through #20.
 
 The browser groups cards by Series Icon and sorts each set by Series Index. The source table in `level0.split4` maps Source CID to the matching Image field, including FX cards and alternate names. [CardArt.java](../launcher/CardArt.java) reads the first and last LZ4 blocks of the installed UnityFS texture to locate its 256×256 ETC1 mip. The 30 original set symbols come from the corresponding `i_<series>` textures in Golden's shared assets. Android decodes thumbnails on a background thread and caches up to 48 of them. The tests compare every mip with UnityPy and check the ID, set number and power search filters against each catalog entry. No extra image pack or network connection is required.
 

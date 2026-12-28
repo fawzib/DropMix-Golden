@@ -11,10 +11,20 @@ public final class Swaps {
     public static final class Card {
         public final int cti, number;
         public final String title, artist, type, power, id, playlist, category, season, search, art, icon;
+        public final String performer, illustrator, instruments, key, tempo, bars, genre, year;
 
-        Card(List<String> row, Map<String, String> images) {
+        Card(List<String> row, List<String> source) {
             cti = Integer.parseInt(row.get(2));
-            art = images.get(row.get(1));
+            art = source.get(5);
+            performer = source.get(1);
+            illustrator = source.get(4);
+            bars = source.get(7);
+            // Wild cards have four parts, sometimes using the same instrument.
+            instruments = names(source.subList(9, 13));
+            genre = names(Arrays.asList(source.get(13).split(" ")));
+            year = source.get(14);
+            tempo = source.get(19);
+            key = (source.get(20).replace('b', '♭') + " " + source.get(21)).trim();
             type = row.get(13);
             title = row.get("FX".equals(type) ? 11 : 12);
             artist = "FX".equals(type) ? "FX" : row.get(11);
@@ -28,6 +38,35 @@ public final class Swaps {
             season = row.get(10);
             search = (title + " " + artist + " " + type + " " + id + " " + id.replace(" ", "")
                     + " " + icon + " " + playlist + " " + category).toLowerCase(Locale.ROOT);
+        }
+
+        private static String names(List<String> values) {
+            StringBuilder result = new StringBuilder();
+            for (String value : new LinkedHashSet<>(values)) {
+                if (value.isEmpty()) continue;
+                if (result.length() > 0) result.append(", ");
+                switch (value) {
+                    case "Vocal": value = "Vocals"; break;
+                    case "genre_danceelec": value = "Dance / Electronic"; break;
+                    case "genre_hiphop": value = "Hip-hop"; break;
+                    case "genre_rnb": value = "R&B"; break;
+                    case "genre_fx": value = "FX"; break;
+                    default:
+                        if (value.startsWith("genre_") && value.length() > 6)
+                            value = Character.toUpperCase(value.charAt(6)) + value.substring(7);
+                }
+                result.append(value);
+            }
+            return result.toString();
+        }
+
+        public String series() {
+            return category + (season.isEmpty() || "0".equals(season) ? "" : "  ·  Season " + season);
+        }
+
+        public String position(int setSize) {
+            // Baffler's printed numbering is sparse and goes up to #20 across 16 cards.
+            return "#" + number + ("baffler".equals(icon) ? "" : " of " + setSize);
         }
 
         // Keep numeric filters separate from free text so "Power 1" cannot
@@ -121,30 +160,32 @@ public final class Swaps {
     }
 
     public Swaps(InputStream first, InputStream second, InputStream level) throws IOException {
-        Map<String, String> images = artwork(level);
-        read(first, images, 854704);
-        read(second, images, 221156, 283948);
+        Map<String, List<String>> sources = sources(level);
+        read(first, sources, 854704);
+        read(second, sources, 221156, 283948);
         if (cards.size() != 440) throw new IOException("Incomplete card list");
         for (List<Card> set : sets.values()) Collections.sort(set, (a, b) -> a.number - b.number);
     }
 
-    // The source table in level0.split4 links Source CID to the actual
-    // artwork filename. Deriving names from songs would miss FX and aliases.
-    private static Map<String, String> artwork(InputStream level) throws IOException {
+    // Join by Source CID, since different parts of a song can have different
+    // artwork and instruments. Only preview fields survive catalog loading.
+    private static Map<String, List<String>> sources(InputStream level) throws IOException {
         byte[] bytes = new byte[221768];
         new DataInputStream(level).readFully(bytes);
         ByteBuffer buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
-        Map<String, String> images = new HashMap<>();
+        Map<String, List<String>> sources = new HashMap<>();
         int count = buf.getInt(4716), pos = 4720;
         for (int i = 0; i < count; i++) {
             int length = buf.getInt(pos);
             String line = new String(bytes, pos + 4, length, UTF_8);
             List<String> fields = parse(line);
-            if (i == 0 && !"Image".equals(fields.get(5))) throw new IOException("Unexpected art table");
-            if (i > 0) images.put(fields.get(0), fields.get(5));
+            if (fields.size() < 22 || i == 0 && (!"Image".equals(fields.get(5))
+                    || !"Tempo".equals(fields.get(19)) || !"Mode".equals(fields.get(21))))
+                throw new IOException("Unexpected source table");
+            if (i > 0) sources.put(fields.get(0), fields);
             pos += (length + 7) & ~3;
         }
-        return images;
+        return sources;
     }
 
     private static List<String> parse(String line) throws IOException {
@@ -168,7 +209,7 @@ public final class Swaps {
     }
 
     // UTF-8 TextAssets within Golden's two verified sharedassets0 segments.
-    private void read(InputStream input, Map<String, String> images, int... positions) throws IOException {
+    private void read(InputStream input, Map<String, List<String>> sources, int... positions) throws IOException {
         byte[] bytes = new byte[1 << 20];
         new DataInputStream(input).readFully(bytes);
         for (int pos : positions) {
@@ -179,7 +220,9 @@ public final class Swaps {
             for (int i = 1; i < lines.length; i++) {
                 List<String> fields = parse(lines[i]);
                 if (fields.size() != 16) throw new IOException("Invalid card row");
-                Card card = new Card(fields, images);
+                List<String> source = sources.get(fields.get(1));
+                if (source == null) throw new IOException("Missing source for " + fields.get(0));
+                Card card = new Card(fields, source);
                 if (card.cti < 1 || card.cti > 65535 || cards.put(card.cti, card) != null)
                     throw new IOException("Invalid card ID");
                 if (!sets.containsKey(card.playlist)) sets.put(card.playlist, new ArrayList<>());

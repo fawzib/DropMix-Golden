@@ -14,6 +14,30 @@ public class TestSwaps {
         Files.write(Path.of(name), memory.array());
     }
 
+    static void previewTests(Swaps s) {
+        Swaps.Card lead = s.cards.get(21211), wild = s.cards.get(58231);
+        if (!lead.title.equals("Chandelier") || !lead.performer.equals("Sia")
+                || !lead.illustrator.equals("Lisk Feng") || !lead.instruments.equals("Vocals")
+                || !lead.tempo.equals("87") || !lead.key.equals("D♭ major") || !lead.bars.equals("32")
+                || !lead.genre.equals("Pop") || !lead.year.equals("2014")
+                || !lead.position(15).equals("#3 of 15") || !lead.series().equals("Starter  ·  Season 1"))
+            throw new AssertionError("Chandelier preview");
+        if (!wild.instruments.equals("Synth, Drums, Vocals") || !wild.genre.equals("Pop, R&B")
+                || !s.cards.get(45134).instruments.equals("Horns") || !s.cards.get(28800).key.isEmpty())
+            throw new AssertionError("Wild, Loop or unpitched Beat preview");
+        if (!s.cards.get(45835).position(16).equals("#20") || !s.cards.get(49600).series().equals("Promo"))
+            throw new AssertionError("Special set numbering");
+        int pitched = 0, dated = 0;
+        for (Swaps.Card c : s.cards.values()) {
+            if (c.performer.isEmpty() || c.illustrator.isEmpty() || c.tempo.isEmpty() || c.bars.isEmpty()
+                    || c.genre.isEmpty() || c.genre.contains("genre_") || c.fx() != c.instruments.isEmpty())
+                throw new AssertionError("Invalid preview metadata for " + c.id);
+            if (!c.key.isEmpty()) pitched++;
+            if (!c.year.isEmpty()) dated++;
+        }
+        if (pitched != 326 || dated != 377) throw new AssertionError("Unexpected optional fields");
+    }
+
     static void setTests(Swaps s) throws IOException {
         int combinations = 0;
         int[] differences = new int[3];
@@ -105,6 +129,7 @@ public class TestSwaps {
                     zip.getInputStream(zip.getEntry(prefix + 244)),
                     zip.getInputStream(zip.getEntry("assets/bin/Data/level0.split4")));
             if (s.sets.size() != 30) throw new AssertionError("Incomplete sets");
+            previewTests(s);
             try (PrintWriter index = new PrintWriter("previews.tsv", "UTF-8")) {
                 for (var entry : s.sets.entrySet()) {
                     String icon = entry.getValue().get(0).icon;

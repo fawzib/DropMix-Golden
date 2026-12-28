@@ -4,6 +4,11 @@ import android.app.*;
 import android.content.*;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RenderEffect;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.*;
 import android.os.*;
@@ -151,6 +156,107 @@ public final class Golden extends Application implements Application.ActivityLif
                     Log.w(TAG, "Cannot read preview for " + name, error);
                 }
             });
+        }
+    }
+
+    // Small vector marks for the preview. Draw in a 24-unit square so the
+    // same shapes work on the printed strip and in the information rows.
+    private static final class PreviewIcon extends View {
+        final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        final Path path = new Path();
+        final int power;
+
+        PreviewIcon(Activity a, String name, int color) {
+            super(a);
+            paint.setColor(color);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(1.8f);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            power = name.length() == 1 ? Integer.parseInt(name) : 0;
+            switch (name) {
+                case "Vocals":
+                    paint.setStyle(Paint.Style.FILL);
+                    path.addArc(10, 2, 22, 14, 235, 160);
+                    stroke(11, 5, 19, 13);
+                    path.quadTo(16, 15, 13, 13);
+                    path.lineTo(5, 22);
+                    path.lineTo(2, 19);
+                    path.lineTo(11, 11);
+                    path.quadTo(9, 8, 11, 5);
+                    break;
+                case "Guitar":
+                case "Strings":
+                    stroke(12, 9, 19, 2, 22, 5, 15, 12);
+                    path.cubicTo(16, 16, 13, 15, 12, 18);
+                    path.cubicTo(10, 26, -2, 15, 5, 12);
+                    path.cubicTo(9, 11, 7, 7, 12, 9);
+                    circle(9, 15, 1.4f);
+                    break;
+                case "Drums":
+                    path.addOval(3, 7, 21, 13, Path.Direction.CW);
+                    stroke(3, 10, 3, 17);
+                    path.cubicTo(3, 21, 21, 21, 21, 17);
+                    path.lineTo(21, 10);
+                    stroke(4, 3, 11, 9); stroke(15, 9, 21, 2);
+                    stroke(7, 13, 7, 19); stroke(17, 13, 17, 19);
+                    break;
+                case "Synth":
+                    path.addRoundRect(2, 5, 22, 19, 2, 2, Path.Direction.CW);
+                    for (int x = 7; x <= 17; x += 5) stroke(x, 19, x, 6, x + 1, 6, x + 1, 12);
+                    break;
+                case "Horns":
+                    stroke(3, 10, 14, 10, 21, 5, 21, 19, 14, 14, 6, 14, 6, 10);
+                    stroke(3, 8, 3, 12); stroke(9, 7, 9, 10); stroke(12, 7, 12, 10);
+                    break;
+                case "Sampler":
+                    for (int x : new int[]{3, 14}) for (int y : new int[]{3, 14})
+                        path.addRoundRect(x, y, x + 7, y + 7, 1, 1, Path.Direction.CW);
+                    break;
+                case "Wild":
+                    stroke(2, 10, 2, 14); stroke(7, 6, 7, 18); stroke(12, 3, 12, 21);
+                    stroke(17, 7, 17, 17); stroke(22, 10, 22, 14);
+                    break;
+                case "FX": stroke(14, 2, 4, 14, 11, 14, 10, 22, 20, 9, 13, 9, 14, 2); break;
+                case "Key":
+                    stroke(9, 18, 9, 5, 20, 3, 20, 16); stroke(9, 9, 20, 7);
+                    circle(6, 18, 2.8f); circle(17, 16, 2.8f);
+                    break;
+                case "Tempo":
+                    stroke(14, 5, 13, 3, 10, 3, 4, 21, 20, 21, 17, 12);
+                    stroke(7, 14, 17, 14); stroke(11, 14, 19, 3); stroke(14, 6, 17, 8);
+                    break;
+                case "Genre":
+                    circle(12, 12, 9); circle(12, 12, 2.6f);
+                    path.addArc(6, 6, 18, 18, 180, 90); path.addArc(6, 6, 18, 18, 0, 90);
+                    break;
+                case "Series":
+                    stroke(2, 8, 12, 3, 22, 8, 12, 13, 2, 8);
+                    stroke(2, 12, 12, 17, 22, 12); stroke(2, 16, 12, 21, 22, 16);
+                    break;
+                case "Illustrator":
+                    stroke(4, 15, 16, 3, 21, 8, 9, 20, 3, 21, 4, 15, 9, 20);
+                    stroke(14, 5, 19, 10);
+                    break;
+            }
+        }
+        void circle(float x, float y, float r) { path.addCircle(x, y, r, Path.Direction.CW); }
+        void stroke(int... p) {
+            path.moveTo(p[0], p[1]);
+            for (int i = 2; i < p.length; i += 2) path.lineTo(p[i], p[i + 1]);
+        }
+        @Override protected void onDraw(Canvas canvas) {
+            canvas.scale(getWidth() / 24f, getHeight() / 24f);
+            if (power == 0) canvas.drawPath(path, paint);
+            else {
+                paint.setStyle(Paint.Style.FILL);
+                canvas.translate(4, 0);
+                canvas.skew(-.18f, 0);
+                for (int i = 0; i < 3; i++) {
+                    paint.setAlpha(i < power ? 255 : 54);
+                    canvas.drawRoundRect(i * 8, 12 - 5 * i, i * 8 + 5, 21, 1, 1, paint);
+                }
+            }
         }
     }
 
@@ -784,35 +890,157 @@ public final class Golden extends Application implements Application.ActivityLif
             sheet.show();
         }
 
+        void enlarge(Swaps.Card card) {
+            LinearLayout root = box(true);
+            Dialog zoom = sheet(root);
+            FrameLayout frame = new FrameLayout(a);
+            Cover art = new Cover(a);
+            art.setBackgroundColor(BG);
+            art.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            art.bind(card);
+            art.setContentDescription(card.title + " artwork by " + card.illustrator);
+            art.setOnClickListener(v -> zoom.dismiss());
+            frame.addView(art, -1, -1);
+            TextView back = button("Back", v -> zoom.dismiss());
+            back.setTextColor(MINT);
+            overlay(frame, back, Gravity.TOP | Gravity.RIGHT, -2, dp(44), 0);
+            root.addView(frame, -1, -1);
+            zoom.show();
+        }
+
+        View cardFace(Swaps.Card card, boolean compact, boolean large) {
+            FrameLayout display = new FrameLayout(a);
+            display.setBackgroundColor(PANEL);
+            if (Build.VERSION.SDK_INT >= 31) {
+                Cover glow = new Cover(a);
+                glow.bind(card);
+                glow.setAlpha(.26f);
+                glow.setRenderEffect(RenderEffect.createBlurEffect(dp(28), dp(28), Shader.TileMode.CLAMP));
+                display.addView(glow, -1, -1);
+            }
+
+            int border = dp(compact ? 3 : 4), top = dp(compact ? 34 : large ? 52 : 42);
+            int bottom = dp(compact ? 48 : large ? 72 : 59);
+            // Measure against the dialog's actual bounds. Keep the cover square
+            // and leave room for the corners after rotating the whole card.
+            LinearLayout face = new LinearLayout(a) {
+                protected void onMeasure(int w, int h) {
+                    int width = Math.min(dp(350), Math.min(MeasureSpec.getSize(w) - dp(32),
+                            MeasureSpec.getSize(h) - top - bottom + border - dp(38)));
+                    width = Math.max(0, width);
+                    super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                            MeasureSpec.makeMeasureSpec(width - border + top + bottom, MeasureSpec.EXACTLY));
+                }
+            };
+            face.setOrientation(LinearLayout.VERTICAL);
+            face.setPadding(border, 0, border, border);
+            if ("Wild".equals(card.type)) {
+                GradientDrawable rainbow = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                        new int[]{0xffffd160, 0xffff929e, 0xff80c9ff, 0xff79efab});
+                rainbow.setCornerRadius(dp(15));
+                face.setBackground(rainbow);
+            } else round(face, tint(card), 15);
+            face.setRotation(-3);
+            face.setElevation(dp(9));
+            face.setContentDescription(describe(card) + ", number " + card.number + ", enlarge artwork");
+            face.setOnClickListener(v -> enlarge(card));
+            face.setFocusable(true);
+            overlay(display, face, Gravity.CENTER, -2, -2, 0);
+
+            LinearLayout strip = box(true);
+            int inset = dp(compact ? 5 : 9), icon = dp(large ? 26 : 21);
+            strip.setPadding(inset, 0, inset, 0);
+            String mark = card.fx() || "Wild".equals(card.type) ? card.type : card.instruments;
+            strip.addView(new PreviewIcon(a, mark, BG), icon, icon);
+            space(strip, 5, 0);
+            grow(strip, line(card.type, compact ? 14 : large ? 19 : 16, BG, true), 1);
+            strip.addView(line("Power " + card.power, compact ? 12 : large ? 16 : 13, BG, true));
+            space(strip, 6, 0);
+            strip.addView(new PreviewIcon(a, card.power, BG), icon, icon);
+            face.addView(strip, -1, top);
+            Cover art = new Cover(a);
+            art.bind(card);
+            grow(face, art, 1);
+
+            LinearLayout band = box(true), set = box(false);
+            GradientDrawable black = shape(0xff000000, 0);
+            float radius = dp(11);
+            black.setCornerRadii(new float[]{0, 0, 0, 0, radius, radius, radius, radius});
+            band.setBackground(black);
+            band.setPadding(dp(4), 0, dp(8), 0);
+            int logo = bottom - dp(9);
+            band.addView(symbol(card), logo, logo);
+            space(band, 4, 0);
+            grow(band, set, 1);
+            set.addView(line(card.playlist, compact ? 13 : large ? 20 : 16, INK, true));
+            set.addView(line(card.position(swaps.sets.get(card.playlist).size()), large ? 15 : 12, MUTED, false));
+            TextView code = label(compact ? card.id.replace(' ', '\n') : card.id, large ? 14 : 11, MUTED, false);
+            code.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+            band.addView(code);
+            face.addView(band, -1, bottom);
+            return display;
+        }
+
+        void fact(LinearLayout body, String icon, String name, String value, int color, int size) {
+            if (value.isEmpty()) return;
+            View divider = new View(a);
+            divider.setBackgroundColor(0xff30364c);
+            body.addView(divider, -1, dp(1));
+            LinearLayout row = box(true);
+            row.setMinimumHeight(dp(size * 2));
+            row.setPadding(0, dp(4), 0, dp(4));
+            row.addView(new PreviewIcon(a, icon, color), dp(size + 3), dp(size + 3));
+            space(row, 9, 0);
+            row.addView(line(name, size, MUTED, false));
+            space(row, 10, 0);
+            TextView text = label(value, size, color == MUTED ? INK : color, true);
+            text.setIncludeFontPadding(false);
+            text.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
+            grow(row, text, 1);
+            body.addView(row, new LinearLayout.LayoutParams(-1, -2, 1));
+        }
+
         void preview(Swaps.Card card, boolean picking) {
             hideKeyboard();
             LinearLayout root = box(true), details = box(false);
             Dialog sheet = sheet(root);
-            Cover art = new Cover(a);
-            round(art, PANEL, 14);
-            art.bind(card);
-            art.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            int size = Math.min(dp(400), Math.min(a.getResources().getDisplayMetrics().heightPixels - dp(36),
-                    (int)(a.getResources().getDisplayMetrics().widthPixels * 0.43f)));
-            root.addView(art, size, size);
-            space(root, 22, 0);
-            grow(root, details, 1);
-            LinearLayout heading = box(true);
-            grow(heading, line(card.playlist + "   #" + card.number, 16, MINT, true), 1);
-            heading.addView(button("Close", v -> sheet.dismiss()));
-            details.addView(heading, -1, dp(44));
+            root.setPadding(0, 0, 0, 0);
+            // DisplayMetrics can exclude the hidden Android navigation bar.
+            View window = dialog.getWindow().getDecorView();
+            boolean compact = window.getHeight() < dp(340) || window.getWidth() < dp(620);
+            boolean large = !compact && window.getHeight() >= dp(480) && window.getWidth() >= dp(760);
+            int pad = dp(compact ? 12 : large ? 28 : 18);
+            int size = compact ? 13 : large ? 18 : 15;
+            grow(root, cardFace(card, compact, large), 42);
+            grow(root, details, 58);
+            details.setPadding(pad + dp(4), pad, pad, pad);
             ScrollView scroll = new ScrollView(a);
-            LinearLayout body = box(false);
+            LinearLayout body = box(false), heading = box(true), song = box(false);
             scroll.setFillViewport(true);
             scroll.addView(body, -1, -2);
             grow(details, scroll, 1);
-            body.addView(label(card.title, 22, INK, true), -1, -2);
-            space(body, 0, 4);
-            body.addView(label(card.artist, 16, MUTED, false), -1, -2);
-            space(body, 0, 16);
-            body.addView(partLine(card, card.type + "    ·    Power " + card.power, 16));
-            space(body, 0, 5);
-            body.addView(label(card.id + "    ·    " + card.category, 13, MUTED, false));
+            heading.setGravity(Gravity.TOP);
+            TextView title = label(card.title, compact ? 23 : large ? 34 : 29, INK, true);
+            title.setIncludeFontPadding(false);
+            song.addView(title, -1, -2);
+            space(song, 0, 3);
+            song.addView(label(card.performer, size + 2, MUTED, false), -1, -2);
+            heading.addView(song, new LinearLayout.LayoutParams(0, -2, 1));
+            space(heading, 10, 0);
+            TextView close = button("Close", v -> sheet.dismiss());
+            close.setTextColor(MINT);
+            heading.addView(close, -2, dp(44));
+            body.addView(heading, -1, -2);
+            space(body, 0, compact ? 7 : 11);
+            boolean wild = "Wild".equals(card.type);
+            fact(body, wild ? "Wild" : card.instruments, wild ? "Instruments" : "Instrument",
+                    card.instruments, tint(card), size);
+            fact(body, "Key", "Key", card.key, MUTED, size);
+            fact(body, "Tempo", "Tempo & length", card.tempo + " BPM  ·  " + card.bars + " bars", MUTED, size);
+            fact(body, "Genre", card.year.isEmpty() ? "Genre" : "Genre & year",
+                    card.genre + (card.year.isEmpty() ? "" : "  ·  " + card.year), MUTED, size);
+            fact(body, "Series", "Series", card.series(), MUTED, size);
+            fact(body, "Illustrator", "Illustrator", card.illustrator, MUTED, size);
             if (picking && !swaps.used(card.cti)) {
                 boolean chosen = card == first || card == second;
                 TextView pick = button(chosen ? "Remove from pair" : "Choose card", v -> {
@@ -821,7 +1049,9 @@ public final class Golden extends Application implements Application.ActivityLif
                 });
                 pick.setTextColor(BG);
                 pick.setBackground(shape(MINT, 10));
-                details.addView(pick, -1, dp(44));
+                pick.setTextSize(size + 1);
+                space(details, 0, compact ? 7 : 12);
+                details.addView(pick, -1, dp(large ? 52 : 44));
             }
             sheet.show();
         }

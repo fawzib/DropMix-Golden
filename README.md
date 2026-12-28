@@ -8,7 +8,7 @@
 
 **New in 1.2** — Swap [two cards](#in-game-card-swaps) or [whole sets](#swap-a-whole-set) without leaving the game. Save your swaps, turn them on or off and [try them on your board](#test-a-swap-on-your-board).
 
-[Install and play](#install-and-play) · [First launch](#first-launch) · [Card swaps](#in-game-card-swaps) · [Whole sets](#swap-a-whole-set) · [Saved swaps](#toggle-or-undo-swaps)
+[Install and play](#install-and-play) · [First launch](#first-launch) · [Card swaps](#in-game-card-swaps) · [Card previews](#preview-a-card) · [Whole sets](#swap-a-whole-set) · [Saved swaps](#toggle-or-undo-swaps)
 
 [Verify the APK](#verify-the-apk) · [Build offline](#build-the-apk) · [Compatibility fixes](#what-it-fixes) · [Board pairing](#board-pairing) · [Troubleshooting](#troubleshooting) · [Credits](#original-files-and-credits)
 
@@ -22,9 +22,9 @@
 
 **Updating an existing installation?** Keep DropMix installed to preserve your progress and saved swaps. Open the APK signed with the same key and choose **Update**. Android may still show **1.9.0**, the original game’s version.
 
-| Your existing installation | Which 1.2 APK to use |
+| Your existing installation | Which APK to use |
 | --- | --- |
-| GitHub 1.0 or 1.1, or a matching rebuild | [Download the 1.2 APK](https://github.com/fawzib/DropMix-Golden/releases/download/1.2/DropMix-Golden.apk) or use the [default build](#build-the-apk). |
+| GitHub 1.0, 1.1 or 1.2, or a matching rebuild | Use the [default build](#build-the-apk) for the updated card preview. |
 | Earlier `DropMix-Golden-InGame.apk` test copy | The matching locally signed test update, also named `DropMix-Golden.apk`. Check with the person who supplied the test copy if Android reports a conflict. |
 | Your own signed build | [Rebuild with your original key](#personal-builds-and-forks). |
 
@@ -52,7 +52,32 @@ Lift the two cards off the board. Once the library loads, tap **Swaps** on the r
 
 - **Search** by song, artist, part, set or printed ID. Try `S01 C004` or `S01C004` for the same card, `Sweets #4` for a card within a set, or `Power 3` for an exact power.
 - **All sets** lets you browse 30 sets by symbol and cover. Filter by season or pack type. Your first pick stays selected when you change sets.
-- **Tap** a card to choose it. **Hold** a card in the grid or tap a selected card to see a larger preview.
+- **Tap** a card to choose it. **Hold** a card in the grid or tap a selected card to [preview it](#preview-a-card).
+
+### Preview a card
+
+The [current default build](#build-the-apk) adds the card face shown below. Match the **set logo and number** to the card in your hand. For *Chandelier*, look for the Sweets popsicle and **#3 of 15**. The yellow strip shows **Lead** and **Power 3**.
+
+[![Chandelier by Sia, Sweets #3, with its yellow Lead strip, power, song details and illustration credit](docs/screenshots/card-preview.png)](docs/screenshots/card-preview.png)
+
+Tap the card face to [enlarge the artwork](docs/screenshots/card-preview-artwork.png). Tap **Back** to return to the details, then **Choose card** to add it to your pair.
+
+Wild cards list each instrument once. The preview skips any details missing from the catalog. For example, *Hard Light* has no listed key, and *The Thaumaturge* has no listed instrument or year.
+
+| Wild · 24K Magic | FX · The Thaumaturge |
+| --- | --- |
+| [![24K Magic with a rainbow Wild strip and synth, drums and vocals](docs/screenshots/card-preview-wild.png)](docs/screenshots/card-preview-wild.png) | [![The Thaumaturge with the Rhymer logo, FX power 2 and illustration credit for Shawn Witt](docs/screenshots/card-preview-fx.png)](docs/screenshots/card-preview-fx.png) |
+
+<details>
+<summary>See Loop and Beat cards and the enlarged artwork</summary>
+
+| Loop · La Mordidita | Beat · Hard Light |
+| --- | --- |
+| [![La Mordidita by Ricky Martin with a red Loop strip, horns and E minor key](docs/screenshots/card-preview-loop.png)](docs/screenshots/card-preview-loop.png) | [![Hard Light with a blue Beat strip, drums, 128 BPM and a length of 16 bars](docs/screenshots/card-preview-beat.png)](docs/screenshots/card-preview-beat.png) |
+
+[![Enlarged Chandelier artwork by Lisk Feng with the Back button in the upper right](docs/screenshots/card-preview-artwork.png)](docs/screenshots/card-preview-artwork.png)
+
+</details>
 
 ### Compare before and after
 
@@ -154,11 +179,12 @@ Compare the result with the **APK SHA-256** in the [release notes for your versi
 | Linux | `sha256sum DropMix-Golden.apk` |
 | macOS | `shasum -a 256 DropMix-Golden.apk` |
 
-**[Golden 1.2 APK SHA-256](builder/release.sha256)** applies to the GitHub download and the default build. A locally signed APK has a different checksum.
+| APK | SHA-256 |
+| --- | --- |
+| [Default build with the updated card preview](builder/release.sha256) | `462e63a6c877ce44b947e5dff11646f6e317c931cfaa953e3bd3f174ca152618` |
+| [Golden 1.2 on GitHub](https://github.com/fawzib/DropMix-Golden/releases/tag/1.2) | `1237f896f1860add707bd5778d0104912c1387f546e35fb50068c2c4d7e81a12` |
 
-```text
-1237f896f1860add707bd5778d0104912c1387f546e35fb50068c2c4d7e81a12
-```
+Personal builds signed with `--local` have a different checksum.
 
 ### Check the signer
 
@@ -170,7 +196,7 @@ apksigner verify --verbose --print-certs DropMix-Golden.apk
 
 Look for `Verifies` and `Number of signers: 1`. Compare the full `Signer #1 certificate SHA-256 digest` with the fingerprint below. The [public signing certificate](docs/DropMix-Golden.pem) identifies the signer across releases. The file checksum above changes with each new APK.
 
-**Signing certificate SHA-256 for Golden 1.0, 1.1 and 1.2**
+**Signing certificate SHA-256 for Golden 1.0, 1.1, 1.2 and the current default build**
 
 ```text
 351533df78c5c88abe4ee5d0ceba0eeb6d67ed827d9e6b82d40fbb5fc9645ef7
@@ -180,7 +206,7 @@ If verification fails or a claimed official release has a different checksum or 
 
 ## Build the APK
 
-**The default build reproduces the signed Golden 1.2 APK byte for byte.** The builder uses public signature data and checks the entire APK against the [reference checksum](builder/release.sha256). No private signing key is needed.
+**The default build includes the updated card preview.** The builder uses public signature data to reproduce the signed APK byte for byte and checks it against the [reference checksum](builder/release.sha256). No private signing key is needed.
 
 1. **Use the complete project folder** for the version you want. For Golden 1.2, [download the source ZIP](https://github.com/fawzib/DropMix-Golden/archive/refs/tags/1.2.zip) and extract it. Choose a short path such as `C:\DropMix` on Windows. The archive contains nearly 10,000 game files, so extraction can take a few minutes.
 2. **Run the script** for your computer. Leave the window open while it compiles, packs and verifies the APK.
