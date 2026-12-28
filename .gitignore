@@ -13,11 +13,13 @@
 !/builder/
 !/builder/Builder.java
 !/builder/layout.tsv
+!/builder/unity-arm64.tsv
 !/builder/patch.zip
 !/builder/cards.txt
 !/tools/
 !/tools/patches.py
 !/tools/make_patch.py
+!/tools/test_unity.py
 !/tools/README.md
 !/vendor/
 !/vendor/README.md

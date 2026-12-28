@@ -91,9 +91,12 @@ public class Builder {
     static byte[] patchNative(byte[] data, String name) throws IOException {
         switch (name) {
             case "lib/arm64-v8a/libunity.so" -> {
-                // The two high-memory branches in this version of Unity.
-                edit(data, 0x16dae8, "a1010054", "0d000014");
-                edit(data, 0x16dd8c, "a1010054", "0d000014");
+                // Share the allocator layout changes with the reference exporter.
+                for (String row : Files.readAllLines(Path.of("builder/unity-arm64.tsv"))) {
+                    if (row.startsWith("#")) continue;
+                    String[] parts = row.split("\t");
+                    edit(data, Integer.parseInt(parts[0], 16), parts[1], parts[2]);
+                }
             }
             case "lib/arm64-v8a/libfmod.so" ->
                 // Check the ARM64 ASIMD feature bit instead of the ARMv7 NEON bit.

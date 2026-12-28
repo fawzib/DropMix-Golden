@@ -6,7 +6,7 @@
 
 On your Android phone, open **[tinyurl.com/dropmix-golden](https://tinyurl.com/dropmix-golden)** to download the latest APK directly.
 
-**DropMix Golden patches DropMix 1.9.0 for modern Android.** It restores missing menu text, fixes an audio startup failure that can leave the game stuck on the splash screen, and applies two community fixes for Unity crashes.
+**DropMix Golden patches DropMix 1.9.0 for modern Android.** It restores missing menu text, fixes an audio startup failure that can leave the game stuck on the splash screen, and addresses two Unity crashes.
 
 [Install the APK on your phone](#install-and-play) or [build it offline on Windows or Linux](#build-the-apk). On first launch, Golden installs the expansion and card library directly from the APK, even without an internet connection.
 
@@ -22,7 +22,7 @@ On your Android phone, open **[tinyurl.com/dropmix-golden](https://tinyurl.com/d
 | Menu icons appear but labels and other text are blank | Converts all nine TextMesh Pro font textures from Alpha8 to RGBA32 so affected devices can display the text. The conversion preserves the shape and opacity of every glyph. |
 | Startup stalls at the splash screen with FMOD error 41 | Corrects how the ARM64 audio engine checks for CPU support so FMOD can initialize. The original mixer and card audio stay intact. |
 | Unity crashes when Android connects to a service | Uses [SamuelZoladz’s callback fix](https://github.com/SulidSanke/PlayLink_Patch/pull/1) to pass the two arguments that older Unity expects when Android supplies three. |
-| Unity aborts with a “16GB of memory” error | Applies [SulidSanke’s high-memory fix](https://github.com/SulidSanke/PlayLink_Patch/blob/ca9baa582f4c4c5b735dc7a5c30c0e5b66fd38f1/patch_unity_highmem.py) at two locations in DropMix’s ARM64 Unity library. High memory addresses can trigger this error even on phones with less than 16 GB of RAM. |
+| Unity stops with a “16GB of memory” error | Builds from this source expand Unity’s ARM64 address table from 5 to 16 entries. The error can occur even on phones with less than 16 GB of RAM because it depends on where Android places allocations. |
 | The game requests unnecessary permissions | Removes requests for account, phone-state and broad storage access. Skips Unity’s automatic background-location request while keeping foreground location for board discovery. |
 | Two ARM64 libraries use 4 KB alignment | Asks Android to extract the libraries at install time and enables page-size compatibility mode. Devices with 16 KB memory pages still need testing. |
 
@@ -61,7 +61,7 @@ The [first-launch installer](launcher/Prepare.java) checks the length and CRC of
 
 The reference package reached readable menus on **Android 16 and 17 emulators** with ARM64 translation and 4 KB memory pages. Android 17 testing included offline startup and the collection screens. On Android 16 the app reused installed content after relaunch. These tests do not establish support for every GPU, native 16 KB device or physical board.
 
-During testing of the sign-in fix, the Android 17 emulator twice hit Unity’s “16GB of memory” error at startup. After an emulator reboot, Collection opened four times with networking enabled, including once after resuming the app. No Google Play Games prompt appeared.
+Before the address table change, startup failed twice on Android 17 with Unity’s “16GB of memory” error. The [ARM64 regression test](tools/test_unity.py) reproduces the failure in Golden 1.0 and verifies that the expanded table handles the same allocation. With both fixes installed and Google Play services enabled, Collection opened three times on the Android 17 emulator, including once after resuming the game. No profile picker appeared.
 
 The library is available offline. A collection can still show **0/420** until you add cards. Board play requires a compatible DropMix board and physical cards. Builds from this source disable Google Play Games sign-in. Discontinued online services may remain unavailable.
 
@@ -92,7 +92,7 @@ If the board won’t connect, check the batteries, turn on Bluetooth and locatio
 
 **DropMix Golden is developed and maintained by [Fawzi](https://github.com/fawzib).** Work on Golden includes the DropMix font conversion, ARM64 FMOD correction, Android permission changes, integration of the Unity fixes, offline builder and first-launch installer.
 
-- **Unity fixes.** [SamuelZoladz](https://github.com/SamuelZoladz) contributed the service callback fix to [SulidSanke’s PlayLink Patch](https://github.com/SulidSanke/PlayLink_Patch/tree/ca9baa582f4c4c5b735dc7a5c30c0e5b66fd38f1). [SulidSanke](https://github.com/SulidSanke) developed the high-memory workaround. Golden reuses the callback code and adapts the memory fix to DropMix 1.9.0.
+- **Unity fixes.** [SamuelZoladz](https://github.com/SamuelZoladz) contributed the service callback fix to [SulidSanke’s PlayLink Patch](https://github.com/SulidSanke/PlayLink_Patch/tree/ca9baa582f4c4c5b735dc7a5c30c0e5b66fd38f1). Golden uses that callback code. [SulidSanke](https://github.com/SulidSanke) developed the high-memory workaround used in Golden 1.0. The [current implementation](tools/README.md#arm64-address-table) expands DropMix’s address table.
 - **Preserved game files.** DarleneX uploaded [DropMix Debug](https://archive.org/details/dropmix-debug) to the Internet Archive and credits Jerrith and Narrik Synthfox for help with the Android package. Thanks to the DropMix preservation community for keeping the game and card library available. The [input inventory](input/README.md) lists the included files and checksums.
 - **Tools.** [Apktool](https://apktool.org/) and [UnityPy](https://github.com/K0lb3/UnityPy) helped prepare the compatibility patch. See the [bundled tool credits](vendor/README.md) for Eclipse Temurin and the Android build tools.
 

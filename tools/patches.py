@@ -1,5 +1,6 @@
 """DropMix 1.9.0 (Android version code 21) only. Validate the APK first."""
 import xml.etree.ElementTree as ET
+from pathlib import Path
 
 PACKAGE = "com.hasbro.dropmix"
 ACTIVITY = "com.harmonixmusic.dropmix.DropmixActivity"
@@ -149,13 +150,18 @@ def replace_bytes(data, offset, before, after):
     data[offset:offset + len(old)] = new
 
 
+def patch_unity(data):
+    table = Path(__file__).resolve().parents[1] / "builder/unity-arm64.tsv"
+    for row in table.read_text(encoding="utf-8").splitlines():
+        if not row.startswith("#"):
+            offset, before, after = row.split("\t")
+            replace_bytes(data, int(offset, 16), before, after)
+
+
 def patch_native(lib):
-    # The two sites identified by PlayLink's Unity high-memory fix in this APK.
-    # Preserve the original destination and leave allocator arithmetic intact.
     unity = lib / "arm64-v8a/libunity.so"
     data = bytearray(unity.read_bytes())
-    for offset in (0x16DAE8, 0x16DD8C):
-        replace_bytes(data, offset, "a1010054", "0d000014")
+    patch_unity(data)
     unity.write_bytes(data)
 
     # FMOD checks bit 4 like ARMv7. The bundled ARM64 detector reports ASIMD

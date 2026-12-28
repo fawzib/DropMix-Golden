@@ -1,0 +1,37 @@
+# DropMix 1.9.0 lib/arm64-v8a/libunity.so. File offset, original bytes, replacement bytes.
+# Four allocator instances in Unity's startup pool. Append 16 x 16 bytes after
+# each 0xc0-byte object. Keep the mutex at +0x88 and all pool bounds checks.
+16b7a8	89020391	89020791
+16b89c	89020391	89020791
+16b8dc	a9020391	a9020791
+16b91c	c9020391	c9020791
+# Constructor: initialize and clear [0xc0, 0x1c0).
+16d590	13e00091	13000391
+16d5a0	08200291	08000791
+16d5cc	020a8052	02208052
+# Lookup, insert and remove scan 16 upper address words starting at +0xc0.
+16d99c	0be00091	0b000391
+16da8c	6be20091	6b020391
+16dd30	6be20091	6b020391
+16d9b4	5f1500f1	5f4100f1
+16daa4	5f1500f1	5f4100f1
+16dd48	5f1500f1	5f4100f1
+# The existing low-address shortcut uses slot zero. Start free-slot searches
+# at index 1 (pointer +0xd8). Lookup compares <= 15, insert/remove use < 16.
+16d9c4	ea031faa	2a0080d2
+16d9c8	09000191	09600391
+16d9dc	5f1100f1	5f3d00f1
+16dab4	e9031faa	290080d2
+16dab8	6a020191	6a620391
+16dacc	3f1500f1	3f4100f1
+16dd58	e9031faa	290080d2
+16dd5c	6a020191	6a620391
+16dd70	3f1500f1	3f4100f1
+# Find the selected root pointer at +0xc8 + 16 * index in all three paths.
+16d9f0	082140f9	086540f9
+16db20	d90e44f8	d98e4cf8
+16ddc4	a80e44f8	a88e4cf8
+# If the fatal logger ever returns on exhaustion, stop before indexing -1.
+# BRK #1 is also used by the startup pool's bounds checks.
+16db18	09008012	200020d4
+16ddbc	09008012	200020d4
