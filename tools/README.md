@@ -1,25 +1,102 @@
 # How the offline build works
 
-[Builder.java](../builder/Builder.java) is the build entry point. On both platforms the bundled Java runtime compiles it directly from source. The normal build has no Python dependencies or network steps.
+[Builder.java](../builder/Builder.java) is the build entry point. On both platforms the bundled Java runtime compiles it directly from source. The normal build has no Python dependencies or network steps. See the [Golden 1.2 screenshot guide](../README.md#install-and-play) for the player experience.
 
-1. Check the SHA-256 hashes of the original APK and compiler tools. Compile [Prepare.java](../launcher/Prepare.java) with Java 8 compatibility and convert it to `classes2.dex` with D8.
-2. Read [layout.tsv](../builder/layout.tsv). Each row gives the source, ZIP compression method, expected SHA-256 and path of an APK entry. The builder copies 230 entries from the original APK, applies 146 entries from the compatibility patch, edits four native libraries and adds the newly compiled installer.
+1. Check the SHA-256 hashes of the original APK and compiler tools. Compile the five [launcher sources](../launcher/) with Java 8 compatibility and convert them to `classes2.dex` with D8. This includes the installer and in-game swap interface in both signing modes.
+2. Read [layout.tsv](../builder/layout.tsv). Each row gives the source, ZIP compression method, expected SHA-256 and path of an APK entry. The builder copies 230 entries from the original APK, applies 146 entries from the compatibility patch, edits four native libraries and adds the compiled launcher. After verifying these inputs, it applies [board.tsv](../builder/board.tsv) to the manifest and both `libil2cpp.so` files and checks their final hashes.
 3. Join the three parts of the expansion in memory. Check its SHA-256 and stream it with the [ordered card list](../builder/cards.txt) into an uncompressed `assets/dropmix.pack` entry. The pack contains a big-endian file count followed by the name, byte length, CRC32 and bytes of each file. The completed pack must match the reference SHA-256.
 4. Use the release's public signature metadata for the default build or sign a personal build with `--local`. Verify the Android signatures and SHA-256 of all 382 payload entries before replacing `output/DropMix-Golden.apk`.
 
 ## Reproducing a signed release
 
-The default build works offline without a keystore. It writes the same ZIP entries in the same order with fixed timestamps and Android's four-byte alignment field. After the final content file, it replaces the generated ZIP directory with [the public end of the released APK](../builder/release-tail.bin). This contains padding, the three v1 signature files, the APK signing block and the original ZIP directory. The [F-Droid reproducible build documentation](https://f-droid.org/docs/Reproducible_Builds/) describes the same principle of verifying an independent rebuild with upstream signatures.
+This checkout reproduces the **unpublished 1.2 test APK**. The default build works offline without a keystore. It writes the same ZIP entries in the same order with fixed timestamps and Android's four-byte alignment field. After the final content file, it replaces the generated ZIP directory with [the end of the signed reference APK](../builder/release-tail.bin). This contains padding, the three v1 signature files, the APK signing block and the original ZIP directory. The [F-Droid reproducible build documentation](https://f-droid.org/docs/Reproducible_Builds/) describes the same principle of verifying an independent rebuild with upstream signatures.
 
 The builder requires the complete file to match [the release SHA-256](../builder/release.sha256) and runs `apksigner verify --verbose --print-certs`. If any bytes change, the release build stops. There is no fallback to a new signing key. The [public certificate](../docs/DropMix-Golden.pem) can identify the signer, but it cannot sign changes.
 
 For modified packages and older self-signed installations, use `build.bat --local` or `bash build.sh --local`. This retains the original local signing workflow with private files in `keys/`. A new key is created only if both files are missing.
 
+## First-launch installer
+
+On the phone, [Prepare.java](../launcher/Prepare.java) reads the bundled pack before starting Unity. [Library.java](../launcher/Library.java) checks the installed library and reuses intact files across compatible updates.
+
+The [first-launch screenshots](../README.md#first-launch) show the progress bar and the home screen that opens when setup finishes.
+
+| On screen | What the installer does |
+| --- | --- |
+| **Checking game files…** | Checks the expected size of every entry. The first upgrade from the old three-file check verifies existing contents by CRC32. After that, files modified since verification are checked again. Missing and damaged files are restored from the APK. |
+| **Unpacking game data** | Writes the version 21 expansion to the app’s OBB directory. The progress bar counts bytes read from the entire pack. |
+| **Unpacking card art and audio** | Installs 440 art files and 9,497 audio and supporting files in the app’s `CardAssets` directory. Each file, including the expansion, is written to a temporary path and checked for length and CRC32 before being renamed. |
+| **DropMix is ready** | Records completion after all 9,938 files and the pack length pass verification. Starts the game automatically. The ready screen can be brief. |
+| **Setup paused** | Reports the error and offers **Try again**. The next launch keeps files that pass verification and retries the rest. |
+
+To verify setup, run `adb logcat -d -s DropMixSetup:I` after a clean install and again after reopening the app. Look for `Checked 9938 files, restored 9938 from the APK` on a clean install and `restored 0` on a healthy repeat launch. Repairs give the number of files replaced.
+
+## Live card swaps
+
+Golden 1.2 uses [Golden.java](../launcher/Golden.java) to add the [Swaps menu](../README.md#in-game-card-swaps) to the game window. [Swaps.java](../launcher/Swaps.java) reads all 440 original catalog entries. Pairs and on/off settings live in app preferences. The APK contains no preset pairs.
+
+### Card art and set matching
+
+The browser groups cards by Series Icon and sorts each set by Series Index. The source table in `level0.split4` maps Source CID to the matching Image field, including FX cards and alternate names. [CardArt.java](../launcher/CardArt.java) reads the first and last LZ4 blocks of the installed UnityFS texture to locate its 256×256 ETC1 mip. The 30 original set symbols come from the corresponding `i_<series>` textures in Golden's shared assets. Android decodes thumbnails on a background thread and caches up to 48 of them. The tests compare every mip with UnityPy and check the ID, set number and power search filters against each catalog entry. No extra image pack or network connection is required.
+
+For a complete set, the app reserves exact part and power matches first, then matches remaining cards by equal power, then by part. Ties follow the set’s printed order. For each power, the tests independently count the cards in both sets and require the algorithm to match the smaller of the two counts. It validates all 30 cards before saving one reversible group. The `@` prefix identifies a set in the existing local preferences format and `!` marks a disabled swap. Single-card pairs remain compatible. Tests try all ordered combinations of the 30 sets, check 756 valid directions, and exercise group switching, conflicts, persistence and removal alongside individual swaps.
+
+In the [Highness and Dapper example](../README.md#swap-a-whole-set), **Show differences** shows the two color changes. FX pairs stay together and use the replacement power without a warning. Of 378 distinct set combinations, 133 match all 15 powers, 219 have one unavoidable FX power difference and 26 have two. All non-FX powers match. Turning off a group restores all 30 printed cards on the next scan.
+
+### Card Information artwork
+
+The board and the **Card Information** panel load pictures separately. A card can pass the cache check and still return an empty texture. Both views now use the same built-in picture when that happens.
+
+The ARM64 and ARMv7 edits in [board.py](board.py) keep the full image whenever it loads. On failure, the panel asks `CardThumbnails.GetThumbnail` for the card ID already selected by the game. Applying the swap a second time would show the printed card. The panel uses the plain UI material for the preview and marks the shared texture so closing the popup won't release it. The generic placeholder appears only if both images are unavailable.
+
+[test_cards.py](test_cards.py) exercises the full image, a missing image, both images missing and a successful reload on each architecture. We tested the [*Scream & Shout* swap](../README.md#card-information) in an Android emulator. When a temporary test harness simulated a scan of `S01 C004` and a failed image request, the panel displayed `mvp7_lead_thumb` for the replacement card `S02 C018`. The test harness stays out of the APK.
+
+For a separate check, we temporarily moved the full image for *Call Me Maybe* out of the card folder on the emulator after startup. The game logged a failed bundle load for both the board and the popup. The popup displayed `callmemaybe_bass_thumb` for the unswapped card. After we restored the file and reopened the popup, the full picture returned.
+
+### How a scan gets its power
+
+The game scores the resolved card’s **Power**. Changing only the source or its **Test Power** can change the song and leave the original score. A separate issue affected an early development build. Its GUID lookup returned the new song, but the Bluetooth reader also supplies a card type identifier (CTI) directly. Those scans bypassed the swap and played the original song.
+
+Golden 1.2 keeps the raw CTI and GUID in the Bluetooth stack so adding and removing physical cards still works. On ARM64 and ARMv7, `CardDatabase.CTIToCardId` translates the CTI once, at the lookup shared by board and GUID scans. The game then resolves the replacement’s original artwork, audio and scoring record. Both reverse lookups use the same two-way table so a card ID converted to a CTI and back keeps its identity. Values outside the 16-bit map pass through unchanged.
+
+During startup the app creates a private shared file. The game maps it when loading the catalog and signals readiness in the first two bytes. The menu appears after that signal. Saving a change fills an inactive table of 65,536 unsigned 16-bit entries and switches the selector at offset 2. Each lookup reads one table. Zero entries and missing mappings pass through unchanged. Lifting and replacing a card triggers a new scan.
+
+### Offline card audio
+
+The swap changes the card ID. The game looks up that card’s cache entry separately, so the right art can appear while the audio is waiting for a download. One missing `.arktoc` file was enough to reproduce this in the previous installer. That installer checked just one audio index on subsequent launches.
+
+Golden now uses the game's offline behavior for the automatic card metadata check and for entries marked as locally available with an update pending. The two changes in [board.py](board.py) apply to ARM64 and ARMv7. The normal cache scan still runs. `GameAudio.GetMusicPath` still resolves songs in `CardAssets/card_audio`. An absent entry still fails the playback check.
+
+An Android 17 emulator test used a temporary input harness to pass simulated board tags through `CardSlots.SetSlotStack`. With one saved swap, removing `ScreamAndShout_LEAD.arktoc` on that emulator made the previous build report 439 of 440 cards. Scanning `S01 C004` selected `S02 C018` and tried to cache it without starting audio. The updated installer restored one file offline and the game found all 440 cards. The audio engine reported successful start callbacks and active playback for both directions of the swap. This checks the engine’s state, without testing speakers or a physical board. The input harness is excluded from the APK.
+
+### Hardware-free tests
+
+After [building the APK](../README.md#build-the-apk), run the card and Unity tests from the repository root with [uv](https://docs.astral.sh/uv/).
+
+```sh
+uv run --with UnityPy --with unicorn python -m unittest discover -s tools -p "test_*.py" -v
+```
+
+The card tests read `output/DropMix-Golden.apk` by default. Set `GOLDEN_APK` to test another copy. [TestSwaps.java](TestSwaps.java) generates the same live tables used by the menu. It exercises toggling, reloading, removal, reset and 220 simultaneous pairs.
+
+[test_cards.py](test_cards.py) exercises forward and reverse lookups on both ARM architectures. On ARM64, it runs both Bluetooth tag constructors with simulated input. It checks live card selection in `CardSlots.SetSlotStack`, the audio key read by `GameAudio.AddToMix` and the power used for scoring. All 440 cards run with swaps disabled and again with every card paired. The suite also checks Sweets in individual and set swaps. Separate tests exercise the cache decision and `GameAudio.GetMusicPath`, validate all 440 audio indexes and the file references in song and instrument definitions, and check that missing entries remain unavailable. [TestLibrary.java](TestLibrary.java) unpacks the APK into a temporary folder and tests upgrades, repairs and repeat launches. The automated suite uses no physical board and does not listen to audio.
+
+### Physical board check
+
+Follow the [board test](../README.md#test-a-swap-on-your-board) to repeat the `bass` case from [TestSwaps.java](TestSwaps.java) in the game. Both cards share one switch in [Saved](../README.md#toggle-or-undo-swaps). They have the same color and different powers, so the same slot can exercise both directions of the swap.
+
+| Physical card | Raw CTI | Expected audio key and power with swap Off | Expected audio key and power with swap On |
+| --- | ---: | --- | --- |
+| Sweets #13 · `S01 C013` | 64664 | `CallMeMaybe_BASS` · 3 | `Scenario_BASS` · 2 |
+| Highness #12 · `S01 C027` | 21376 | `Scenario_BASS` · 2 | `CallMeMaybe_BASS` · 3 |
+
+The raw CTI stays the same for each physical card. Check the artwork in the game and listen to the bass track after each fresh scan. The preview in **Saved** describes the mapping even when it is switched off. A correct preview alone cannot confirm that a Bluetooth scan reached the mixer.
+
 ## Compatibility patch
 
 Golden patches the [preserved DropMix 1.9.0 debug APK](../input/README.md) directly. The original Unity project is unavailable. The app keeps its package ID `com.hasbro.dropmix`, version code 21, minimum SDK 21 and target SDK 28.
 
-[patches.py](patches.py) records how the reference APK was prepared. The offline builder reads the rebuilt manifest, primary DEX, Android resource table, 72 compiled Android resources and 71 Unity data segments from [patch.zip](../builder/patch.zip). It edits the original native libraries in [`Builder.patchNative`](../builder/Builder.java#L91-L111). Each edit requires the expected instruction bytes at the specified offset. The builder checks the resulting files against [layout.tsv](../builder/layout.tsv) before and after signing.
+[patches.py](patches.py) records how the reference APK was prepared. The offline builder reads the rebuilt manifest, primary DEX, Android resource table, 72 compiled Android resources and 71 Unity data segments from [patch.zip](../builder/patch.zip). It edits the original native libraries in [`Builder.patchNative`](../builder/Builder.java). Each edit requires the expected instruction bytes at the specified offset. The builder checks the compatibility patch against [layout.tsv](../builder/layout.tsv) before applying the board edits. It verifies all final payload hashes again after signing.
 
 ### DropMix-specific changes
 
@@ -45,19 +122,14 @@ Unity sends addresses below 4 GiB directly to slot zero. Reserving that slot pre
 
 Run `python tools/test_unity.py -v` from the repository root with Python 3.11+ and Unicorn 2 installed. The optional tests execute the ARM64 instructions with simulated system calls. They reproduce the original crash, check the startup pool, exercise overlapping low address bits and slot reuse, and check the exhaustion guard. The normal offline build requires neither Python nor Unicorn.
 
-## First-launch installer
-
-Golden’s [installer](../launcher/Prepare.java#L117-L167) writes the expansion to the app’s OBB directory and the 9,937 card files to its own `CardAssets` directory. It writes each file to a temporary path, checks its length and CRC32, then renames it into place. It records completion only after the entire pack passes. An interrupted first install restarts on the next launch.
-
-On later launches the installer checks the completion marker and the sizes of the expansion, one art file and one audio index. If any check fails, it unpacks the full library again. This quick check can miss damage to other files.
-
 ## Maintaining the reference
 
 The following steps are only for developers changing the compatibility patch. The end-user scripts already include the reviewed patch.
 
 - The reference was decoded and rebuilt with [Apktool 3.0.3](https://apktool.org/). The functions in [patches.py](patches.py) update the decoded manifest, smali, native libraries and font textures. Pass the decoded APK’s `lib/` directory to `patch_native` so it can update both ARM architectures. [UnityPy](https://github.com/K0lb3/UnityPy) was used to read and rewrite the Unity textures.
-- To export a reviewed reference APK’s changes, run `python tools/make_patch.py path/to/reviewed.apk` with Python 3.11+ from the repository root. This regenerates the patch, layout and card list locally. Review the diff before committing. Never commit the reference APK or private keys.
-- When editing the installer, review the compiled `classes2.dex` and update its reference hash in the layout. The builder intentionally rejects unreviewed changes to the shipped payload.
+- To export the base compatibility patch from a reviewed reference APK **before applying the board edits**, run `python tools/make_patch.py path/to/reviewed.apk` with Python 3.11+ from the repository root. This regenerates the patch, layout and card list locally. Review the diff before committing. Never commit the reference APK or private keys.
+- To regenerate the manifest and native scan edits after reviewing [board.py](board.py), run `uv run --with keystone-engine==0.9.2 python tools/board.py`. Review the changed offsets and hashes in [board.tsv](../builder/board.tsv). The end-user builder reads this file directly.
+- When editing any launcher source, review the compiled `classes2.dex` and update its reference hash in the layout. The builder intentionally rejects unreviewed changes to the shipped payload.
 - To check sign-in behavior, launch with Google Play services enabled, open Collection, return to the main menu and repeat. Confirm that the collection loads each time, with no profile picker or stuck sign-in screen. Repeat after reopening the app.
-- For a new release, first build and test the reviewed changes with `--local`. Sign the resulting APK privately with the existing release key. From the same checkout, run `python tools/export_release.py path/to/signed/DropMix-Golden.apk` with Python 3.11+. The exporter checks the release certificate and writes only the public ZIP/signature data and file checksum. Update the README checksum, run the default build again, and confirm it exactly matches the signed APK before publishing. Keep all keystores and passwords out of Git.
+- For a new release, first build and test the reviewed changes with `--local`. Sign the resulting APK privately with the existing release key. From the same checkout, run `python tools/export_release.py path/to/signed/DropMix-Golden.apk` with Python 3.11+. The exporter checks the release certificate and writes only the public ZIP/signature data and file checksum. Update the README checksum, run the default build again, and confirm it exactly matches the signed APK before publishing. Use the Golden version for the Git tag and keep the release asset named `DropMix-Golden.apk` so existing links work. Keep all keystores and passwords out of Git.
 - [GitHub Actions](../.github/workflows/check.yml) rebuilds on Windows and Linux, checks the file checksum and confirms that the build created no signing keys. The workflow publishes no APK.

@@ -13,6 +13,14 @@ The builder joins parts `.001`, `.002` and `.003` in memory. The first two parts
 
 The original archive included device caches and player-specific files. Only the expansion and CardAssets tree are used. The local install creates its own application data.
 
+## What you see in the Golden 1.2 test build
+
+On [first launch](../README.md#first-launch), **Preparing DropMix** unpacks the expansion and 9,937 card files from the APK. The phone needs only `DropMix-Golden.apk`. Leave the files in this folder on the build computer.
+
+The [in-game browser](../README.md#find-two-cards) shows 440 cards across 30 sets. You can [swap a complete set](../README.md#swap-a-whole-set) using any two of the 28 sets with 15 cards each. The 16 Baffler cards and 4 Promo cards are available individually.
+
+Swaps leave the original files intact. For example, the [Sweets and Highness walkthrough](../README.md#test-a-swap-on-your-board) uses two bass cards from this library. The game changes which card it looks up when the board reads a card. Switching the swap off restores the original selection on the next scan.
+
 ## SHA-256 values
 
 | File | SHA-256 |

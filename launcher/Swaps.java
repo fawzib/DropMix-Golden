@@ -1,0 +1,301 @@
+package com.hasbro.dropmix.preservation;
+
+import java.io.*;
+import java.nio.*;
+import java.util.*;
+import static java.nio.charset.StandardCharsets.UTF_8;
+
+/** The catalog is immutable. A pair maps two physical scans in both directions. */
+public final class Swaps {
+    public static final int BANK = 2 * 65536, SIZE = 4 + BANK * 2;
+    public static final class Card {
+        public final int cti, number;
+        public final String title, artist, type, power, id, playlist, category, season, search, art, icon;
+
+        Card(List<String> row, Map<String, String> images) {
+            cti = Integer.parseInt(row.get(2));
+            art = images.get(row.get(1));
+            type = row.get(13);
+            title = row.get("FX".equals(type) ? 11 : 12);
+            artist = "FX".equals(type) ? "FX" : row.get(11);
+            id = row.get(15);
+            power = row.get(5);
+            icon = row.get(7);
+            playlist = "theblade".equals(icon) ? "The Blade" :
+                    Character.toUpperCase(icon.charAt(0)) + icon.substring(1);
+            number = Integer.parseInt(row.get(8));
+            category = "baffler".equals(icon) ? "Special" : row.get(4);
+            season = row.get(10);
+            search = (title + " " + artist + " " + type + " " + id + " " + id.replace(" ", "")
+                    + " " + icon + " " + playlist + " " + category).toLowerCase(Locale.ROOT);
+        }
+
+        // Keep numeric filters separate from free text so "Power 1" cannot
+        // accidentally match the 1 in every S01 ID.
+        public static String[] terms(String query) {
+            return query.trim().toLowerCase(Locale.ROOT)
+                    .replaceAll("\\bpower\\s*(\\d+)\\b", "power=$1").split("\\s+");
+        }
+        public boolean matches(String[] terms) {
+            for (String term : terms) {
+                if (term.startsWith("power=")) {
+                    if (!power.equals(term.substring(6))) return false;
+                } else if (term.startsWith("#")) {
+                    if (!term.equals("#" + number)) return false;
+                } else if (!search.contains(term)) return false;
+            }
+            return true;
+        }
+        public boolean fx() { return "FX".equals(type); }
+        public String color() {
+            switch (type) {
+                case "Lead": return "Yellow";
+                case "Loop": return "Red";
+                case "Beat": return "Blue";
+                case "Bass": return "Green";
+                default: return type;
+            }
+        }
+        public boolean powerWarning(Card other) {
+            return !(fx() && other.fx()) && !power.equals(other.power);
+        }
+        public String warning(Card other) {
+            String change = type.equals(other.type) ? "" : color() + " → " + other.color();
+            if (powerWarning(other))
+                change += (change.isEmpty() ? "" : "   ·   ") + "Power " + power + " → " + other.power;
+            return change;
+        }
+    }
+
+    public final Map<Integer, Card> cards = new LinkedHashMap<>();
+    public final Map<String, List<Card>> sets = new LinkedHashMap<>();
+    private final LinkedHashMap<Integer, Plan> pairs = new LinkedHashMap<>();
+    private final Map<Integer, Integer> links = new HashMap<>();
+    private final Set<Integer> disabled = new HashSet<>();
+
+    /** One saved action, either one card pair or a complete two-way set swap. */
+    public static final class Plan {
+        public final List<Card> left, right;
+        public final int colorChanges, powerChanges, fxPowerChanges;
+        public int id() { return left.get(0).cti; }
+        public boolean isSet() { return left.size() > 1; }
+        public boolean changed(int i) {
+            Card a = left.get(i), b = right.get(i);
+            return !a.type.equals(b.type) || a.powerWarning(b);
+        }
+        private Plan(List<Card> from, List<Card> to) {
+            left = Collections.unmodifiableList(new ArrayList<>(from));
+            List<Card> matches = new ArrayList<>(Collections.nCopies(from.size(), (Card) null));
+            List<Card> available = new ArrayList<>(to);
+            // Reserve exact matches, then all remaining equal powers. Only
+            // unmatched powers can fall back to part alone (FX in this catalog).
+            // Ties follow the numbers printed within each set.
+            for (int pass = 0; pass < 4; pass++) {
+                for (int i = 0; i < from.size(); i++) {
+                    if (matches.get(i) != null) continue;
+                    Card a = from.get(i);
+                    for (int j = 0; j < available.size(); j++) {
+                        Card b = available.get(j);
+                        // Keep both FX slots together for full sets. Individual
+                        // swaps may use any two cards, including a single FX.
+                        if (from.size() > 1 && a.fx() != b.fx()) continue;
+                        int cost = (a.power.equals(b.power) ? 0 : 2) + (a.type.equals(b.type) ? 0 : 1);
+                        if (cost != pass) continue;
+                        matches.set(i, available.remove(j));
+                        break;
+                    }
+                }
+            }
+            right = Collections.unmodifiableList(matches);
+            int colors = 0, powers = 0, fx = 0;
+            for (int i = 0; i < left.size(); i++) {
+                Card a = left.get(i), b = right.get(i);
+                if (!a.type.equals(b.type)) colors++;
+                if (a.powerWarning(b)) powers++;
+                else if (!a.power.equals(b.power)) fx++;
+            }
+            colorChanges = colors;
+            powerChanges = powers;
+            fxPowerChanges = fx;
+        }
+    }
+
+    public Swaps(InputStream first, InputStream second, InputStream level) throws IOException {
+        Map<String, String> images = artwork(level);
+        read(first, images, 854704);
+        read(second, images, 221156, 283948);
+        if (cards.size() != 440) throw new IOException("Incomplete card list");
+        for (List<Card> set : sets.values()) Collections.sort(set, (a, b) -> a.number - b.number);
+    }
+
+    // The source table in level0.split4 links Source CID to the actual
+    // artwork filename. Deriving names from songs would miss FX and aliases.
+    private static Map<String, String> artwork(InputStream level) throws IOException {
+        byte[] bytes = new byte[221768];
+        new DataInputStream(level).readFully(bytes);
+        ByteBuffer buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+        Map<String, String> images = new HashMap<>();
+        int count = buf.getInt(4716), pos = 4720;
+        for (int i = 0; i < count; i++) {
+            int length = buf.getInt(pos);
+            String line = new String(bytes, pos + 4, length, UTF_8);
+            List<String> fields = parse(line);
+            if (i == 0 && !"Image".equals(fields.get(5))) throw new IOException("Unexpected art table");
+            if (i > 0) images.put(fields.get(0), fields.get(5));
+            pos += (length + 7) & ~3;
+        }
+        return images;
+    }
+
+    private static List<String> parse(String line) throws IOException {
+        List<String> fields = new ArrayList<>();
+        boolean quoted = false;
+        StringBuilder field = new StringBuilder();
+        for (int j = 0; j < line.length(); j++) {
+            char c = line.charAt(j);
+            if (c == '"' && quoted && j + 1 < line.length() && line.charAt(j + 1) == '"') {
+                field.append(c);
+                j++;
+            } else if (c == '"') quoted = !quoted;
+            else if (c == ',' && !quoted) {
+                fields.add(field.toString());
+                field.setLength(0);
+            } else field.append(c);
+        }
+        if (quoted) throw new IOException("Invalid card row");
+        fields.add(field.toString());
+        return fields;
+    }
+
+    // UTF-8 TextAssets within Golden's two verified sharedassets0 segments.
+    private void read(InputStream input, Map<String, String> images, int... positions) throws IOException {
+        byte[] bytes = new byte[1 << 20];
+        new DataInputStream(input).readFully(bytes);
+        for (int pos : positions) {
+            int length = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).getInt(pos - 4);
+            String table = new String(bytes, pos, length, UTF_8);
+            if (!table.startsWith("CID,Source CID,CTI,")) throw new IOException("Unexpected card list");
+            String[] lines = table.split("\r\n");
+            for (int i = 1; i < lines.length; i++) {
+                List<String> fields = parse(lines[i]);
+                if (fields.size() != 16) throw new IOException("Invalid card row");
+                Card card = new Card(fields, images);
+                if (card.cti < 1 || card.cti > 65535 || cards.put(card.cti, card) != null)
+                    throw new IOException("Invalid card ID");
+                if (!sets.containsKey(card.playlist)) sets.put(card.playlist, new ArrayList<>());
+                sets.get(card.playlist).add(card);
+            }
+        }
+    }
+
+    public boolean used(int id) { return links.containsKey(id); }
+    public int reserved(String name) {
+        int count = 0;
+        for (Card card : sets.get(name)) if (used(card.cti)) count++;
+        return count;
+    }
+    public int count() { return pairs.size(); }
+    public int enabledCount() { return count() - disabled.size(); }
+    public List<Integer> savedIds() { return new ArrayList<>(pairs.keySet()); }
+    public Card partner(int id) { return cards.get(links.get(id)); }
+    public Plan plan(int id) { return pairs.get(id); }
+    public boolean enabled(int id) { return pairs.containsKey(id) && !disabled.contains(id); }
+    public void setEnabled(int id, boolean on) {
+        if (!pairs.containsKey(id)) throw new IllegalArgumentException("Unknown pair");
+        if (on) disabled.remove(id);
+        else disabled.add(id);
+    }
+
+    public void add(int a, int b) {
+        if (a == b || !cards.containsKey(a) || !cards.containsKey(b))
+            throw new IllegalArgumentException("Choose two available cards");
+        add(new Plan(Collections.singletonList(cards.get(a)), Collections.singletonList(cards.get(b))));
+    }
+    public Plan match(String a, String b) {
+        List<Card> from = sets.get(a), to = sets.get(b);
+        if (from == null || to == null || from == to || from.size() != 15 || to.size() != 15)
+            throw new IllegalArgumentException("Choose two different 15-card sets");
+        return new Plan(from, to);
+    }
+    public void add(Plan plan) {
+        // Validate the entire set before reserving a single card.
+        for (int i = 0; i < plan.left.size(); i++) {
+            if (used(plan.left.get(i).cti) || used(plan.right.get(i).cti))
+                throw new IllegalArgumentException("Card already saved");
+        }
+        pairs.put(plan.id(), plan);
+        for (int i = 0; i < plan.left.size(); i++) {
+            int a = plan.left.get(i).cti, b = plan.right.get(i).cti;
+            links.put(a, b);
+            links.put(b, a);
+        }
+    }
+    public void remove(int id) {
+        Plan plan = pairs.remove(id);
+        if (plan == null) return;
+        for (Card card : plan.left) links.remove(card.cti);
+        for (Card card : plan.right) links.remove(card.cti);
+        disabled.remove(id);
+    }
+    public void clear() { pairs.clear(); links.clear(); disabled.clear(); }
+
+    public String save() {
+        StringBuilder text = new StringBuilder();
+        for (Plan plan : pairs.values()) {
+            if (text.length() != 0) text.append(',');
+            if (!enabled(plan.id())) text.append('!');
+            if (plan.isSet()) text.append('@');
+            text.append(plan.id()).append('=').append(plan.right.get(0).cti);
+        }
+        return text.toString();
+    }
+
+    public void restore(String text) {
+        clear();
+        if (text.isEmpty()) return;
+        try {
+            for (String line : text.split(",", -1)) {
+                int split = line.indexOf('=');
+                if (split < 1) throw new IllegalArgumentException("Invalid saved swap");
+                boolean on = !line.startsWith("!");
+                int start = on ? 0 : 1;
+                boolean set = line.startsWith("@", start);
+                if (set) start++;
+                if (start >= split) throw new IllegalArgumentException("Invalid saved swap");
+                int id = Integer.parseInt(line.substring(start, split));
+                int other = Integer.parseInt(line.substring(split + 1));
+                if (set) {
+                    if (!cards.containsKey(id) || !cards.containsKey(other))
+                        throw new IllegalArgumentException("Invalid saved set");
+                    Plan plan = match(cards.get(id).playlist, cards.get(other).playlist);
+                    if (plan.id() != id || plan.right.get(0).cti != other)
+                        throw new IllegalArgumentException("Invalid saved set");
+                    add(plan);
+                } else add(id, other);
+                setEnabled(id, on);
+            }
+        } catch (IllegalArgumentException ex) {
+            clear();
+            throw ex;
+        }
+    }
+
+    // Publish a complete bank in one aligned write. Zero means pass through.
+    // The game reads the selector on every physical card lookup.
+    public void publish(ByteBuffer shared) {
+        int next = 1 - shared.getShort(2);
+        int start = 4 + BANK * next;
+        short[] map = new short[65536];
+        for (Plan plan : pairs.values()) {
+            if (!enabled(plan.id())) continue;
+            for (Card card : plan.left) {
+                int partner = links.get(card.cti);
+                map[card.cti] = (short) partner;
+                map[partner] = (short) card.cti;
+            }
+        }
+        shared.position(start);
+        shared.asShortBuffer().put(map);
+        shared.putShort(2, (short) next);
+    }
+}

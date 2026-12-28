@@ -1,6 +1,8 @@
 # Bundled build tools
 
-Everything used by `build.bat` and `build.sh` is stored locally. The launchers check the runtime archive’s SHA-256 before unpacking it. The Java builder checks the three JARs before using them.
+Everything used by [the offline build](../README.md#build-the-apk) is stored locally. The launchers check the runtime archive’s SHA-256 before unpacking it. The Java builder checks the three JARs before using them.
+
+Both build modes produce `DropMix-Golden.apk` with the same [first-launch installer](../README.md#first-launch) and [swap menu](../README.md#in-game-card-swaps). During **Preparing DropMix**, the phone unpacks the game files that the computer has already bundled. Players can change swaps without running these tools.
 
 ## Java
 
@@ -19,7 +21,7 @@ jlink --module-path "$JDK/jmods" \
 | File | Purpose and origin |
 | --- | --- |
 | `android-stubs.jar` | Compile-time public API class stubs from Android API 36 revision 2. Only the class entries from `android.jar` are included. No platform resources or OS images are used. |
-| `d8.jar` | [D8](https://r8.googlesource.com/r8/) from Build Tools 36.0.0 compiles the installer to Android bytecode. Its license and dependency notices are in the JAR’s `LICENSE` entry. |
+| `d8.jar` | [D8](https://r8.googlesource.com/r8/) from Build Tools 36.0.0 converts the compiled installer, swap menu, matching logic and art reader into Android bytecode. Its license and dependency notices are in the JAR’s `LICENSE` entry. |
 | `apksigner.jar` | [Android Open Source Project APK signer](https://android.googlesource.com/platform/tools/apksig/) from Build Tools 36.0.0 signs and verifies the APK. |
 
 Copyright © The Android Open Source Project and respective contributors. See [Android notices](Android-NOTICE.txt), including the Apache License 2.0. The bundled Java and Android utilities run on the build computer only. They are never copied into the finished APK.

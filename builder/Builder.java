@@ -59,7 +59,7 @@ public class Builder {
     }
 
     Path compileLauncher() throws Exception {
-        System.out.println("[1/5] Checking the base APK and compiling the first-launch installer...");
+        System.out.println("[1/5] Checking the base APK and compiling the installer and swap menu...");
         checkFile(APK, "28581557a6840c7f09770bab5d13b7c88326be7b0c7b7f22b4568e87e037eb5c");
         checkFile(Path.of("vendor/d8.jar"), "4097ff9c46c185c6e7214da7fe9b1befb5adeea5cc9ca349270e0249904f9240");
         checkFile(Path.of("vendor/android-stubs.jar"), "6640ad706fcad2a8374c704255e1828773ef874ed13193c1f4dd59d1498fdc3e");
@@ -68,7 +68,8 @@ public class Builder {
         String jar = work.resolve("installer.jar").toString();
         String stubs = "vendor/android-stubs.jar";
         run(null, "javac", "-encoding", "UTF-8", "--release", "8", "-classpath", stubs,
-                "-d", classes, "launcher/Prepare.java");
+                "-d", classes, "launcher/Prepare.java", "launcher/Library.java", "launcher/Swaps.java",
+                "launcher/CardArt.java", "launcher/Golden.java");
         run(null, "jar", "cf", jar, "-C", classes, ".");
         run(null, "java", "-Xmx512m", "-cp", "vendor/d8.jar", "com.android.tools.r8.D8",
                 "--min-api", "21", "--lib", stubs, "--output", work.toString(), jar);
@@ -199,6 +200,35 @@ public class Builder {
         expected.put(PACK, PACK_HASH);
     }
 
+    // Apply board support to the verified compatibility patch in both signing modes.
+    byte[] patchBoard(String name, byte[] data) throws IOException {
+        String result = null;
+        boolean selected = false;
+        for (String line : Files.readAllLines(Path.of("builder/board.tsv"))) {
+            if (line.startsWith("#")) continue;
+            String[] fields = line.split("\t");
+            if (fields.length == 2) {
+                selected = fields[0].equals(name);
+                if (selected) result = fields[1];
+            } else if (selected) {
+                int at = Integer.parseInt(fields[0], 16);
+                if (fields[1].equals("-")) {
+                    byte[] insert = fields[2].startsWith("+") ? new byte[Integer.parseInt(fields[2].substring(1))]
+                            : HEX.parseHex(fields[2]);
+                    byte[] larger = new byte[data.length + insert.length];
+                    System.arraycopy(data, 0, larger, 0, at);
+                    System.arraycopy(insert, 0, larger, at, insert.length);
+                    System.arraycopy(data, at, larger, at + insert.length, data.length - at);
+                    data = larger;
+                } else edit(data, at, fields[1], fields[2]);
+            }
+        }
+        if (result == null) throw new IOException("Missing board patch for " + name);
+        check(name, HEX.formatHex(digest().digest(data)), result);
+        expected.put(name, result);
+        return data;
+    }
+
     Path assemble(Path launcher, boolean local) throws Exception {
         System.out.println("[2/5] Applying compatibility changes and aligning Android resources...");
         Path unsigned = work.resolve("unsigned.apk");
@@ -219,7 +249,9 @@ public class Builder {
                     default -> throw new IOException("Unexpected source for " + name);
                 };
                 check(name, HEX.formatHex(digest().digest(data)), fields[2]);
-                expected.put(name, fields[2]);
+                if (name.equals("AndroidManifest.xml") || name.endsWith("/libil2cpp.so"))
+                    data = patchBoard(name, data);
+                else expected.put(name, fields[2]);
                 zip.putNextEntry(entry(name, method, position.n, data.length, crc(data)));
                 zip.write(data);
                 zip.closeEntry();

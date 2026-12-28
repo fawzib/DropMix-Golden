@@ -12,12 +12,10 @@ import android.widget.*;
 import java.io.*;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
-import java.util.zip.CRC32;
+import static com.hasbro.dropmix.preservation.Library.PACK;
 
-public final class Prepare extends Activity {
-    private static final String TAG="DropMixSetup", MARK="content-21-r1";
-    private static final String MAIN="main.21.com.hasbro.dropmix.obb";
-    private static final long PACK=683099705L;
+public final class Prepare extends Activity implements Library.Listener {
+    private static final String TAG="DropMixSetup";
     private static final ExecutorService QUEUE=Executors.newSingleThreadExecutor();
     private TextView title, subtitle;
     private Button retry;
@@ -104,65 +102,25 @@ public final class Prepare extends Activity {
             finish();
         }
     }
-    private void progress(final long pos, final int n){
+    @Override public boolean cancelled(){return cancelled;}
+    @Override public void progress(final long pos, final int n, final boolean writing){
         long now=SystemClock.uptimeMillis();
         if(now-tick<150 && pos<PACK)return;
         tick=now;
         runOnUiThread(() -> {
             if(cancelled)return;
             bar.setProgress((int)(pos*1000/PACK));
-            subtitle.setText((n==0?"Unpacking game data":"Unpacking card art and audio")+"  ·  "+(pos*100/PACK)+"%");
+            subtitle.setText((!writing?"Checking game files":n==0?"Unpacking game data":"Unpacking card art and audio")+"  ·  "+(pos*100/PACK)+"%");
         });
     }
     private void install() throws IOException {
         File ext=getExternalFilesDir(null), obb=getObbDir();
         if (ext==null || obb==null)throw new IOException("Device storage is unavailable.");
         File root=new File(ext,"CardAssets");
-        File mark=new File(getNoBackupFilesDir(),MARK);
-        if(mark.exists() && new File(obb,MAIN).length()==132034776L &&
-            new File(root,"card_art/24kmagic_wild").length()==151400L &&
-            new File(root,"card_audio/1977_DMS.arktoc").length()==943L) {
-            Log.i(TAG,"Using installed data"); return;
-        }
-        if(mark.exists() && !mark.delete())throw new IOException("Cannot reset the installation record.");
-        byte[] buf=new byte[131072];
-        CRC32 crc=new CRC32();
-        long pos=4;
-        try(DataInputStream in=new DataInputStream(new BufferedInputStream(
-            getAssets().open("dropmix.pack",android.content.res.AssetManager.ACCESS_STREAMING),262144))){
-            int count=in.readInt();
-            if(count!=9938)throw new IOException("Unexpected number of files.");
-            File previous=null;
-            for(int n=0;n<count;n++){
-                if(cancelled)return;
-                String name=in.readUTF();
-                int size=in.readInt(); int expected=in.readInt();
-                if(name.startsWith("/") || name.contains("..") || size<=0 || (n==0 && !name.equals(MAIN)))
-                    throw new IOException("Invalid content entry.");
-                pos+=10+name.length();
-                File dest=new File(n==0?obb:root,name);
-                File parent=dest.getParentFile();
-                if(!parent.equals(previous) && !parent.isDirectory() && !parent.mkdirs() && !parent.isDirectory())
-                    throw new IOException("Cannot create "+parent.getName());
-                previous=parent;
-                File tmp=new File(parent,".dropmix-installing");
-                crc.reset();
-                try {
-                    try(FileOutputStream out=new FileOutputStream(tmp)){
-                        for(int left=size;left>0;){
-                            int k=Math.min(buf.length,left);
-                            in.readFully(buf,0,k);
-                            crc.update(buf,0,k); out.write(buf,0,k);
-                            left-=k; pos+=k; progress(pos,n);
-                        }
-                    }
-                    if((int)crc.getValue()!=expected || tmp.length()!=size)throw new IOException("Incomplete file "+name);
-                    if(!tmp.renameTo(dest))throw new IOException("Could not save "+name);
-                } catch(IOException error){tmp.delete();throw error;}
-            }
-            if(pos!=PACK || in.read()!=-1)throw new IOException("Unexpected data length.");
-            if(!mark.createNewFile())throw new IOException("Cannot record completed install.");
-            Log.i(TAG,"Verified "+count+" files and "+pos+" input bytes");
+        try(InputStream pack=getAssets().open("dropmix.pack",android.content.res.AssetManager.ACCESS_RANDOM)){
+            int restored=new Library().install(pack,obb,root,getNoBackupFilesDir(),this);
+            if(restored<0)return;
+            Log.i(TAG,"Checked "+Library.FILES+" files, restored "+restored+" from the APK");
         }
     }
 }
