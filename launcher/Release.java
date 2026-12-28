@@ -14,8 +14,9 @@ import javax.net.ssl.HttpsURLConnection;
 final class Release {
     static final String APK = "DropMix-Golden.apk";
     private static final String REPO = "fawzib/DropMix-Golden";
+    static final String PROJECT = "https://github.com/" + REPO;
     private static final String LATEST = "https://api.github.com/repos/" + REPO + "/releases/latest";
-    private static final String DOWNLOAD = "https://github.com/" + REPO + "/releases/download/";
+    private static final String DOWNLOAD = PROJECT + "/releases/download/";
     private static final int MAX_METADATA = 512 * 1024;
     final String tag, url, digest;
     final long size;

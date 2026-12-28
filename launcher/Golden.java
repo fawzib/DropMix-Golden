@@ -28,11 +28,11 @@ import java.nio.channels.FileChannel;
 import java.util.*;
 import java.util.concurrent.*;
 
-/** Adds Swaps and Update to the home screen's top bar. */
+/** Adds About, Swaps and Update to the home screen's top bar. */
 public final class Golden extends Application implements Application.ActivityLifecycleCallbacks {
     private static final String TAG = "GoldenSwaps";
-    private static final int BG = 0xff101323, PANEL = 0xff1e2338, EDGE = 0xff363d55,
-            INK = 0xfffafaff, MUTED = 0xffb2bad3, MINT = 0xff56e6d2, GOLD = 0xffffcf73;
+    private static final int BG = 0xff101323, PANEL = 0xff1e2338, EDGE = 0xff363d55, MUTED = 0xffb2bad3;
+    static final int INK = 0xfffafaff, MINT = 0xff56e6d2, GOLD = 0xffffcf73;
     final Updater updates = new Updater(this);
     private Menu menu;
     private Activity foreground;
@@ -280,15 +280,17 @@ public final class Golden extends Application implements Application.ActivityLif
         }
     }
 
-    private static final class HeaderIcon extends View {
-        private final boolean download;
+    enum Icon { ABOUT, BACK, SWAPS, UPDATE }
+
+    static final class HeaderIcon extends View {
+        private final Icon icon;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path path = new Path();
         private int count;
 
-        HeaderIcon(Activity a, boolean download, OnClickListener click) {
+        HeaderIcon(Context a, Icon icon, OnClickListener click) {
             super(a);
-            this.download = download;
+            this.icon = icon;
             setOnClickListener(click);
             setFocusable(true);
             paint.setStrokeJoin(Paint.Join.ROUND);
@@ -296,7 +298,15 @@ public final class Golden extends Application implements Application.ActivityLif
             paint.setStrokeWidth(3.6f);
             paint.setTypeface(Typeface.DEFAULT_BOLD);
             paint.setTextAlign(Paint.Align.CENTER);
-            if (download) {
+            if (icon == Icon.ABOUT) {
+                setContentDescription("About DropMix Golden");
+                path.addCircle(20, 20, 14.6f, Path.Direction.CW);
+                path.moveTo(20, 19); path.lineTo(20, 28);
+            } else if (icon == Icon.BACK) {
+                setContentDescription("Back to home");
+                paint.setStrokeWidth(4);
+                path.moveTo(26, 6); path.lineTo(12, 20); path.lineTo(26, 34);
+            } else if (icon == Icon.UPDATE) {
                 setContentDescription("Update available. Show update details.");
                 path.moveTo(20, 6); path.lineTo(20, 23);
                 path.moveTo(13, 16); path.lineTo(20, 23); path.lineTo(27, 16);
@@ -329,8 +339,12 @@ public final class Golden extends Application implements Application.ActivityLif
             }
             canvas.translate(20, 20);
             paint.setStyle(Paint.Style.STROKE);
-            paint.setColor(download ? MINT : INK);
+            paint.setColor(icon == Icon.UPDATE ? MINT : INK);
             canvas.drawPath(path, paint);
+            if (icon == Icon.ABOUT) {
+                paint.setStyle(Paint.Style.FILL);
+                canvas.drawCircle(20, 12.6f, 2.2f, paint);
+            }
             if (count > 0) {
                 paint.setStyle(Paint.Style.FILL);
                 paint.setColor(GOLD);
@@ -347,7 +361,7 @@ public final class Golden extends Application implements Application.ActivityLif
         final float density;
         Dialog dialog, prompt;
         FrameLayout header;
-        HeaderIcon handle, update;
+        HeaderIcon about, handle, update;
         final Runnable checkHeader = this::watchHeader;
         TextView choose, setTab, savedTab, commit;
         TextView message, later, install;
@@ -413,8 +427,9 @@ public final class Golden extends Application implements Application.ActivityLif
         }
 
         void attach() {
-            handle = new HeaderIcon(a, false, v -> { if (onHome()) open(); });
-            update = new HeaderIcon(a, true, v -> { if (onHome()) updates.open(); });
+            about = new HeaderIcon(a, Icon.ABOUT, v -> { if (onHome()) openAbout(); });
+            handle = new HeaderIcon(a, Icon.SWAPS, v -> { if (onHome()) open(); });
+            update = new HeaderIcon(a, Icon.UPDATE, v -> { if (onHome()) updates.open(); });
             updateHandle();
             // Unity centers a 1280 x 720 game rectangle within the window.
             // The slot beside Help belongs to the board battery indicator.
@@ -423,6 +438,7 @@ public final class Golden extends Application implements Application.ActivityLif
                     float scale = Math.min(getWidth() / 1280f, getHeight() / 720f);
                     int top = Math.round((getHeight() - 720 * scale) / 2);
                     int side = Math.round(80 * scale);
+                    place(about, 60, scale, side, top);
                     place(handle, 950, scale, side, top);
                     place(update, 860, scale, side, top);
                 }
@@ -432,6 +448,7 @@ public final class Golden extends Application implements Application.ActivityLif
                 }
             };
             header.setVisibility(View.GONE);
+            header.addView(about);
             header.addView(handle);
             header.addView(update);
             a.addContentView(header, new FrameLayout.LayoutParams(-1, -1));
@@ -513,6 +530,16 @@ public final class Golden extends Application implements Application.ActivityLif
                 case FAILED: message.setText("Update could not finish. Try again later."); break;
                 default: message.setText("Preparing update…");
             }
+        }
+
+        void openAbout() {
+            if (dialog != null) return;
+            Dialog page = new Dialog(a, android.R.style.Theme_Material_NoActionBar_Fullscreen);
+            dialog = page;
+            page.setContentView(new About(a, page::dismiss));
+            page.getWindow().getDecorView().setSystemUiVisibility(a.getWindow().getDecorView().getSystemUiVisibility());
+            page.setOnDismissListener(d -> { if (dialog == page) dialog = null; });
+            page.show();
         }
 
         void open() {

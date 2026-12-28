@@ -40,6 +40,10 @@ class UpdateTest(unittest.TestCase):
             subprocess.run([jdk / "java", "-Xmx512m", "-cp", ROOT / "vendor/d8.jar",
                             "com.android.tools.r8.D8", "--min-api", "21", "--lib", stubs,
                             "--output", folder, jar], check=True)
+            # About must ship the installed Golden tag, even when the latest release differs.
+            dex = (folder / "classes.dex").read_bytes()
+            self.assertIn(f"Version {tag}\0".encode("ascii"), dex)
+            self.assertIn(f"https://github.com/fawzib/DropMix-Golden/releases/tag/{tag}\0".encode("ascii"), dex)
             remote = "/data/local/tmp/" + folder.name + ".dex"
             self.assertRegex(remote, r"^/data/local/tmp/tmp[a-z0-9_]+\.dex$")
             try:
