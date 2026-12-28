@@ -95,15 +95,19 @@ Tap **Swap cards** to save. To replace a pick, tap **Change cards**, then **×**
 
 Open **Swaps → Swap sets**. Choose the symbol on your physical set, then the symbol of the set you want to play. Each tile shows the name, cover and card count. To try the example below, choose the **Highness** crown, filter by **Discovery**, then choose the **Dapper** bow tie.
 
-Review all **15 pairs** or select **Show differences** to see only the pairs with warnings. In this example two pairs change color. Underlines mark the changed values. The filter only changes the preview. **Swap all 15 pairs** always exchanges both complete sets.
+[![Set picker showing the Highness crown alongside set names, covers and filters](docs/screenshots/set-symbols.png)](docs/screenshots/set-symbols.png)
 
-| 1. Find your set by its symbol | 2. Check the two color changes with **Show differences** |
+Leave **Show differences** unchecked to scroll through all 15 pairs. The first screenshot shows the bottom of the list, including both FX pairs. Check the box to see only the two pairs that change color. The underlined parts show what changes.
+
+| Show differences off · All 15 pairs | Show differences on · 2 color changes |
 | --- | --- |
-| [![Set picker showing the Highness crown alongside set names, covers and filters](docs/screenshots/set-symbols.png)](docs/screenshots/set-symbols.png) | [![Highness and Dapper comparison showing two pairs that change color and keep power 1](docs/screenshots/set-changes.png)](docs/screenshots/set-changes.png) |
+| [![Highness and Dapper with Show differences unchecked and pairs 13 to 15 visible in the full list](docs/screenshots/set-all-pairs.png)](docs/screenshots/set-all-pairs.png) | [![Highness and Dapper with Show differences checked, showing only the Loop to Lead and Beat to Bass changes](docs/screenshots/set-changes.png)](docs/screenshots/set-changes.png) |
+
+**Swap all 15 pairs** exchanges both complete sets in either view. The checkbox only filters the preview.
 
 All **28 complete sets** have 15 cards. Golden pairs cards of the same color and power first, then matches as many remaining powers as possible. Across all 378 set combinations, **every colored and Wild card keeps its power**.
 
-**FX always pairs with FX** in a set swap. Clear **Show differences** and scroll down to see both FX pairs. Golden matches equal powers first. For Highness and Dapper, *Flame Out* and *Heart Song* both have power **2**. The remaining pair uses the replacement’s power without a warning. *Roll Up* plays as *Head Rush* at power **2**, and *Head Rush* plays as *Roll Up* at power **3**.
+**FX always pairs with FX** in a set swap. Golden matches equal powers first. For Highness and Dapper, *Flame Out* and *Heart Song* both have power **2**. The remaining pair uses the replacement’s power without a warning. *Roll Up* plays as *Head Rush* at power **2**, and *Head Rush* plays as *Roll Up* at power **3**.
 
 | Set type | Yellow | Red | Blue | Green | Wild | FX |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
