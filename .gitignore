@@ -1,0 +1,20 @@
+# Source allowlist. Keep game files, build caches and private keys out of Git.
+*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/build.bat
+!/build.sh
+!/pyproject.toml
+!/uv.lock
+!/launcher/
+!/launcher/Prepare.java
+!/tools/
+!/tools/*.py
+!/tests/
+!/tests/*.py
+!/input/
+!/input/README.md
+!/.github/
+!/.github/workflows/
+!/.github/workflows/check.yml
