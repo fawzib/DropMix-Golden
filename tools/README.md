@@ -33,7 +33,9 @@ To verify setup, run `adb logcat -d -s DropMixSetup:I` after a clean install and
 
 ## Header and update checks
 
-Starting with Golden 1.2.3, [Golden.java](../launcher/Golden.java) places Swaps and its enabled count in the [game header](../docs/screenshots/swaps-button.png). Update has its own fixed spot to the left. Both positions scale with the centered game area and leave room for the close button in Collection and High Scores. Players on 1.2.2 or earlier need to [install the APK manually](https://github.com/fawzib/DropMix-Golden/wiki/Install-and-update#choose-the-right-update) to get these controls.
+Golden 1.2.3 introduced [Swaps and Update in the header](../docs/screenshots/swaps-button.png). Starting with 1.2.4, [Golden.java](../launcher/Golden.java) shows both controls only on the home screen. Swaps keeps its enabled count and Update appears to its left when available. Both positions scale with the centered game area and leave room for the board battery indicator beside Help.
+
+[The ARM patches](board.py) publish a visibility flag at offset `0x40004` in the private scan map, immediately after the two card tables. At the end of each `MenuController.Update`, Unity checks that the splash has finished, the main menu is current and its top bar is active. A popup, board search or board firmware prompt hides the controls. Android reads the flag while the game is in the foreground and hides the entire row, including its touch targets, when the flag clears.
 
 [Updater.java](../launcher/Updater.java) waits for Unity to hide its splash screen. Five seconds later it makes one background check per game launch. Resuming the game and returning from Android settings reuse the same check. An offline launch, a timeout, an incomplete release, a different signing certificate or a version that is already current produces no update UI. Setup, the card library and gameplay still work offline.
 

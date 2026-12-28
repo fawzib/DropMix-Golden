@@ -28,7 +28,7 @@ import java.nio.channels.FileChannel;
 import java.util.*;
 import java.util.concurrent.*;
 
-/** Adds fixed controls to the game window. No overlay permission. */
+/** Adds Swaps and Update to the home screen's top bar. */
 public final class Golden extends Application implements Application.ActivityLifecycleCallbacks {
     private static final String TAG = "GoldenSwaps";
     private static final int BG = 0xff101323, PANEL = 0xff1e2338, EDGE = 0xff363d55,
@@ -88,12 +88,15 @@ public final class Golden extends Application implements Application.ActivityLif
                 menu = new Menu(a);
                 menu.attach();
             }
+            menu.header.removeCallbacks(menu.checkHeader);
+            menu.watchHeader();
             updates.resume(a, shared, menu::refreshUpdate);
         });
     }
     public void onActivityCreated(Activity a, Bundle b) {}
     public void onActivityPaused(Activity a) {
         if (foreground == a) foreground = null;
+        if (menu != null && menu.a == a) menu.hideHeader();
         updates.pause(a);
     }
     public void onActivityStarted(Activity a) {}
@@ -288,7 +291,6 @@ public final class Golden extends Application implements Application.ActivityLif
             this.download = download;
             setOnClickListener(click);
             setFocusable(true);
-            setVisibility(INVISIBLE);
             paint.setStrokeJoin(Paint.Join.ROUND);
             paint.setStrokeCap(Paint.Cap.ROUND);
             paint.setStrokeWidth(3.6f);
@@ -344,7 +346,9 @@ public final class Golden extends Application implements Application.ActivityLif
         final Activity a;
         final float density;
         Dialog dialog, prompt;
+        FrameLayout header;
         HeaderIcon handle, update;
+        final Runnable checkHeader = this::watchHeader;
         TextView choose, setTab, savedTab, commit;
         TextView message, later, install;
         ProgressBar progress;
@@ -409,12 +413,12 @@ public final class Golden extends Application implements Application.ActivityLif
         }
 
         void attach() {
-            handle = new HeaderIcon(a, false, v -> open());
-            update = new HeaderIcon(a, true, v -> updates.open());
+            handle = new HeaderIcon(a, false, v -> { if (onHome()) open(); });
+            update = new HeaderIcon(a, true, v -> { if (onHome()) updates.open(); });
             updateHandle();
             // Unity centers a 1280 x 720 game rectangle within the window.
-            // Leave the slot beside Help free for the Collection close button.
-            FrameLayout header = new FrameLayout(a) {
+            // The slot beside Help belongs to the board battery indicator.
+            header = new FrameLayout(a) {
                 @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
                     float scale = Math.min(getWidth() / 1280f, getHeight() / 720f);
                     int top = Math.round((getHeight() - 720 * scale) / 2);
@@ -427,21 +431,31 @@ public final class Golden extends Application implements Application.ActivityLif
                     icon.layout(left, top, left + size, top + size);
                 }
             };
+            header.setVisibility(View.GONE);
             header.addView(handle);
             header.addView(update);
             a.addContentView(header, new FrameLayout.LayoutParams(-1, -1));
-            handle.post(new Runnable() {
-                public void run() {
-                    if (!handle.isAttachedToWindow()) return;
-                    if (shared.get(0) != 0x47) handle.postDelayed(this, 500);
-                    else handle.setVisibility(View.VISIBLE);
-                }
-            });
+        }
+
+        boolean onHome() {
+            return shared.get(Swaps.HOME_BAR) == 1;
+        }
+
+        // Unity switches pages inside one Activity. GONE forces a layout pass
+        // so Android updates the transparent region above Unity's SurfaceView.
+        void watchHeader() {
+            header.setVisibility(onHome() ? View.VISIBLE : View.GONE);
+            header.postOnAnimation(checkHeader);
+        }
+
+        void hideHeader() {
+            header.removeCallbacks(checkHeader);
+            header.setVisibility(View.GONE);
         }
 
         void refreshUpdate() {
             Release release = updates.release;
-            update.setVisibility(release == null ? View.INVISIBLE : View.VISIBLE);
+            update.setVisibility(release == null ? View.GONE : View.VISIBLE);
             Updater.State state = updates.state;
             if (state == Updater.State.IDLE || release == null) {
                 if (prompt != null) prompt.dismiss();

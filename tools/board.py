@@ -45,7 +45,7 @@ open_file:
     mov w4, w0
     mov x0, #0
     mov x1, #0x40000
-    add x1, x1, #4
+    add x1, x1, #5
     mov w2, #3
     mov w3, #1
     mov x5, #0
@@ -132,7 +132,7 @@ open_file:
     push {r0, r1}
     mov r0, #0
     mov r1, #0x40000
-    add r1, r1, #4
+    add r1, r1, #5
     mov r2, #3
     mov r3, #1
     relative ip 26fa2c
@@ -260,6 +260,97 @@ unknown:
 """
 
 
+# MenuController.Update keeps "this" in x19/r4 until its common epilogue.
+# MenuController.GetState == kMainMenu and PopupPanel.GetState == kNone
+# are both zero. BoardConnectPanel and FirmwareUpdateDisplay are separate
+# from PopupPanel. Check the actual board and TopMenuBar canvases with
+# Behaviour.get_isActiveAndEnabled. Missing references leave the bar hidden.
+# The last byte follows the 4-byte header and both 0x20000-byte scan banks.
+HOME64 = """
+    adrp x20, #0x2d92000
+    ldr x20, [x20, #0x460]
+    cbz x20, done
+    mov w21, wzr
+    ldrb w8, [x20, #1]
+    cbz w8, publish
+    ldr w8, [x19, #0xf0]
+    cbnz w8, publish
+    ldr x8, [x19, #0xc8]
+    cbz x8, publish
+    ldr w8, [x8, #0x98]
+    cbnz w8, publish
+    ldr x8, [x19, #0xd8]
+    cbz x8, publish
+    ldr w8, [x8, #0x30]
+    cbnz w8, publish
+    ldr x8, [x19, #0xd0]
+    cbz x8, publish
+    ldr x0, [x8, #0x30]
+    cbz x0, publish
+    mov x1, xzr
+    bl #0xb991b0
+    tbnz w0, #0, publish
+    ldr x8, [x19, #0xc0]
+    cbz x8, publish
+    ldr x0, [x8, #0x40]
+    cbz x0, publish
+    mov x1, xzr
+    bl #0xb991b0
+    and w21, w0, #1
+publish:
+    add x20, x20, #0x40000
+    strb w21, [x20, #4]
+done:
+"""
+
+HOME32 = """
+    relative r5 2824d08
+    ldr r5, [r5]
+    cmp r5, #0
+    beq done
+    mov r6, #0
+    ldrb r0, [r5, #1]
+    cmp r0, #0
+    beq publish
+    ldr r0, [r4, #0x7c]
+    cmp r0, #0
+    bne publish
+    ldr r0, [r4, #0x68]
+    cmp r0, #0
+    beq publish
+    ldr r0, [r0, #0x4c]
+    cmp r0, #0
+    bne publish
+    ldr r0, [r4, #0x70]
+    cmp r0, #0
+    beq publish
+    ldr r0, [r0, #0x18]
+    cmp r0, #0
+    bne publish
+    ldr r0, [r4, #0x6c]
+    cmp r0, #0
+    ldrne r0, [r0, #0x18]
+    cmp r0, #0
+    beq publish
+    mov r1, #0
+    bl #0x798694
+    cmp r0, #0
+    bne publish
+    ldr r0, [r4, #0x64]
+    cmp r0, #0
+    ldrne r0, [r0, #0x20]
+    cmp r0, #0
+    beq publish
+    mov r1, #0
+    bl #0x798694
+    and r6, r0, #1
+publish:
+    add r5, r5, #0x40000
+    strb r6, [r5, #4]
+done:
+"""
+
+
 class Edits:
     def __init__(self, data):
         self.data = bytearray(data)
@@ -373,6 +464,18 @@ class Edits:
             """)
         assert self.data[site:site+4] == assemble(is64, site, f"bl #{hide}")
         self.replace(site, 4, assemble(is64, site, f"b #{ready}"))
+
+        # Run just before the saved registers are restored on every normal
+        # return. Replay the original stack adjustment before rejoining Unity.
+        home = start + len(code)
+        if is64:
+            site, restore = 0x121CEE4, "sub sp, x29, #0x80"
+            code += assemble(True, home, HOME64 + f"{restore}\nb #{site+4}")
+        else:
+            site, restore = 0xF0F3DC, "sub sp, fp, #0x30"
+            code += arm32(home, HOME32 + f"{restore}\nb #{site+4}")
+        assert self.data[site:site+4] == assemble(is64, site, restore)
+        self.replace(site, 4, assemble(is64, site, f"b #{home}"))
         assert not any(self.data[start:start + len(code)])
         for offset in ((96, 104) if is64 else (100, 104)):  # RX filesz, memsz
             self.add(offset, len(code) + (4 if is64 else 0), 8 if is64 else 4)

@@ -14,9 +14,9 @@ from zipfile import ZipFile
 
 import UnityPy
 from unicorn import Uc, UC_ARCH_ARM, UC_ARCH_ARM64, UC_HOOK_CODE, UC_MODE_ARM
-from unicorn.arm_const import (UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2,
+from unicorn.arm_const import (UC_ARM_REG_FP, UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2,
                                UC_ARM_REG_R3, UC_ARM_REG_R4, UC_ARM_REG_R6, UC_ARM_REG_R9, UC_ARM_REG_SP)
-from unicorn.arm64_const import (UC_ARM64_REG_LR, UC_ARM64_REG_PC, UC_ARM64_REG_SP,
+from unicorn.arm64_const import (UC_ARM64_REG_FP, UC_ARM64_REG_LR, UC_ARM64_REG_PC, UC_ARM64_REG_SP,
                                  UC_ARM64_REG_X0, UC_ARM64_REG_X1, UC_ARM64_REG_X2, UC_ARM64_REG_X19,
                                  UC_ARM64_REG_X20, UC_ARM64_REG_X21, UC_ARM64_REG_X25, UC_ARM64_REG_X27)
 
@@ -39,7 +39,7 @@ class CardRuntime:
         if sha256(code).hexdigest() not in {
             "3fe353cae0b87fa76e640cac8bdc261951b630e5375a544f47fffb951120bc99",  # Original
             "5ef96816671c8daa6e903d5d342f763689c821c8c16c5602fffde2066377d654",  # Golden
-            "3c7d2ae3e1645b3c97a4a8e878e3fa19864e53722cd27f3e1228f14d8b1e7ecf",
+            "03e79658b9efccc4cc3edc8c7f526479c090bd3e571aeba37222ae5f1531fcd7",
         }:
             raise ValueError("Unexpected DropMix IL2CPP binary")
         self.u = u = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
@@ -504,6 +504,67 @@ class CardTest(unittest.TestCase):
             self.assertEqual(seen, [(0, b"G\0\1\0")])
             self.assertEqual(cpu.mem_read(SHARED, 4), b"G\1\1\0")
 
+    def test_home_header(self):
+        # Exercise the real MenuController.Update exit on each architecture.
+        # Only the Unity canvas property needs a stand-in.
+        with ZipFile(LOCAL) as apk:
+            game = runtime(apk)
+            arm = self.start_arm32(apk.read("lib/armeabi-v7a/libil2cpp.so"))
+        for text in self.tables.values():
+            game.load(text)
+        menu, bar, popup, board, firmware, top_canvas, board_canvas = range(0x3100000, 0x3100700, 0x100)
+        flag = SHARED + 4 + 2 * 0x20000
+        for cpu, site, active, this, arg, lr, pc, fp, sp, frame in (
+                (game.u, 0x121CEE4, 0xB991B0, UC_ARM64_REG_X19, UC_ARM64_REG_X0, UC_ARM64_REG_LR,
+                 UC_ARM64_REG_PC, UC_ARM64_REG_FP, UC_ARM64_REG_SP, 0x80),
+                (arm, 0xF0F3DC, 0x798694, UC_ARM_REG_R4, UC_ARM_REG_R0, UC_ARM_REG_LR,
+                 UC_ARM_REG_PC, UC_ARM_REG_FP, UC_ARM_REG_SP, 0x30)):
+            wide = cpu is game.u
+            ptr = "<Q" if wide else "<I"
+            state = menu + (0xf0 if wide else 0x7c)
+            modal = popup + (0x98 if wide else 0x4c)
+            updating = firmware + (0x30 if wide else 0x18)
+            cpu.mem_write(menu + (0xc0 if wide else 0x64),
+                          struct.pack("<4Q" if wide else "<4I", bar, popup, board, firmware))
+            cpu.mem_write(bar + (0x40 if wide else 0x20), struct.pack(ptr, top_canvas))
+            cpu.mem_write(board + (0x30 if wide else 0x18), struct.pack(ptr, board_canvas))
+            canvases = {top_canvas: 1, board_canvas: 0}
+
+            def is_active(u, address, size, _):
+                u.reg_write(arg, canvases[u.reg_read(arg)])
+                u.reg_write(pc, u.reg_read(lr))
+
+            def check(visible):
+                cpu.reg_write(this, menu)
+                cpu.reg_write(fp, RETURN)
+                cpu.emu_start(site, site + 4, count=64)
+                self.assertEqual(cpu.reg_read(pc), site + 4)
+                self.assertEqual(cpu.reg_read(sp), RETURN - frame)
+                self.assertEqual(cpu.mem_read(flag, 1), bytes([visible]))
+
+            cpu.hook_add(UC_HOOK_CODE, is_active, begin=active, end=active)
+            cpu.mem_write(flag - 2, b"\x34\x12")
+            check(False)  # splash
+            cpu.mem_write(SHARED + 1, b"\1\1\0")
+            check(True)
+            for address, count in ((state, 24), (modal, 15), (updating, 3)):
+                for value in range(1, count + 1):
+                    with self.subTest(site=hex(site), field=hex(address), value=value):
+                        cpu.mem_write(address, struct.pack("<I", value))
+                        check(False)
+                cpu.mem_write(address, bytes(4))
+                check(True)
+            canvases[board_canvas] = 1
+            check(False)
+            canvases[board_canvas] = canvases[top_canvas] = 0
+            check(False)
+            canvases[top_canvas] = 1
+            check(True)
+            cpu.mem_write(bar + (0x40 if wide else 0x20), struct.pack(ptr, 0))
+            check(False)
+            self.assertEqual(cpu.mem_read(SHARED, 4), b"G\1\1\0")
+            self.assertEqual(cpu.mem_read(flag - 2, 2), b"\x34\x12")
+
     def test_in_game_swaps(self):
         # Read the signed APK. Use the same loaded game throughout, without
         # reloading a single card table between swap, undo and reset.
@@ -625,7 +686,7 @@ class CardTest(unittest.TestCase):
 
     def start_arm32(self, code):
         self.assertEqual(sha256(code).hexdigest(),
-                         "a65c015786c2ee15dd84b997eb23d2cd515c5f3506219d5f40c447908fec0834")
+                         "b1da4cf9ea48e02b21df0f8d18b8d3506b2b9fb270cfb9d7f38c7586101b67e0")
         u = Uc(UC_ARCH_ARM, UC_MODE_ARM)
         u.mem_map(0x260000, 0x3000000)
         u.mem_write(0x260000, code[0x260000:0x2660000])
