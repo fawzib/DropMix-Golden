@@ -12,7 +12,7 @@ On your Android phone, open **[tinyurl.com/dropmix-golden](https://tinyurl.com/d
 
 **Already using the GitHub release of 1.0?** Open the new `DropMix-Golden.apk` and choose **Update**. Leave the existing app installed to keep your local progress. Android may still show **1.9.0**, the original game's version.
 
-[Install the APK on your phone](#install-and-play) or [build it offline on Windows or Linux](#build-the-apk).
+[Verify the APK](#verify-the-apk) · [Install and play](#install-and-play) · [Build offline on Windows or Linux](#build-the-apk)
 
 [What it fixes](#what-it-fixes) · [Android 16 and 17 tests](#android-16-and-17) · [Board pairing](#board-pairing) · [Troubleshooting](#troubleshooting) · [Credits](#original-files-and-credits)
 
@@ -32,12 +32,50 @@ On your Android phone, open **[tinyurl.com/dropmix-golden](https://tinyurl.com/d
 
 The [technical notes](tools/README.md#compatibility-patch) explain how each fix works and where it came from.
 
+## Verify the APK
+
+You can check a download, a copy shared by a friend or an APK you built yourself. Run these commands in the folder containing `DropMix-Golden.apk`.
+
+### Check the file
+
+Compare the result with the **APK SHA-256** in the [release notes for your version](https://github.com/fawzib/DropMix-Golden/releases). Uppercase and lowercase hex digits are equivalent.
+
+| Computer | Command |
+| --- | --- |
+| Windows PowerShell | `(Get-FileHash .\DropMix-Golden.apk -Algorithm SHA256).Hash` |
+| Linux | `sha256sum DropMix-Golden.apk` |
+| macOS | `shasum -a 256 DropMix-Golden.apk` |
+
+**Golden 1.1 APK SHA-256**
+
+```text
+033bf4abeaa323820fda33cc0161a5c3e0d39dee73b5784b3339f2771cfc99ca
+```
+
+### Check the signer
+
+The offline builder prints the signer details automatically. To check a downloaded APK independently, use [`apksigner` from Android SDK Build Tools](https://developer.android.com/tools/apksigner).
+
+```sh
+apksigner verify --verbose --print-certs DropMix-Golden.apk
+```
+
+Look for `Verifies` and `Number of signers: 1`. Compare the full `Signer #1 certificate SHA-256 digest` with the fingerprint below. The [public signing certificate](docs/DropMix-Golden.pem) identifies the signer across releases. The file checksum above changes with each new APK.
+
+**Golden 1.0 and 1.1 signing certificate SHA-256**
+
+```text
+351533df78c5c88abe4ee5d0ceba0eeb6d67ed827d9e6b82d40fbb5fc9645ef7
+```
+
+If verification fails or a claimed official release has a different checksum or signer, **do not install it**. Get a fresh copy from [GitHub Releases](https://github.com/fawzib/DropMix-Golden/releases).
+
 ## Build the APK
 
-If you downloaded the release APK, skip to [Install and play](#install-and-play). To build your own copy offline, the repository ZIP includes the original APK, expansion, card library, patches and build tools.
+**The default build reproduces the GitHub release byte for byte.** Anyone using the current repository ZIP can build offline and share `DropMix-Golden.apk` with other players. Their phones can install it over a compatible GitHub release or another matching rebuild. The builder uses the release's public signature data and checks the entire file against the published checksum. No private signing key is needed.
 
 1. **[Download the repository ZIP](https://github.com/fawzib/DropMix-Golden/archive/refs/heads/main.zip)** and extract the entire folder. Choose a short path such as `C:\DropMix` on Windows. The archive contains nearly 10,000 game files, so extraction can take a few minutes.
-2. **Run the script** for your computer. Leave the window open while it compiles, packs, signs and verifies the APK.
+2. **Run the script** for your computer. Leave the window open while it compiles, packs and verifies the APK.
 3. When you see **Ready**, copy **`output/DropMix-Golden.apk`** to your phone. This is the only file your phone needs.
 
 | Computer | How to start |
@@ -47,19 +85,25 @@ If you downloaded the release APK, skip to [Install and play](#install-and-play)
 
 Allow about **5 GB free on the computer** for the ZIP, extracted folder, build and result. Windows uses its built-in PowerShell and tar. Linux uses Bash, tar, gzip and standard core utilities. No separate Java, Python, Android SDK, Git, Git LFS, patcher, or game downloads are needed.
 
+### Personal builds and forks
+
+If you installed an older **self-signed** build, keep both files from your original `keys/` folder. Copy them to `keys/` in the new checkout before building. Use `.\build.bat --local` in Windows PowerShell or `bash build.sh --local` on Linux. This mode reuses your key or creates a new one if both files are missing. Back up the folder privately.
+
+Use `--local` for a modified build with its own reviewed [patch and file hashes](tools/README.md#maintaining-the-reference). People who install your APK can update it with later versions you sign with the same key. Share only the APK. [Android checks signing certificates during updates](https://developer.android.com/studio/publish/app-signing#considerations), so a separately signed fork cannot replace a GitHub release in place.
+
 ## Install and play
 
 1. Leave about **3 GB free** on the Android device for the APK, installation and extracted content. Open the APK from your file manager and follow Android’s install prompts.
 2. Launch **DropMix**. Keep it open while **Preparing DropMix** installs the expansion and card files into the app’s own folders. There’s no manual copying into `Android/obb` or `Android/data`.
 3. For board play, switch on Bluetooth and location services. Allow location **while using the app** when prompted. The original board discovery code uses this permission.
 
-**Updating from GitHub?** The published 1.0 and 1.1 APKs use the same signing key. Install 1.1 over 1.0. If Android reports a package conflict, stop before uninstalling. Removing the app can erase your local saves.
+**Updating from GitHub or a matching rebuild?** Install 1.1 over 1.0. If Android reports a package conflict, stop before uninstalling. Removing the app can erase your local saves.
 
-**Updating a build you made yourself?** Copy both files from your original `keys/` folder into the same folder in the new source tree before building. Keep a private backup. Android requires the same signing key for updates, and the GitHub release uses a different key from a typical local build.
+**Updating a self-signed build?** Follow the [personal build instructions](#personal-builds-and-forks) to keep your previous signing identity.
 
 ### Offline setup and verification
 
-The [offline builder](builder/Builder.java) checks the base APK, compiles the installer, applies the fixes and signs the APK locally. It verifies the signature and checks the SHA-256 hashes of all 382 payload entries, including the card library and expansion packed together. Different signing keys produce different final APK hashes.
+The [offline builder](builder/Builder.java) checks the base APK, compiles the installer and applies the fixes. Both build modes verify the APK signature and the SHA-256 hashes of all 382 payload entries, including the card library and expansion packed together. The default build stops if the result differs from the signed release.
 
 The [first-launch installer](launcher/Prepare.java) checks the length and CRC of the version 21 expansion, 440 card art files and 9,497 audio and supporting files as it unpacks them. It marks setup complete only after all 9,938 files pass. If setup stops early, reopen the app to retry. Later launches reuse the installed files.
 
@@ -89,7 +133,7 @@ If the board won’t connect, check the batteries, turn on Bluetooth and locatio
 | Script stops with a missing file or checksum mismatch | Extract the entire repository to a new, short local path. Check that your archive program reported no errors. Keep all three OBB parts in place. |
 | The Windows window closes or extraction fails | Open Command Prompt in the extracted folder and run `build.bat` to see the full message. Check free space and the folder path. |
 | Linux reports “Permission denied” | Extract onto a local filesystem that allows executables and run `bash build.sh`. |
-| Android reports a conflicting package | Rebuild with the original `keys/` folder if you have it. Removing a differently signed installation can erase its local saves. |
+| Android reports a conflicting package | Use the default build for GitHub installations. For a self-signed copy, use `--local` with the original `keys/` folder. Uninstalling can erase local saves. |
 | First launch was interrupted | Free space, reopen the app and choose **Try again** if prompted. |
 | Google Play Games repeatedly asks you to choose a profile | Update to [Golden 1.1](https://github.com/fawzib/DropMix-Golden/releases/tag/1.1) or rebuild with your original signing files. You can leave your Google Play Games settings unchanged. |
 | Blank text or a crash remains | [Report your device model, Android version and affected screen](https://github.com/fawzib/DropMix-Golden/issues/new). Remove personal paths and identifiers. Never attach your signing files. |

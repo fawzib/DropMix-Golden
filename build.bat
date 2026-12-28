@@ -10,7 +10,7 @@ powershell.exe -NoProfile -NonInteractive -Command "if ([BitConverter]::ToString
 if errorlevel 1 goto failed
 tar.exe -xzf "%BUNDLE%" -C "%RUNTIME%"
 if errorlevel 1 goto failed
-"%RUNTIME%\bin\java.exe" -Xmx1024m -Dfile.encoding=UTF-8 builder\Builder.java
+"%RUNTIME%\bin\java.exe" -Xmx1024m -Dfile.encoding=UTF-8 builder\Builder.java %*
 if errorlevel 1 goto failed
 popd
 if not defined CI pause

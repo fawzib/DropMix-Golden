@@ -5,7 +5,15 @@
 1. Check the SHA-256 hashes of the original APK and compiler tools. Compile [Prepare.java](../launcher/Prepare.java) with Java 8 compatibility and convert it to `classes2.dex` with D8.
 2. Read [layout.tsv](../builder/layout.tsv). Each row gives the source, ZIP compression method, expected SHA-256 and path of an APK entry. The builder copies 230 entries from the original APK, applies 146 entries from the compatibility patch, edits four native libraries and adds the newly compiled installer.
 3. Join the three parts of the expansion in memory. Check its SHA-256 and stream it with the [ordered card list](../builder/cards.txt) into an uncompressed `assets/dropmix.pack` entry. The pack contains a big-endian file count followed by the name, byte length, CRC32 and bytes of each file. The completed pack must match the reference SHA-256.
-4. Align stored entries to four bytes. Android extracts the compressed native libraries at install time. Sign locally and verify the signature and SHA-256 of all 382 payload entries. Only then replace `output/DropMix-Golden.apk`. The signing files stay under `keys/`.
+4. Use the release's public signature metadata for the default build or sign a personal build with `--local`. Verify the Android signatures and SHA-256 of all 382 payload entries before replacing `output/DropMix-Golden.apk`.
+
+## Reproducing a signed release
+
+The default build works offline without a keystore. It writes the same ZIP entries in the same order with fixed timestamps and Android's four-byte alignment field. After the final content file, it replaces the generated ZIP directory with [the public end of the released APK](../builder/release-tail.bin). This contains padding, the three v1 signature files, the APK signing block and the original ZIP directory. The [F-Droid reproducible build documentation](https://f-droid.org/docs/Reproducible_Builds/) describes the same principle of verifying an independent rebuild with upstream signatures.
+
+The builder requires the complete file to match [the release SHA-256](../builder/release.sha256) and runs `apksigner verify --verbose --print-certs`. If any bytes change, the release build stops. There is no fallback to a new signing key. The [public certificate](../docs/DropMix-Golden.pem) can identify the signer, but it cannot sign changes.
+
+For modified packages and older self-signed installations, use `build.bat --local` or `bash build.sh --local`. This retains the original local signing workflow with private files in `keys/`. A new key is created only if both files are missing.
 
 ## Compatibility patch
 
@@ -51,4 +59,5 @@ The following steps are only for developers changing the compatibility patch. Th
 - To export a reviewed reference APK’s changes, run `python tools/make_patch.py path/to/reviewed.apk` with Python 3.11+ from the repository root. This regenerates the patch, layout and card list locally. Review the diff before committing. Never commit the reference APK or private keys.
 - When editing the installer, review the compiled `classes2.dex` and update its reference hash in the layout. The builder intentionally rejects unreviewed changes to the shipped payload.
 - To check sign-in behavior, launch with Google Play services enabled, open Collection, return to the main menu and repeat. Confirm that the collection loads each time, with no profile picker or stuck sign-in screen. Repeat after reopening the app.
-- [GitHub Actions](../.github/workflows/check.yml) runs the same full build and signature checks on Windows and Linux. Each runner generates a disposable key. No APK or signing key is published by the workflow.
+- For a new release, first build and test the reviewed changes with `--local`. Sign the resulting APK privately with the existing release key. From the same checkout, run `python tools/export_release.py path/to/signed/DropMix-Golden.apk` with Python 3.11+. The exporter checks the release certificate and writes only the public ZIP/signature data and file checksum. Update the README checksum, run the default build again, and confirm it exactly matches the signed APK before publishing. Keep all keystores and passwords out of Git.
+- [GitHub Actions](../.github/workflows/check.yml) rebuilds on Windows and Linux, checks the file checksum and confirms that the build created no signing keys. The workflow publishes no APK.

@@ -126,8 +126,8 @@ public class Builder {
         }
     }
 
-    // Android reads stored resources directly from the APK. Align the data after
-    // each local header to 4 bytes. All native libraries are deflated and extracted.
+    // Reproduce apksigner's 0xd935 alignment field in every stored local header.
+    // The field contains a 2-byte alignment value followed by up to 3 pad bytes.
     static ZipEntry entry(String name, int method, long pos, long size, long crc) {
         ZipEntry e = new ZipEntry(name);
         e.setTimeLocal(LocalDateTime.of(2020, 1, 1, 0, 0));
@@ -136,14 +136,13 @@ public class Builder {
             e.setSize(size);
             e.setCompressedSize(size);
             e.setCrc(crc);
-            int pad = (int) (-(pos + 30 + name.getBytes(UTF_8).length) & 3);
-            if (pad != 0) {
-                byte[] extra = new byte[4 + pad];
-                extra[0] = (byte) 0xfe;
-                extra[1] = (byte) 0xca;
-                extra[2] = (byte) pad;
-                e.setExtra(extra);
-            }
+            int pad = (int) (-(pos + 30 + name.getBytes(UTF_8).length + 6) & 3);
+            byte[] extra = new byte[6 + pad];
+            extra[0] = 0x35;
+            extra[1] = (byte) 0xd9;
+            extra[2] = (byte) (2 + pad);
+            extra[4] = 4;
+            e.setExtra(extra);
         }
         return e;
     }
@@ -200,9 +199,10 @@ public class Builder {
         expected.put(PACK, PACK_HASH);
     }
 
-    Path assemble(Path launcher) throws Exception {
+    Path assemble(Path launcher, boolean local) throws Exception {
         System.out.println("[2/5] Applying compatibility changes and aligning Android resources...");
         Path unsigned = work.resolve("unsigned.apk");
+        long payloadEnd;
         try (ZipFile base = new ZipFile(APK.toFile());
              ZipFile patch = new ZipFile("builder/patch.zip");
              var position = new Position(new BufferedOutputStream(Files.newOutputStream(unsigned)));
@@ -226,7 +226,22 @@ public class Builder {
             }
             if (expected.size() != 381) throw new IOException("Incomplete APK layout.");
             addContent(zip, position.n);
+            payloadEnd = position.n;
         }
+        if (local) return sign(unsigned);
+
+        System.out.println("[4/5] Reproducing the signed GitHub release...");
+        // Replace only the generated ZIP directory. The release tail contains
+        // public signatures, padding and the release's original directory.
+        try (var out = new RandomAccessFile(unsigned.toFile(), "rw")) {
+            out.setLength(payloadEnd);
+            out.seek(payloadEnd);
+            out.write(Files.readAllBytes(Path.of("builder/release-tail.bin")));
+        }
+        String release = Files.readString(Path.of("builder/release.sha256"), US_ASCII).strip();
+        if (!release.matches("[0-9a-f]{64}  DropMix-Golden[.]apk"))
+            throw new IOException("Invalid release checksum file.");
+        checkFile(unsigned, release.substring(0, 64));
         return unsigned;
     }
 
@@ -258,7 +273,8 @@ public class Builder {
 
     void verify(Path signed) throws Exception {
         System.out.println("[5/5] Checking the signature and every packaged file...");
-        run(null, "java", "-Xmx640m", "-jar", "vendor/apksigner.jar", "verify", "--verbose", signed.toString());
+        run(null, "java", "-Xmx640m", "-jar", "vendor/apksigner.jar", "verify", "--verbose",
+                "--print-certs", signed.toString());
         try (var apk = new ZipFile(signed.toFile())) {
             if (apk.getEntry(PACK).getMethod() != ZipEntry.STORED)
                 throw new IOException("Unexpected compression for " + PACK);
@@ -276,11 +292,11 @@ public class Builder {
         System.out.println("SHA-256: " + hash(Files.newInputStream(OUTPUT)));
     }
 
-    static void build() throws Exception {
+    static void build(boolean local) throws Exception {
         Path work = Files.createTempDirectory(Path.of(".cache"), "build-");
         try {
             Builder b = new Builder(work);
-            b.verify(b.sign(b.assemble(b.compileLauncher())));
+            b.verify(b.assemble(b.compileLauncher(), local));
         } finally {
             try (var tree = Files.walk(work)) {
                 for (Path p : tree.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(p);
@@ -289,7 +305,11 @@ public class Builder {
     }
 
     public static void main(String[] args) {
-        try { build(); }
+        try {
+            if (args.length > 1 || (args.length == 1 && !args[0].equals("--local")))
+                throw new IOException("Use no arguments for the release or --local for your own signing key.");
+            build(args.length == 1);
+        }
         catch (Exception ex) {
             System.err.println("\nBuild stopped: " + ex);
             for (var cause : ex.getSuppressed()) System.err.println("  " + cause);

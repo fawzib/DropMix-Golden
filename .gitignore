@@ -6,6 +6,7 @@
 !/README.md
 !/docs/
 !/docs/buy-me-a-coffee.svg
+!/docs/DropMix-Golden.pem
 !/build.bat
 !/build.sh
 !/launcher/
@@ -13,12 +14,15 @@
 !/builder/
 !/builder/Builder.java
 !/builder/layout.tsv
+!/builder/release-tail.bin
+!/builder/release.sha256
 !/builder/unity-arm64.tsv
 !/builder/patch.zip
 !/builder/cards.txt
 !/tools/
 !/tools/patches.py
 !/tools/make_patch.py
+!/tools/export_release.py
 !/tools/test_unity.py
 !/tools/README.md
 !/vendor/

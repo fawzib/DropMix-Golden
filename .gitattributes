@@ -4,6 +4,7 @@ input/android/** binary linguist-vendored
 *.apk binary
 *.zip binary
 *.jar binary
+builder/release-tail.bin binary
 *.tar.gz binary
 vendor/Android-NOTICE.txt binary linguist-vendored
 builder/cards.txt linguist-generated

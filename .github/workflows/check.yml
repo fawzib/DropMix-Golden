@@ -16,17 +16,18 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 1
-      - name: Compile, package, sign and verify on Windows
+      - name: Rebuild and verify the release on Windows
         if: runner.os == 'Windows'
         shell: cmd
         run: call build.bat
-      - name: Compile, package, sign and verify on Linux
+      - name: Rebuild and verify the release on Linux
         if: runner.os == 'Linux'
         run: bash build.sh
-      - name: Check that signing files and output are ignored
+      - name: Check the published checksum and ensure no signing key was generated
         shell: bash
         run: |
-          test -s output/DropMix-Golden.apk
+          (cd output && sha256sum -c ../builder/release.sha256)
+          test ! -e keys
           git check-ignore -q output/DropMix-Golden.apk
           git check-ignore -q keys/preservation.p12
           git check-ignore -q keys/signing.password
