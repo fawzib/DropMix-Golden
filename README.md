@@ -1,6 +1,9 @@
 # DropMix Golden
 
-[![Windows and Linux builds](https://github.com/fawzib/DropMix-Golden/actions/workflows/check.yml/badge.svg)](https://github.com/fawzib/DropMix-Golden/actions/workflows/check.yml)
+[![Windows and Linux build status](https://img.shields.io/github/actions/workflow/status/fawzib/DropMix-Golden/check.yml?branch=main&logo=github&label=CI)](https://github.com/fawzib/DropMix-Golden/actions/workflows/check.yml)
+[![Latest release](https://img.shields.io/github/v/release/fawzib/DropMix-Golden?color=d18b22)](https://github.com/fawzib/DropMix-Golden/releases/latest)
+[![Android offline APK](https://img.shields.io/badge/Android-offline_APK-669c32?logo=android&logoColor=white)](#install-and-play)
+[![Library of 440 cards](https://img.shields.io/badge/library-440_cards-318dcc)](#in-game-card-swaps)
 
 **DropMix Golden brings DropMix 1.9.0 to modern Android.** One APK includes the game expansion, card art and audio. The first time you open it, Golden sets up the library offline and starts the game automatically.
 
