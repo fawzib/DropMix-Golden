@@ -2,9 +2,24 @@
 
 [![Windows and Linux builds](https://github.com/fawzib/DropMix-Golden/actions/workflows/check.yml/badge.svg)](https://github.com/fawzib/DropMix-Golden/actions/workflows/check.yml)
 
-**[Download DropMix Golden as a ZIP](https://github.com/fawzib/DropMix-Golden/archive/refs/heads/main.zip)** · [What it fixes](#what-it-fixes) · [Original files and credits](#original-files-and-credits)
+**DropMix Golden patches DropMix 1.9.0 for modern Android.** It restores missing menu text, fixes an audio startup failure that can leave the game stuck on the splash screen, and applies two community fixes for Unity crashes.
 
-Build a single **DropMix 1.9.0 APK** for Android from one repository download. The ZIP includes the original APK, expansion, card library, compatibility fixes and build tools for Windows and Linux. Once you have the ZIP, you can disconnect from the internet. The build and first-launch setup both work offline.
+Build one APK on Windows or Linux. On first launch, Golden installs the expansion and card library directly from the APK. The ZIP includes the game files, fixes and build tools, so both the build and first launch work offline.
+
+**[Download DropMix Golden as a ZIP](https://github.com/fawzib/DropMix-Golden/archive/refs/heads/main.zip)** · [Build instructions](#build-the-apk) · [Android 16 and 17 tests](#android-16-and-17) · [Credits](#original-files-and-credits)
+
+## What it fixes
+
+| Problem | What Golden changes |
+| --- | --- |
+| Menu icons appear but labels and other text are blank | Converts all nine TextMesh Pro font textures from Alpha8 to RGBA32 so affected devices can display the text. The conversion preserves the shape and opacity of every glyph. |
+| Startup stalls at the splash screen with FMOD error 41 | Corrects how the ARM64 audio engine checks for CPU support so FMOD can initialize. The original mixer and card audio stay intact. |
+| Unity crashes when Android connects to a service | Uses [SamuelZoladz’s callback fix](https://github.com/SulidSanke/PlayLink_Patch/pull/1) to pass the two arguments that older Unity expects when Android supplies three. |
+| Unity aborts with a “16GB of memory” error | Applies [SulidSanke’s high-memory fix](https://github.com/SulidSanke/PlayLink_Patch/blob/ca9baa582f4c4c5b735dc7a5c30c0e5b66fd38f1/patch_unity_highmem.py) at two locations in DropMix’s ARM64 Unity library. High memory addresses can trigger this error even on phones with less than 16 GB of RAM. |
+| The game requests unnecessary permissions | Removes requests for account, phone-state and broad storage access. Skips Unity’s automatic background-location request while keeping foreground location for board discovery. |
+| Two ARM64 libraries use 4 KB alignment | Asks Android to extract the libraries at install time and enables page-size compatibility mode. Devices with 16 KB memory pages still need testing. |
+
+The [technical notes](tools/README.md#compatibility-patch) explain how each fix works and where it came from.
 
 ## Build the APK
 
@@ -22,22 +37,16 @@ Allow about **5 GB free on the computer** for the ZIP, extracted folder, build a
 ## Install and play
 
 1. Leave about **3 GB free** on the Android device for the APK, installation and extracted content. Open the APK from your file manager and follow Android’s install prompts.
-2. Launch **DropMix**. Keep it open while **Preparing DropMix** installs the expansion and card files into the app’s own folders. Later launches reuse those files. There’s no manual copying into `Android/obb` or `Android/data`.
+2. Launch **DropMix**. Keep it open while **Preparing DropMix** installs the expansion and card files into the app’s own folders. There’s no manual copying into `Android/obb` or `Android/data`.
 3. For board play, switch on Bluetooth and location services. Allow location **while using the app** when prompted. The original board discovery code uses this permission.
 
 **Keep the `keys/` folder private and backed up.** The first build creates a signing key and its password on your computer. Reuse both files for updates, including after extracting a newer ZIP. Android can reject an update if the existing installation has a different signing key. Back up any saves you need before uninstalling an older copy.
 
-## What it fixes
+### Offline setup and verification
 
-| Problem | What Golden changes |
-| --- | --- |
-| Setup depends on separate APK, OBB, data and patching steps | The [installer](launcher/Prepare.java) copies the version 21 expansion, 440 card art files and 9,497 audio and supporting files from inside the APK. It checks each file’s length and CRC before marking setup complete. |
-| Menu icons appear but button labels and other text are blank | Converts nine embedded TextMesh Pro font atlases from Alpha8 to RGBA32 while preserving the glyphs’ original alpha values. |
-| Older Unity code can fail on recent Android devices | Adapts Android’s three-argument service callback to Unity’s two-argument callback and applies two high-memory fixes to the ARM64 Unity library. |
-| Startup can stall at the splash screen with FMOD error 41 | Corrects an ARM64 CPU feature check in FMOD so the audio engine can initialize. |
-| Legacy permission requests and native libraries | Removes account, phone-state and broad storage requests, skips the automatic background-location request and enables Android’s page-size compatibility mode for the old native libraries. |
+The [offline builder](builder/Builder.java) checks the base APK, compiles the installer, applies the fixes and signs the APK locally. It verifies the signature and checks the SHA-256 hashes of all 382 payload entries, including the card library and expansion packed together. Different signing keys produce different final APK hashes.
 
-The APK retains package ID `com.hasbro.dropmix`, version code 21 and target SDK 28. The [offline builder](builder/Builder.java) compiles the installer from Java source, applies the bundled [compatibility changes](tools/README.md), checks the game content, and signs the result locally. Different signing keys produce different final APK hashes.
+The [first-launch installer](launcher/Prepare.java) checks the length and CRC of the version 21 expansion, 440 card art files and 9,497 audio and supporting files as it unpacks them. It marks setup complete only after all 9,938 files pass. If setup stops early, reopen the app to retry. Later launches reuse the installed files.
 
 ### Android 16 and 17
 
@@ -59,8 +68,10 @@ The library is available offline. A collection can still show **0/420** until yo
 
 ## Original files and credits
 
-The original DropMix 1.9.0 debug APK, expansion and card files came from **[DropMix Debug on the Internet Archive](https://archive.org/details/dropmix-debug)**. That archive is the base of this project. The [input inventory](input/README.md) lists the files and checksums. You already have the required content in this repository.
+**DropMix Golden is developed and maintained by [Fawzi](https://github.com/fawzib).** Work on Golden includes the DropMix font conversion, ARM64 FMOD correction, Android permission changes, integration of the Unity fixes, offline builder and first-launch installer.
 
-Packaged by [Fawzi](https://github.com/fawzib). Thanks to Jerrith, Narrik Synthfox and the DropMix preservation community for the debug build and preservation work, and to [SulidSanke’s PlayLink Patch](https://github.com/SulidSanke/PlayLink_Patch/tree/ca9baa582f4c4c5b735dc7a5c30c0e5b66fd38f1) for the service callback and Unity high-memory fixes. See [how the patch was made](tools/README.md) and [bundled tool credits](vendor/README.md).
+- **Unity fixes.** [SamuelZoladz](https://github.com/SamuelZoladz) contributed the service callback fix to [SulidSanke’s PlayLink Patch](https://github.com/SulidSanke/PlayLink_Patch/tree/ca9baa582f4c4c5b735dc7a5c30c0e5b66fd38f1). [SulidSanke](https://github.com/SulidSanke) developed the high-memory workaround. Golden reuses the callback code and adapts the memory fix to DropMix 1.9.0.
+- **Preserved game files.** DarleneX uploaded [DropMix Debug](https://archive.org/details/dropmix-debug) to the Internet Archive and credits Jerrith and Narrik Synthfox for help with the Android package. Thanks to the DropMix preservation community for keeping the game and card library available. The [input inventory](input/README.md) lists the included files and checksums.
+- **Tools.** [Apktool](https://apktool.org/) and [UnityPy](https://github.com/K0lb3/UnityPy) helped prepare the compatibility patch. See the [bundled tool credits](vendor/README.md) for Eclipse Temurin and the Android build tools.
 
 This is an unofficial community preservation project, independent of Hasbro and Harmonix. DropMix, its game assets and its music belong to their respective rights holders.

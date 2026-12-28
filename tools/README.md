@@ -9,11 +9,31 @@
 
 ## Compatibility patch
 
-The original Unity project is unavailable. The repository includes the specific binary changes for the supplied APK. [patch.zip](../builder/patch.zip) holds the rebuilt manifest, primary DEX, Android resource table, 72 compiled Android resources and 71 changed Unity data segments. It contains no card library, OBB, signing material or finished APK. The builder checks every entry against the reference after reading it and again after signing.
+Golden patches the [preserved DropMix 1.9.0 debug APK](../input/README.md) directly. The original Unity project is unavailable. The app keeps its package ID `com.hasbro.dropmix`, version code 21, minimum SDK 21 and target SDK 28.
 
-[patches.py](patches.py) records the transformations used to create the reference. The Android service callback is adapted from [PlayLink Patch](https://github.com/SulidSanke/PlayLink_Patch/blob/ca9baa582f4c4c5b735dc7a5c30c0e5b66fd38f1/patch_android.py). The two ARM64 high-memory edits follow that project's Unity fix. The font conversion preserves each atlas’s alpha channel and checks the other Unity objects for changes. The build applies the native edits directly in Java using the original instruction bytes as guards.
+[patches.py](patches.py) records how the reference APK was prepared. The offline builder reads the rebuilt manifest, primary DEX, Android resource table, 72 compiled Android resources and 71 Unity data segments from [patch.zip](../builder/patch.zip). It applies the ARM64 edits directly to the original libraries in [`Builder.patchNative`](../builder/Builder.java#L91-L104). Each edit requires the expected instruction bytes at the specified offset. The builder checks the resulting files against [layout.tsv](../builder/layout.tsv) before and after signing.
 
-### Maintaining the reference
+### DropMix-specific changes
+
+- **Missing menu text.** The [font conversion](patches.py#L169-L212) rewrites nine TextMesh Pro atlases in `sharedassets0.assets`. Each Alpha8 pixel becomes a white RGBA32 pixel with the original alpha value. The conversion reloads the result, checks every alpha value and verifies that all other Unity objects in the file are byte-for-byte unchanged.
+- **FMOD error 41.** At startup, the ARM64 build of `libfmod.so` tests bit 4 for SIMD support, as on ARMv7. Its ARM64 feature detector reports Advanced SIMD (ASIMD) in bit 1. [Golden changes the bit tested](patches.py#L161-L166) and keeps the conditional branch. The audio engine still checks CPU support before starting.
+- **Permission prompts.** The [manifest changes](patches.py#L15-L49) remove `GET_ACCOUNTS`, `READ_PHONE_STATE`, `READ_EXTERNAL_STORAGE` and `WRITE_EXTERNAL_STORAGE`. Unity asks for dangerous permissions automatically, including ones Android adds implicitly. [Golden skips background location](patches.py#L127-L142) in that loop and retains foreground location for Bluetooth board discovery.
+- **Native libraries.** The manifest sets `extractNativeLibs="true"` and `pageSizeCompat="enabled"`. The ARM64 versions of `libmain.so` and `libunity.so` still have 4 KB ELF load alignment. [Android’s compatibility mode](https://developer.android.com/guide/practices/page-sizes#16kb-backcompat) is a fallback. The [Android 16 and 17 emulator tests](../README.md#android-16-and-17) used 4 KB pages.
+
+### Unity fixes from PlayLink Patch
+
+Golden uses two fixes from [SulidSanke’s PlayLink Patch at revision `ca9baa5`](https://github.com/SulidSanke/PlayLink_Patch/tree/ca9baa582f4c4c5b735dc7a5c30c0e5b66fd38f1). Both are included in the offline build.
+
+- **Service callback crash.** [SamuelZoladz contributed the fix in PlayLink Patch PR #1](https://github.com/SulidSanke/PlayLink_Patch/pull/1). Golden uses the [upstream callback code](https://github.com/SulidSanke/PlayLink_Patch/blob/ca9baa582f4c4c5b735dc7a5c30c0e5b66fd38f1/patch_android.py#L58-L114) unchanged in [`JNIBridge$a.invoke`](patches.py#L52-L126). When Android delivers a three-argument `ServiceConnection.onServiceConnected`, the code calls the two-argument overload that Unity recognizes. Other callbacks follow the existing path.
+- **High-memory abort.** [SulidSanke’s Unity fix](https://github.com/SulidSanke/PlayLink_Patch/blob/ca9baa582f4c4c5b735dc7a5c30c0e5b66fd38f1/patch_unity_highmem.py#L60-L87) identifies branches leading to a fatal error when Unity encounters high virtual addresses. Golden applies the same workaround at the [two matching offsets](patches.py#L152-L159) in DropMix’s ARM64 `libunity.so`, `0x16DAE8` and `0x16DD8C`. Both branches skip the fatal path and leave the allocator’s pointer arithmetic intact.
+
+## First-launch installer
+
+Golden’s [installer](../launcher/Prepare.java#L117-L167) writes the expansion to the app’s OBB directory and the 9,937 card files to its own `CardAssets` directory. It writes each file to a temporary path, checks its length and CRC32, then renames it into place. It records completion only after the entire pack passes. An interrupted first install restarts on the next launch.
+
+On later launches the installer checks the completion marker and the sizes of the expansion, one art file and one audio index. If any check fails, it unpacks the full library again. This quick check can miss damage to other files.
+
+## Maintaining the reference
 
 The following steps are only for developers changing the compatibility patch. The end-user scripts already include the reviewed patch.
 
