@@ -1,5 +1,4 @@
 """DropMix 1.9.0 (Android version code 21) only. Validate the APK first."""
-import ast
 import xml.etree.ElementTree as ET
 
 PACKAGE = "com.hasbro.dropmix"
@@ -50,16 +49,65 @@ def patch_manifest(path):
     tree.write(path, encoding="utf-8", xml_declaration=True)
 
 
-def bridge_code(source):
-    # Read only the literal shim from the verified PlayLink revision. No upstream
-    # Python modules, installer code or Sony game patches are executed.
-    for node in ast.parse(source.read_text(encoding="utf-8")).body:
-        if (isinstance(node, ast.Assign) and len(node.targets) == 1 and
-                getattr(node.targets[0], "id", "") == "JNIBRIDGE_SERVICE_CONNECTION_SHIM"):
-            snippet = ast.literal_eval(node.value)
-            if isinstance(snippet, str) and "->onServiceConnected(" in snippet:
-                return snippet
-    raise ValueError("ServiceConnection shim missing from PlayLink patch.")
+# ServiceConnection adaptation from SulidSanke/PlayLink_Patch
+# patch_android.py at ca9baa582f4c4c5b735dc7a5c30c0e5b66fd38f1
+SERVICE_CONNECTION = """    # Newer Android versions may dispatch a three-argument ServiceConnection
+    # callback that legacy Unity's native JNIBridge cannot resolve. Redirect it
+    # through the original two-argument callback understood by the game.
+    invoke-virtual {p2}, Ljava/lang/reflect/Method;->getDeclaringClass()Ljava/lang/Class;
+
+    move-result-object v0
+
+    const-class v4, Landroid/content/ServiceConnection;
+
+    if-ne v0, v4, :playlink_service_connection_normal
+
+    invoke-virtual {p2}, Ljava/lang/reflect/Method;->getName()Ljava/lang/String;
+
+    move-result-object v0
+
+    const-string v4, "onServiceConnected"
+
+    invoke-virtual {v4, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v0
+
+    if-eqz v0, :playlink_service_connection_normal
+
+    invoke-virtual {p2}, Ljava/lang/reflect/Method;->getParameterTypes()[Ljava/lang/Class;
+
+    move-result-object v0
+
+    array-length v0, v0
+
+    const/4 v4, 0x3
+
+    if-ne v0, v4, :playlink_service_connection_normal
+
+    check-cast p1, Landroid/content/ServiceConnection;
+
+    const/4 v0, 0x0
+
+    aget-object v4, p3, v0
+
+    check-cast v4, Landroid/content/ComponentName;
+
+    const/4 v0, 0x1
+
+    aget-object v5, p3, v0
+
+    check-cast v5, Landroid/os/IBinder;
+
+    invoke-interface {p1, v4, v5}, Landroid/content/ServiceConnection;->onServiceConnected(Landroid/content/ComponentName;Landroid/os/IBinder;)V
+
+    const/4 v0, 0x0
+
+    monitor-exit v1
+
+    goto :goto_0
+
+    :playlink_service_connection_normal
+"""
 
 
 def replace_once(source, anchor, replacement):
@@ -68,13 +116,13 @@ def replace_once(source, anchor, replacement):
     return source.replace(anchor, replacement, 1)
 
 
-def patch_java(game, upstream):
+def patch_java(game):
     bridge = game / "smali/bitter/jnibridge/JNIBridge$a.smali"
     text = bridge.read_text(encoding="utf-8")
     start = text.index(".method public final invoke(")
     end = text.index(".end method", start)
     anchor = "    :cond_0\n"
-    method = replace_once(text[start:end], anchor, anchor + bridge_code(upstream))
+    method = replace_once(text[start:end], anchor, anchor + SERVICE_CONNECTION)
     bridge.write_text(text[:start] + method + text[end:], encoding="utf-8")
     # Legacy Unity asks for every dangerous permission, including permissions
     # Android added implicitly. Keep foreground location for BLE discovery.
