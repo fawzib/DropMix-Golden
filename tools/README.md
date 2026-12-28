@@ -5,7 +5,7 @@
 1. Check the SHA-256 hashes of the original APK and compiler tools. Compile the five [launcher sources](../launcher/) with Java 8 compatibility and convert them to `classes2.dex` with D8. This includes the installer and in-game swap interface in both signing modes.
 2. Read [layout.tsv](../builder/layout.tsv). Each row gives the source, ZIP compression method, expected SHA-256 and path of an APK entry. The builder copies 230 entries from the original APK, applies 146 entries from the compatibility patch, edits four native libraries and adds the compiled launcher. After verifying these inputs, it applies [board.tsv](../builder/board.tsv) to the manifest and both `libil2cpp.so` files and checks their final hashes.
 3. Join the three parts of the expansion in memory. Check its SHA-256 and stream it with the [ordered card list](../builder/cards.txt) into an uncompressed `assets/dropmix.pack` entry. The pack contains a big-endian file count followed by the name, byte length, CRC32 and bytes of each file. The completed pack must match the reference SHA-256.
-4. Use the release's public signature metadata for the default build or sign a personal build with `--local`. Verify the Android signatures and SHA-256 of all 382 payload entries before replacing `output/DropMix-Golden.apk`.
+4. Verify all 382 payload entries. The default build also checks the complete APK hash and requires one verified signer matching the original Golden certificate before replacing `output/DropMix-Golden.apk`.
 
 ## Reproducing a signed release
 
@@ -13,7 +13,7 @@ This checkout reproduces the [**Golden 1.2.1 release APK**](https://github.com/f
 
 The builder requires the complete file to match [the release SHA-256](../builder/release.sha256) and runs `apksigner verify --verbose --print-certs`. If any bytes change, the release build stops. There is no fallback to a new signing key. The [public certificate](../docs/DropMix-Golden.pem) can identify the signer, but it cannot sign changes.
 
-For modified packages and older self-signed installations, use `build.bat --local` or `bash build.sh --local`. This retains the original local signing workflow with private files in `keys/`. A new key is created only if both files are missing.
+For modified packages and older self-signed installations, `build.bat --local` or `bash build.sh --local` requires the existing private files in `keys/` and writes `output/DropMix-Golden-local.apk`. Only [new personal forks](../README.md#personal-builds-and-forks) should use `--init-key`.
 
 ## First-launch installer
 
@@ -133,5 +133,14 @@ The following steps are only for developers changing the compatibility patch. Th
 - To regenerate the manifest and native scan edits after reviewing [board.py](board.py), run `uv run --with keystone-engine==0.9.2 python tools/board.py`. Review the changed offsets and hashes in [board.tsv](../builder/board.tsv). The end-user builder reads this file directly.
 - When editing any launcher source, review the compiled `classes2.dex` and update its reference hash in the layout. The builder intentionally rejects unreviewed changes to the shipped payload.
 - To check sign-in behavior, launch with Google Play services enabled, open Collection, return to the main menu and repeat. Confirm that the collection loads each time, with no profile picker or stuck sign-in screen. Repeat after reopening the app.
-- For a new release, first build and test the reviewed changes with `--local`. Sign the resulting APK privately with the existing release key. From the same checkout, run `python tools/export_release.py path/to/signed/DropMix-Golden.apk` with Python 3.11+. The exporter checks the release certificate and writes only the public ZIP/signature data and file checksum. Update the README checksum, run the default build again, and confirm it exactly matches the signed APK before publishing. Use the Golden version for the Git tag and keep the release asset named `DropMix-Golden.apk` so existing links work. Keep all keystores and passwords out of Git.
-- [GitHub Actions](../.github/workflows/check.yml) rebuilds on Windows and Linux, checks the file checksum and confirms that the build created no signing keys. The workflow publishes no APK.
+
+### Release signing
+
+Keep the release keystore and its matching password in private storage with an encrypted backup. GitHub only needs the [public certificate](../docs/DropMix-Golden.pem), signature metadata and APK checksum. The [builder](../builder/Builder.java) and [exporter](export_release.py) both require the original certificate for releases.
+
+1. After reviewing the changes, run `build.bat --release-input` or `bash build.sh --release-input`. This checks the payload and writes `output/DropMix-Golden.unsigned` for private signing. It never uses a personal key.
+2. Sign that input with the original Golden release key and save it as `output/<version>/DropMix-Golden.apk`. Keep existing versions intact. If the key is unavailable, stop and recover it from a private backup.
+3. With Python 3.11+, run `python tools/export_release.py output/<version>/DropMix-Golden.apk`. Update the README checksum and build again without flags. Run `python tools/export_release.py --verify output/<version>/DropMix-Golden.apk` to check the filename, signature and exact checksum without changing the reference.
+4. Install the previous GitHub APK on an emulator, create test data, then run `adb install -r output/<version>/DropMix-Golden.apk`. Verify that the original installation time and data survive the update.
+5. Commit the public release metadata and documentation. Push a lightweight version tag such as `1.2.1` on the release commit at the tip of `main`. Upload only the verified versioned APK to a stable GitHub draft for this tag.
+6. Run **Actions → Offline builds → Run workflow** on `main` with the numeric draft ID from the GitHub API. Both systems must reproduce the signed APK. The publishing job checks the tag, asset name and GitHub SHA-256 before publishing the draft. Leave the ID blank to run checks only. Pushes and pull requests never publish a release.

@@ -1,5 +1,13 @@
 name: Offline builds
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      publish_draft_id:
+        description: "Optional GitHub draft release ID to publish after verification on main. Leave blank to test only."
+        type: string
+        required: false
 permissions:
   contents: read
 
@@ -7,6 +15,8 @@ jobs:
   build:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
+    outputs:
+      digest: ${{ steps.verify.outputs.digest }}
     strategy:
       fail-fast: false
       matrix:
@@ -23,12 +33,56 @@ jobs:
       - name: Rebuild and verify the release on Linux
         if: runner.os == 'Linux'
         run: bash build.sh
-      - name: Check the published checksum and ensure no signing key was generated
+      - name: Check the original signing certificate and exact release file
+        id: verify
         shell: bash
         run: |
+          python tools/export_release.py --verify output/DropMix-Golden.apk
+          python tools/test_release.py
           (cd output && sha256sum -c ../builder/release.sha256)
           test ! -e keys
+          test ! -e output/DropMix-Golden-local.apk
+          test ! -e output/DropMix-Golden.unsigned
           git check-ignore -q output/DropMix-Golden.apk
           git check-ignore -q keys/preservation.p12
           git check-ignore -q keys/signing.password
           git diff --exit-code --stat
+          echo "digest=sha256:$(cut -d ' ' -f1 builder/release.sha256)" >> "$GITHUB_OUTPUT"
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_draft_id != '' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      # No checkout or build code runs with the release token.
+      - name: Publish only the verified APK from this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRAFT_ID: ${{ inputs.publish_draft_id }}
+          DIGEST: ${{ needs.build.outputs.digest }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$DRAFT_ID" =~ ^[0-9]+$ && "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          repo="repos/$GITHUB_REPOSITORY"
+          release="$repo/releases/$DRAFT_ID"
+          draft=$(gh api "$release")
+          tag=$(jq -er '.tag_name' <<<"$draft")
+          [[ "$tag" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]
+          [[ "$(gh api "$repo/git/ref/tags/$tag" --jq .object.sha)" == "$GITHUB_SHA" ]] || {
+            echo "::error::The release tag must point to the verified main commit."
+            exit 1
+          }
+          jq -e --arg digest "$DIGEST" '
+            .draft == true and .prerelease == false and
+            (.assets | length) == 1 and
+            .assets[0].name == "DropMix-Golden.apk" and
+            .assets[0].state == "uploaded" and .assets[0].digest == $digest
+          ' <<<"$draft" || {
+            echo "::error::Expected a stable draft with only the verified DropMix-Golden.apk."
+            exit 1
+          }
+          gh api --method PATCH "$release" -F draft=false -f make_latest=true --jq .html_url

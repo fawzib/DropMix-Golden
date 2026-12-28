@@ -3,6 +3,7 @@
 *
 !/.gitignore
 !/.gitattributes
+!/AGENTS.md
 !/README.md
 !/docs/
 !/docs/buy-me-a-coffee.svg
@@ -33,6 +34,7 @@
 !/tools/test_unity.py
 !/tools/board.py
 !/tools/test_cards.py
+!/tools/test_release.py
 !/tools/TestSwaps.java
 !/tools/TestLibrary.java
 !/tools/README.md

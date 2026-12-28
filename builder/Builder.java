@@ -16,7 +16,15 @@ public class Builder {
     static final String MAIN = "main.21.com.hasbro.dropmix.obb";
     static final String PACK = "assets/dropmix.pack";
     static final String PACK_HASH = "c285d280456f9f45835bf2cdeee09916f4b7c60940eb7b1713720ee12d0568ac";
-    static final Path OUTPUT = Path.of("output/DropMix-Golden.apk");
+    static final String RELEASE_CERT = "351533df78c5c88abe4ee5d0ceba0eeb6d67ed827d9e6b82d40fbb5fc9645ef7";
+    enum Mode {
+        RELEASE("DropMix-Golden.apk"),
+        LOCAL("DropMix-Golden-local.apk"),
+        SIGNING_INPUT("DropMix-Golden.unsigned");
+
+        final Path output;
+        Mode(String name) { output = Path.of("output", name); }
+    }
     static final Path KEYS = Path.of("keys");
     static final boolean WINDOWS = File.separatorChar == '\\';
     static final HexFormat HEX = HexFormat.of();
@@ -47,15 +55,19 @@ public class Builder {
         check(file.toString(), hash(Files.newInputStream(file)), wanted);
     }
 
-    static void run(String password, String program, String... args) throws Exception {
+    static String run(String password, String program, String... args) throws Exception {
         var command = new ArrayList<String>();
         command.add(Path.of(System.getProperty("java.home"), "bin",
                 program + (WINDOWS ? ".exe" : "")).toString());
         Collections.addAll(command, args);
-        var process = new ProcessBuilder(command).inheritIO();
+        var process = new ProcessBuilder(command).inheritIO().redirectOutput(ProcessBuilder.Redirect.PIPE);
         if (password != null) process.environment().put("DROP_KEY_PASS", password);
-        int status = process.start().waitFor();
+        var child = process.start();
+        String output = new String(child.getInputStream().readAllBytes(), UTF_8);
+        System.out.print(output);
+        int status = child.waitFor();
         if (status != 0) throw new IOException(program + " exited with code " + status);
+        return output;
     }
 
     Path compileLauncher() throws Exception {
@@ -229,7 +241,7 @@ public class Builder {
         return data;
     }
 
-    Path assemble(Path launcher, boolean local) throws Exception {
+    Path assemble(Path launcher, Mode mode) throws Exception {
         System.out.println("[2/5] Applying compatibility changes and aligning Android resources...");
         Path unsigned = work.resolve("unsigned.apk");
         long payloadEnd;
@@ -260,7 +272,11 @@ public class Builder {
             addContent(zip, position.n);
             payloadEnd = position.n;
         }
-        if (local) return sign(unsigned);
+        if (mode == Mode.LOCAL) return sign(unsigned);
+        if (mode == Mode.SIGNING_INPUT) {
+            System.out.println("[4/5] Preparing input for the private release signer...");
+            return unsigned;
+        }
 
         System.out.println("[4/5] Reproducing the signed GitHub release...");
         // Replace only the generated ZIP directory. The release tail contains
@@ -277,25 +293,28 @@ public class Builder {
         return unsigned;
     }
 
-    Path sign(Path unsigned) throws Exception {
-        System.out.println("[4/5] Signing locally...");
+    void initKey() throws Exception {
         Files.createDirectories(KEYS);
         Path store = KEYS.resolve("preservation.p12");
         Path secret = KEYS.resolve("signing.password");
-        if (Files.exists(store) != Files.exists(secret))
-            throw new IOException("Incomplete keys folder. Restore both signing files from backup.");
-        if (!Files.exists(store)) {
-            System.out.println("Creating a new key. Back up keys/ privately to sign future updates.");
-            byte[] random = new byte[32];
-            new SecureRandom().nextBytes(random);
-            String pass = HEX.formatHex(random);
-            Path fresh = work.resolve("preservation.p12");
-            run(pass, "keytool", "-genkeypair", "-storetype", "PKCS12", "-keystore", fresh.toString(),
-                    "-storepass:env", "DROP_KEY_PASS", "-alias", "preservation", "-keyalg", "RSA",
-                    "-keysize", "3072", "-validity", "10000", "-dname", "CN=Local DropMix Preservation");
-            Files.writeString(secret, pass, US_ASCII, CREATE_NEW);
-            Files.move(fresh, store);
-        }
+        if (Files.exists(store) || Files.exists(secret))
+            throw new IOException("Refusing to replace existing signing files.");
+        byte[] random = new byte[32];
+        new SecureRandom().nextBytes(random);
+        String pass = HEX.formatHex(random);
+        Path fresh = work.resolve("preservation.p12");
+        run(pass, "keytool", "-genkeypair", "-storetype", "PKCS12", "-keystore", fresh.toString(),
+                "-storepass:env", "DROP_KEY_PASS", "-alias", "preservation", "-keyalg", "RSA",
+                "-keysize", "3072", "-validity", "10000", "-dname", "CN=Local DropMix Preservation");
+        Files.writeString(secret, pass, US_ASCII, CREATE_NEW);
+        Files.move(fresh, store);
+        System.out.println("Personal key created. Back up keys/ privately before using --local.");
+    }
+
+    Path sign(Path unsigned) throws Exception {
+        System.out.println("[4/5] Signing a personal build with the existing local key...");
+        Path store = KEYS.resolve("preservation.p12");
+        Path secret = KEYS.resolve("signing.password");
         Path signed = work.resolve("signed.apk");
         run(Files.readString(secret, US_ASCII).strip(), "java", "-Xmx640m", "-jar", "vendor/apksigner.jar",
                 "sign", "--ks", store.toString(), "--ks-pass", "env:DROP_KEY_PASS",
@@ -303,11 +322,21 @@ public class Builder {
         return signed;
     }
 
-    void verify(Path signed) throws Exception {
-        System.out.println("[5/5] Checking the signature and every packaged file...");
-        run(null, "java", "-Xmx640m", "-jar", "vendor/apksigner.jar", "verify", "--verbose",
-                "--print-certs", signed.toString());
-        try (var apk = new ZipFile(signed.toFile())) {
+    static void verifySignature(Path file, boolean release) throws Exception {
+        String report = run(null, "java", "-Xmx640m", "-jar", "vendor/apksigner.jar", "verify",
+                "--verbose", "--print-certs", file.toString());
+        if (release) {
+            var lines = report.lines().toList();
+            if (!lines.contains("Number of signers: 1") ||
+                    !lines.contains("Signer #1 certificate SHA-256 digest: " + RELEASE_CERT))
+                throw new IOException("Wrong release signer. Keep the original DropMix Golden signing key.");
+        }
+    }
+
+    void verify(Path file, Mode mode) throws Exception {
+        System.out.println("[5/5] Verifying the build and every packaged file...");
+        if (mode != Mode.SIGNING_INPUT) verifySignature(file, mode == Mode.RELEASE);
+        try (var apk = new ZipFile(file.toFile())) {
             if (apk.getEntry(PACK).getMethod() != ZipEntry.STORED)
                 throw new IOException("Unexpected compression for " + PACK);
             for (var e : Collections.list(apk.entries())) {
@@ -318,17 +347,36 @@ public class Builder {
             }
             if (!expected.isEmpty()) throw new IOException("Missing APK entries: " + expected.keySet());
         }
-        Files.createDirectories(OUTPUT.getParent());
-        Files.move(signed, OUTPUT, REPLACE_EXISTING);
-        System.out.println("\nReady: " + OUTPUT.toAbsolutePath());
-        System.out.println("SHA-256: " + hash(Files.newInputStream(OUTPUT)));
+        Files.createDirectories(mode.output.getParent());
+        Files.move(file, mode.output, REPLACE_EXISTING);
+        String message = switch (mode) {
+            case RELEASE -> "Ready";
+            case LOCAL -> "Personal build only. Do not distribute as a release";
+            case SIGNING_INPUT -> "Unsigned input for private signing only. Do not install or upload";
+        };
+        System.out.println("\n" + message + ": " + mode.output.toAbsolutePath());
+        System.out.println("SHA-256: " + hash(Files.newInputStream(mode.output)));
     }
 
-    static void build(boolean local) throws Exception {
+    static void build(String option) throws Exception {
         Path work = Files.createTempDirectory(Path.of(".cache"), "build-");
         try {
             Builder b = new Builder(work);
-            b.verify(b.assemble(b.compileLauncher(), local));
+            if (option.equals("--init-key")) {
+                b.initKey();
+                return;
+            }
+            Mode mode = switch (option) {
+                case "" -> Mode.RELEASE;
+                case "--local" -> Mode.LOCAL;
+                case "--release-input" -> Mode.SIGNING_INPUT;
+                default -> throw new IOException("Unknown build option: " + option);
+            };
+            if (mode == Mode.LOCAL && (!Files.isRegularFile(KEYS.resolve("preservation.p12")) ||
+                    !Files.isRegularFile(KEYS.resolve("signing.password"))))
+                throw new IOException("Restore both original signing files in keys/. " +
+                        "Use --init-key only for a new personal fork.");
+            b.verify(b.assemble(b.compileLauncher(), mode), mode);
         } finally {
             try (var tree = Files.walk(work)) {
                 for (Path p : tree.sorted(Comparator.reverseOrder()).toList()) Files.deleteIfExists(p);
@@ -338,9 +386,8 @@ public class Builder {
 
     public static void main(String[] args) {
         try {
-            if (args.length > 1 || (args.length == 1 && !args[0].equals("--local")))
-                throw new IOException("Use no arguments for the release or --local for your own signing key.");
-            build(args.length == 1);
+            if (args.length > 1) throw new IOException("Use only one build option at a time.");
+            build(args.length == 1 ? args[0] : "");
         }
         catch (Exception ex) {
             System.err.println("\nBuild stopped: " + ex);
