@@ -2,7 +2,9 @@
 
 [![Windows and Linux builds](https://github.com/fawzib/DropMix-Golden/actions/workflows/check.yml/badge.svg)](https://github.com/fawzib/DropMix-Golden/actions/workflows/check.yml)
 
-**[Download DropMix Golden 1.0 for Android (APK, 752 MB)](https://github.com/fawzib/DropMix-Golden/releases/download/1.0/DropMix-Golden.apk)** · [Release notes and checksum](https://github.com/fawzib/DropMix-Golden/releases/tag/1.0)
+**[Download DropMix Golden for Android (APK, about 752 MB)](https://github.com/fawzib/DropMix-Golden/releases/latest/download/DropMix-Golden.apk)** · [Release notes and checksum](https://github.com/fawzib/DropMix-Golden/releases/latest)
+
+On your Android phone, open **[tinyurl.com/dropmix-golden](https://tinyurl.com/dropmix-golden)** to download the latest APK directly.
 
 **DropMix Golden patches DropMix 1.9.0 for modern Android.** It restores missing menu text, fixes an audio startup failure that can leave the game stuck on the splash screen, and applies two community fixes for Unity crashes.
 
