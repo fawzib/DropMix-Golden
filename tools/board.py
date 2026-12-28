@@ -343,6 +343,36 @@ class Edits:
             assert self.data[site:site+4] == assemble(is64, site, before)
             self.replace(site, 4, assemble(is64, site, after))
 
+        # SplashScreen.SplashScreenComplete (method index 69376) deactivates
+        # the splash object after loading. Preserve GameObject.SetActive(false)
+        # and publish byte 1 only after it returns. Byte 0 is catalog readiness,
+        # bytes 2-3 select the live swap bank. Both callers already saved LR.
+        ready = start + len(code)
+        if is64:
+            site, hide = 0x190D66C, 0xBA2D5C
+            code += assemble(True, ready, f"""
+                bl #{hide}
+                adrp x9, #0x2d92000
+                ldr x9, [x9, #0x460]
+                cbz x9, resume
+                mov w10, #1
+                strb w10, [x9, #1]
+            resume:
+                b #{site+4}
+            """)
+        else:
+            site, hide = 0x175AB54, 0x7A3B84
+            code += arm32(ready, f"""
+                bl #{hide}
+                relative r1 2824d08
+                ldr r1, [r1]
+                cmp r1, #0
+                movne r2, #1
+                strbne r2, [r1, #1]
+                b #{site+4}
+            """)
+        assert self.data[site:site+4] == assemble(is64, site, f"bl #{hide}")
+        self.replace(site, 4, assemble(is64, site, f"b #{ready}"))
         assert not any(self.data[start:start + len(code)])
         for offset in ((96, 104) if is64 else (100, 104)):  # RX filesz, memsz
             self.add(offset, len(code) + (4 if is64 else 0), 8 if is64 else 4)
@@ -362,25 +392,42 @@ class Edits:
             self.replace(site, 4, assemble(is64, site, "mov w0, #0" if is64 else "mov r0, #0"))
 
     def application(self):
-        # Append one UTF-16 pool entry, then insert android:name on application
-        # in resource ID order. Keep both original activity entry points.
-        name = "com.hasbro.dropmix.preservation.Golden"
-        string = struct.pack("<H", len(name)) + name.encode("utf-16le") + b"\0\0"
-        string += bytes(-len(string) % 4)
+        # Append strings so existing binary XML references remain stable.
         pool, count, styles, flags, base = struct.unpack_from("<5I", self.data, 12)
         assert (pool, count, styles, flags, base) == (7096, 134, 0, 0, 564)
+        names = ("com.hasbro.dropmix.preservation.Golden",
+                 "android.permission.REQUEST_INSTALL_PACKAGES",
+                 "com.hasbro.dropmix.preservation.Updater$InstallStatus")
+        strings, offsets = bytearray(), bytearray()
+        for name in names:
+            offsets += struct.pack("<I", pool - base + len(strings))
+            strings += struct.pack("<H", len(name)) + name.encode("utf-16le") + b"\0\0"
+        strings += bytes(-len(strings) % 4)
         app = 8488
         assert struct.unpack_from("<HHI", self.data, app) == (258, 16, 216)
         ns = struct.unpack_from("<I", self.data, app + 36)[0]
+
+        # Copy the INTERNET declaration and a receiver start/end pair. The
+        # install callback has no intent filters and is explicitly private.
+        permission = self.data[8248:8328]
+        receiver = self.data[10944:11020] + self.data[12380:12404]
+        for node, tag, index in ((permission, 132, count+1), (receiver, 119, count+2)):
+            assert struct.unpack_from("<I", node, 20)[0] == tag
+            assert struct.unpack_from("<I", node, len(node)-4)[0] == tag
+            struct.pack_into("<IIIHBBI", node, 36, ns, 3, index, 8, 0, 3, index)
+        assert struct.unpack_from("<I", receiver, 60)[0] == 6  # android:exported
+        struct.pack_into("<I", receiver, 72, 0)
+        self.replace(app + 216, 0, receiver)
         self.add(app + 4, 20)
         self.add(app + 28, 1, 2)
         self.replace(app + 36 + 3 * 20, 0, struct.pack("<IIIHBBI", ns, 3, count, 8, 0, 3, count))
-        self.replace(8 + pool, 0, string)
-        self.replace(8 + base, 0, struct.pack("<I", pool - base))
-        self.add(28, 4)
-        self.add(16, 1)
-        self.add(12, 4 + len(string))
-        self.add(4, 24 + len(string))
+        self.replace(app, 0, permission)
+        self.replace(8 + pool, 0, strings)
+        self.replace(8 + base, 0, offsets)
+        self.add(28, len(offsets))
+        self.add(16, len(names))
+        self.add(12, len(offsets) + len(strings))
+        self.add(4, len(offsets) + len(strings) + 20 + len(permission) + len(receiver))
 
 
 def export():

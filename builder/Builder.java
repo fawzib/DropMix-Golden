@@ -85,10 +85,11 @@ public class Builder {
             throw new IOException("VERSION must contain a numeric X.Y or X.Y.Z release tag.");
         Path config = Files.writeString(work.resolve("BuildConfig.java"),
                 "package com.hasbro.dropmix.preservation;\n" +
-                "final class BuildConfig { static final String RELEASE_TAG = \"" + tag + "\"; }\n", US_ASCII);
+                "final class BuildConfig { static final String RELEASE_TAG = \"" + tag + "\"; " +
+                "static final String RELEASE_CERT = \"" + RELEASE_CERT + "\"; }\n", US_ASCII);
         run(null, "javac", "-encoding", "UTF-8", "--release", "8", "-classpath", stubs,
                 "-d", classes, config.toString(), "launcher/Prepare.java", "launcher/Library.java", "launcher/Swaps.java",
-                "launcher/CardArt.java", "launcher/Golden.java");
+                "launcher/CardArt.java", "launcher/Golden.java", "launcher/Release.java", "launcher/Updater.java");
         run(null, "jar", "cf", jar, "-C", classes, ".");
         run(null, "java", "-Xmx512m", "-cp", "vendor/d8.jar", "com.android.tools.r8.D8",
                 "--min-api", "21", "--lib", stubs, "--output", work.toString(), jar);

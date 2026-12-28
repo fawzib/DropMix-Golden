@@ -16,7 +16,7 @@ Play **DropMix 1.9.0 on modern Android**. One APK includes the expansion, artwor
 **Updating?** Keep DropMix installed to preserve your saves. For a GitHub release, choose **Update**. For a personal or test copy, [check the original signer first](https://github.com/fawzib/DropMix-Golden/wiki/Install-and-update#choose-the-right-update).
 
 1. Leave **3 GB free**, open `DropMix-Golden.apk` and follow Android’s prompts.
-2. Launch **DropMix** and let [offline setup](https://github.com/fawzib/DropMix-Golden/wiki/Install-and-update#first-launch) finish. Tap **Swaps** on the right to browse cards without a board.
+2. Launch **DropMix** and let [offline setup](https://github.com/fawzib/DropMix-Golden/wiki/Install-and-update#first-launch) finish. Tap **Swaps** to browse cards without a board. In Golden 1.2.2, it’s on the right edge.
 
 ### Board pairing
 

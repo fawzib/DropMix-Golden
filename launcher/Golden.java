@@ -28,12 +28,14 @@ import java.nio.channels.FileChannel;
 import java.util.*;
 import java.util.concurrent.*;
 
-/** Adds a small, draggable control to the game window. No overlay permission. */
+/** Adds fixed controls to the game window. No overlay permission. */
 public final class Golden extends Application implements Application.ActivityLifecycleCallbacks {
     private static final String TAG = "GoldenSwaps";
     private static final int BG = 0xff101323, PANEL = 0xff1e2338, EDGE = 0xff363d55,
             INK = 0xfffafaff, MUTED = 0xffb2bad3, MINT = 0xff56e6d2, GOLD = 0xffffcf73;
-    private final Set<Activity> attached = Collections.newSetFromMap(new WeakHashMap<Activity, Boolean>());
+    final Updater updates = new Updater(this);
+    private Menu menu;
+    private Activity foreground;
     private final String prefix = "bin/Data/sharedassets0.assets.split";
     private MappedByteBuffer shared;
     private Swaps swaps;
@@ -78,18 +80,33 @@ public final class Golden extends Application implements Application.ActivityLif
     }
 
     public void onActivityResumed(Activity a) {
-        if (!a.getClass().getName().equals("com.harmonixmusic.dropmix.DropmixActivity") || !attached.add(a))
-            return;
+        if (!a.getClass().getName().equals("com.harmonixmusic.dropmix.DropmixActivity")) return;
+        foreground = a;
         a.getWindow().getDecorView().post(() -> {
-            if (!a.isFinishing() && !a.isDestroyed()) new Menu(a).attach();
+            if (foreground != a || a.isFinishing() || a.isDestroyed() || shared == null) return;
+            if (menu == null || menu.a != a) {
+                menu = new Menu(a);
+                menu.attach();
+            }
+            updates.resume(a, shared, menu::refreshUpdate);
         });
     }
     public void onActivityCreated(Activity a, Bundle b) {}
-    public void onActivityPaused(Activity a) {}
+    public void onActivityPaused(Activity a) {
+        if (foreground == a) foreground = null;
+        updates.pause(a);
+    }
     public void onActivityStarted(Activity a) {}
     public void onActivityStopped(Activity a) {}
     public void onActivitySaveInstanceState(Activity a, Bundle b) {}
-    public void onActivityDestroyed(Activity a) { attached.remove(a); }
+    public void onActivityDestroyed(Activity a) {
+        onActivityPaused(a);
+        if (menu != null && menu.a == a) {
+            if (menu.prompt != null) menu.prompt.dismiss();
+            if (menu.dialog != null) menu.dialog.dismiss();
+            menu = null;
+        }
+    }
 
     @Override public void onTrimMemory(int level) {
         super.onTrimMemory(level);
@@ -260,11 +277,77 @@ public final class Golden extends Application implements Application.ActivityLif
         }
     }
 
+    private static final class HeaderIcon extends View {
+        private final boolean download;
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path = new Path();
+        private int count;
+
+        HeaderIcon(Activity a, boolean download, OnClickListener click) {
+            super(a);
+            this.download = download;
+            setOnClickListener(click);
+            setFocusable(true);
+            setVisibility(INVISIBLE);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeWidth(3.6f);
+            paint.setTypeface(Typeface.DEFAULT_BOLD);
+            paint.setTextAlign(Paint.Align.CENTER);
+            if (download) {
+                setContentDescription("Update available. Show update details.");
+                path.moveTo(20, 6); path.lineTo(20, 23);
+                path.moveTo(13, 16); path.lineTo(20, 23); path.lineTo(27, 16);
+                path.moveTo(8, 25); path.lineTo(8, 32); path.lineTo(32, 32); path.lineTo(32, 25);
+            } else {
+                path.moveTo(6, 14); path.lineTo(32, 14);
+                path.moveTo(26, 8); path.lineTo(32, 14); path.lineTo(26, 20);
+                path.moveTo(34, 26); path.lineTo(8, 26);
+                path.moveTo(14, 20); path.lineTo(8, 26); path.lineTo(14, 32);
+            }
+        }
+
+        void setCount(int n) {
+            count = n;
+            setContentDescription("Card swaps, " + n + " active");
+            invalidate();
+        }
+
+        @Override protected void drawableStateChanged() {
+            super.drawableStateChanged();
+            invalidate();
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            canvas.scale(getWidth() / 80f, getHeight() / 80f);
+            if (isPressed() || isFocused()) {
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(0x33ffffff);
+                canvas.drawCircle(40, 40, 36, paint);
+            }
+            canvas.translate(20, 20);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setColor(download ? MINT : INK);
+            canvas.drawPath(path, paint);
+            if (count > 0) {
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(GOLD);
+                canvas.drawCircle(39, 2, count < 10 ? 11 : 14, paint);
+                paint.setTextSize(count < 100 ? 15 : 13);
+                paint.setColor(BG);
+                canvas.drawText(Integer.toString(count), 39, 7, paint);
+            }
+        }
+    }
+
     private final class Menu {
         final Activity a;
         final float density;
-        Dialog dialog;
-        TextView handle, choose, setTab, savedTab, commit;
+        Dialog dialog, prompt;
+        HeaderIcon handle, update;
+        TextView choose, setTab, savedTab, commit;
+        TextView message, later, install;
+        ProgressBar progress;
         ListView pairs;
         GridView list;
         String setName;
@@ -322,56 +405,100 @@ public final class Golden extends Application implements Application.ActivityLif
             parent.addView(child, new LinearLayout.LayoutParams(row ? 0 : -1, row ? -1 : 0, weight));
         }
         void updateHandle() {
-            int n = swaps == null ? 0 : swaps.enabledCount();
-            handle.setText(n == 0 ? "⇄\nSwaps" : "⇄\nSwaps " + n);
-            handle.setContentDescription("Card swaps, " + n + " active. Drag to move.");
-            handle.setTextColor(n == 0 ? MINT : GOLD);
+            handle.setCount(swaps.enabledCount());
         }
+
         void attach() {
-            if (shared == null) return;
-            handle = button("", v -> open());
-            handle.setTextSize(11);
-            handle.setPadding(dp(5), dp(3), dp(5), dp(3));
-            handle.setBackground(shape(0xff222841, 12));
-            handle.setAlpha(0.5f);
+            handle = new HeaderIcon(a, false, v -> open());
+            update = new HeaderIcon(a, true, v -> updates.open());
             updateHandle();
-            FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(-2, dp(46),
-                    Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-            p.rightMargin = dp(4);
-            a.addContentView(handle, p);
-            // The title screen can appear well before the catalog is ready.
-            handle.setVisibility(View.INVISIBLE);
+            // Unity centers a 1280 x 720 game rectangle within the window.
+            // Leave the slot beside Help free for the Collection close button.
+            FrameLayout header = new FrameLayout(a) {
+                @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+                    float scale = Math.min(getWidth() / 1280f, getHeight() / 720f);
+                    int top = Math.round((getHeight() - 720 * scale) / 2);
+                    int side = Math.round(80 * scale);
+                    place(handle, 950, scale, side, top);
+                    place(update, 860, scale, side, top);
+                }
+                void place(View icon, int center, float scale, int size, int top) {
+                    int left = Math.round(getWidth() / 2f + (center - 640) * scale - size / 2f);
+                    icon.layout(left, top, left + size, top + size);
+                }
+            };
+            header.addView(handle);
+            header.addView(update);
+            a.addContentView(header, new FrameLayout.LayoutParams(-1, -1));
             handle.post(new Runnable() {
                 public void run() {
                     if (!handle.isAttachedToWindow()) return;
-                    if (shared.getShort(0) != 0x47)
-                        handle.postDelayed(this, 500);
+                    if (shared.get(0) != 0x47) handle.postDelayed(this, 500);
                     else handle.setVisibility(View.VISIBLE);
                 }
             });
-            handle.setOnTouchListener(new View.OnTouchListener() {
-                float down, start;
-                boolean moved;
-                public boolean onTouch(View v, MotionEvent e) {
-                    float delta = e.getRawY() - down;
-                    switch (e.getActionMasked()) {
-                        case MotionEvent.ACTION_DOWN:
-                            down = e.getRawY();
-                            start = v.getY();
-                            moved = false;
-                            break;
-                        case MotionEvent.ACTION_MOVE:
-                            if (Math.abs(delta) > dp(6)) moved = true;
-                            if (moved) v.setY(Math.max(0, Math.min(start + delta,
-                                    ((View) v.getParent()).getHeight() - v.getHeight())));
-                            break;
-                        case MotionEvent.ACTION_UP:
-                            if (!moved) v.performClick();
-                            break;
-                    }
-                    return true;
-                }
-            });
+        }
+
+        void refreshUpdate() {
+            Release release = updates.release;
+            update.setVisibility(release == null ? View.INVISIBLE : View.VISIBLE);
+            Updater.State state = updates.state;
+            if (state == Updater.State.IDLE || release == null) {
+                if (prompt != null) prompt.dismiss();
+                prompt = null;
+                return;
+            }
+            if (prompt == null) {
+                prompt = new Dialog(a, android.R.style.Theme_Material_Dialog_NoActionBar);
+                LinearLayout body = box(false);
+                body.setPadding(dp(20), dp(18), dp(20), dp(18));
+                body.setBackground(shape(PANEL, 16));
+                body.addView(label("DropMix Golden " + release.tag, 19, INK, true), -1, -2);
+                space(body, 0, 8);
+                message = label("", 14, MUTED, false);
+                body.addView(message, -1, -2);
+                progress = new ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal);
+                progress.setProgressTintList(ColorStateList.valueOf(MINT));
+                body.addView(progress, -1, dp(18));
+                space(body, 0, 16);
+                LinearLayout actions = box(true);
+                later = button("Later", v -> updates.cancel());
+                later.setBackground(shape(EDGE, 10));
+                install = button("Update", v -> updates.download());
+                install.setBackground(shape(MINT, 10));
+                install.setTextColor(BG);
+                grow(actions, later, 1);
+                space(actions, 10, 0);
+                grow(actions, install, 1);
+                body.addView(actions, -1, dp(46));
+                prompt.setContentView(body);
+                prompt.setOnCancelListener(d -> updates.cancel());
+                Window w = prompt.getWindow();
+                w.setBackgroundDrawable(new ColorDrawable(0));
+                w.getDecorView().setSystemUiVisibility(a.getWindow().getDecorView().getSystemUiVisibility());
+                prompt.show();
+                w.setLayout(Math.min(dp(350), a.getWindow().getDecorView().getWidth() - dp(28)), -2);
+            }
+            boolean offer = state == Updater.State.DETAILS || state == Updater.State.FAILED;
+            boolean fetching = state == Updater.State.DOWNLOADING;
+            boolean canCancel = offer || fetching || state == Updater.State.VERIFYING;
+            prompt.setCancelable(canCancel);
+            later.setVisibility(canCancel ? View.VISIBLE : View.GONE);
+            later.setText(offer ? "Later" : "Cancel");
+            install.setVisibility(offer ? View.VISIBLE : View.GONE);
+            install.setText(state == Updater.State.FAILED ? "Retry" : "Update");
+            progress.setVisibility(fetching ? View.VISIBLE : View.GONE);
+            progress.setProgress(updates.percent);
+            String size = Math.max(1, Math.round(release.size / 1_000_000d)) + " MB";
+            switch (state) {
+                case DETAILS: message.setText(size + " download from GitHub"); break;
+                case DOWNLOADING: message.setText("Downloading " + size + " · " + updates.percent + "%"); break;
+                case VERIFYING: message.setText("Verifying APK…"); break;
+                case SETTINGS: message.setText("Allow installs from DropMix to continue."); break;
+                case INSTALLING: message.setText("Confirm the update in Android."); break;
+                case FAILED: message.setText("Update could not finish. Try again later."); break;
+                default: message.setText("Preparing update…");
+            }
         }
 
         void open() {

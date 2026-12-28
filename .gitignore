@@ -17,6 +17,8 @@
 !/launcher/Prepare.java
 !/launcher/Library.java
 !/launcher/Golden.java
+!/launcher/Release.java
+!/launcher/Updater.java
 !/launcher/Swaps.java
 !/launcher/CardArt.java
 !/builder/
@@ -36,7 +38,9 @@
 !/tools/board.py
 !/tools/test_cards.py
 !/tools/test_release.py
+!/tools/test_updates.py
 !/tools/TestSwaps.java
+!/tools/TestUpdates.java
 !/tools/TestLibrary.java
 !/tools/README.md
 !/vendor/

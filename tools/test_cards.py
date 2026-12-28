@@ -39,7 +39,7 @@ class CardRuntime:
         if sha256(code).hexdigest() not in {
             "3fe353cae0b87fa76e640cac8bdc261951b630e5375a544f47fffb951120bc99",  # Original
             "5ef96816671c8daa6e903d5d342f763689c821c8c16c5602fffde2066377d654",  # Golden
-            "f8e8f201e20431c8e48c85f7fa0cb70a7d30ae0196c6eebaea583624caf44b57",
+            "3c7d2ae3e1645b3c97a4a8e878e3fa19864e53722cd27f3e1228f14d8b1e7ecf",
         }:
             raise ValueError("Unexpected DropMix IL2CPP binary")
         self.u = u = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
@@ -478,6 +478,32 @@ class CardTest(unittest.TestCase):
                     target = posixpath.normpath(posixpath.join(posixpath.dirname(path), ref.decode()))
                     self.assertIn(target, indexed, path)
 
+    def test_splash_completion(self):
+        # Run the exact call sites on both ABIs. SetActive(false) must run
+        # before the readiness flag, without touching the catalog or swap bank.
+        with ZipFile(LOCAL) as apk:
+            game = runtime(apk)
+            arm = self.start_arm32(apk.read("lib/armeabi-v7a/libil2cpp.so"))
+        for text in self.tables.values():
+            game.load(text)
+        for cpu, site, hide, arg, lr, pc in (
+                (game.u, 0x190D66C, 0xBA2D5C, UC_ARM64_REG_X1, UC_ARM64_REG_LR, UC_ARM64_REG_PC),
+                (arm, 0x175AB54, 0x7A3B84, UC_ARM_REG_R1, UC_ARM_REG_LR, UC_ARM_REG_PC)):
+            self.assertEqual(cpu.mem_read(SHARED, 2), b"G\0")
+            cpu.mem_write(SHARED + 2, b"\1\0")
+            seen = []
+
+            def hide_splash(u, address, size, _):
+                seen.append((u.reg_read(arg), bytes(u.mem_read(SHARED, 4))))
+                u.reg_write(pc, u.reg_read(lr))
+
+            cpu.hook_add(UC_HOOK_CODE, hide_splash, begin=hide, end=hide)
+            cpu.reg_write(arg, 0)
+            cpu.emu_start(site, site + 4, count=32)
+            self.assertEqual(cpu.reg_read(pc), site + 4)
+            self.assertEqual(seen, [(0, b"G\0\1\0")])
+            self.assertEqual(cpu.mem_read(SHARED, 4), b"G\1\1\0")
+
     def test_in_game_swaps(self):
         # Read the signed APK. Use the same loaded game throughout, without
         # reloading a single card table between swap, undo and reset.
@@ -599,7 +625,7 @@ class CardTest(unittest.TestCase):
 
     def start_arm32(self, code):
         self.assertEqual(sha256(code).hexdigest(),
-                         "4e6f7567c5447ae3966c3b81ff835341c17a0922eb6629ee763d9cf7737150f2")
+                         "a65c015786c2ee15dd84b997eb23d2cd515c5f3506219d5f40c447908fec0834")
         u = Uc(UC_ARCH_ARM, UC_MODE_ARM)
         u.mem_map(0x260000, 0x3000000)
         u.mem_write(0x260000, code[0x260000:0x2660000])

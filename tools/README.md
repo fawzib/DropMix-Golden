@@ -2,7 +2,7 @@
 
 [Builder.java](../builder/Builder.java) is the build entry point. On both platforms the bundled Java runtime compiles it directly from source. The normal build has no Python dependencies or network steps. See the [Golden screenshot guide](https://github.com/fawzib/DropMix-Golden/wiki/Install-and-update) for the player experience.
 
-1. Check the SHA-256 hashes of the original APK and compiler tools. Generate `BuildConfig.RELEASE_TAG` from [VERSION](../VERSION), compile it with the [launcher sources](../launcher/) using Java 8 compatibility and convert the result to `classes2.dex` with D8.
+1. Check the SHA-256 hashes of the original APK and compiler tools. Generate `BuildConfig` with the release tag from [VERSION](../VERSION) and the pinned public certificate fingerprint from the builder. Compile it with the [launcher sources](../launcher/) using Java 8 compatibility and convert the result to `classes2.dex` with D8.
 2. Read [layout.tsv](../builder/layout.tsv). Each row gives the source, ZIP compression method, expected SHA-256 and path of an APK entry. The builder copies 230 entries from the original APK, applies 146 entries from the compatibility patch, edits four native libraries and adds the compiled launcher. After verifying these inputs, it applies [board.tsv](../builder/board.tsv) to the manifest and both `libil2cpp.so` files and checks their final hashes.
 3. Join the three parts of the expansion in memory. Check its SHA-256 and stream it with the [ordered card list](../builder/cards.txt) into an uncompressed `assets/dropmix.pack` entry. The pack contains a big-endian file count followed by the name, byte length, CRC32 and bytes of each file. The completed pack must match the reference SHA-256.
 4. Verify all 382 payload entries. The default build also checks the complete APK hash and requires one verified signer matching the original Golden certificate before replacing `output/DropMix-Golden.apk`.
@@ -30,6 +30,18 @@ The [first-launch screenshots](https://github.com/fawzib/DropMix-Golden/wiki/Ins
 | **Setup paused** | Reports the error and offers **Try again**. The next launch keeps files that pass verification and retries the rest. |
 
 To verify setup, run `adb logcat -d -s DropMixSetup:I` after a clean install and again after reopening the app. Look for `Checked 9938 files, restored 9938 from the APK` on a clean install and `restored 0` on a healthy repeat launch. Repairs give the number of files replaced.
+
+## Header and update checks
+
+The first release with these controls needs a manual update over the previous GitHub APK. The published 1.2.2 build still has the draggable Swaps button. In the new launcher, [Golden.java](../launcher/Golden.java) places Swaps and its enabled count in the header. Update has its own fixed spot to the left. Both positions scale with the centered game area and leave room for the close button in Collection and High Scores.
+
+[Updater.java](../launcher/Updater.java) waits for Unity to hide its splash screen. Five seconds later it makes one background check per game launch. Resuming the game and returning from Android settings reuse the same check. An offline launch, a timeout, an incomplete release, a different signing certificate or a version that is already current produces no update UI. Setup, the card library and gameplay still work offline.
+
+[Release.java](../launcher/Release.java) compares the numeric Golden tag with [GitHub's latest stable release](https://api.github.com/repos/fawzib/DropMix-Golden/releases/latest). It requires an uploaded `DropMix-Golden.apk` with a matching versioned URL, size and SHA-256 digest. Tapping the icon shows the version and download size. **Later** leaves the icon available and reuses those details.
+
+Only **Update** in the dialog starts a download. The app checks the file size, digest, package ID and single original signer in private storage. On Android 8 and later the player may need to allow installs from DropMix. The app stages the verified file in an Android install session and asks for confirmation. It discards incomplete files and never uninstalls the existing app. Allow room for both the download and the staged copy.
+
+When releasing, check the new header on phones and tablets and replace the old Swaps screenshot with a capture of the signed release. Update the README and the wiki pages **Install and update**, **Board pairing**, **Saved swaps** and **Troubleshooting** with the new location and update flow. Keep the public guides matched to the published version.
 
 ## Live card swaps
 
@@ -61,7 +73,7 @@ The game scores the resolved card’s **Power**. Changing only the source or its
 
 Golden 1.2 keeps the raw CTI and GUID in the Bluetooth stack so adding and removing physical cards still works. On ARM64 and ARMv7, `CardDatabase.CTIToCardId` translates the CTI once, at the lookup shared by board and GUID scans. The game then resolves the replacement’s original artwork, audio and scoring record. Both reverse lookups use the same two-way table so a card ID converted to a CTI and back keeps its identity. Values outside the 16-bit map pass through unchanged.
 
-During startup the app creates a private shared file. The game maps it when loading the catalog and signals readiness in the first two bytes. The menu appears after that signal. Saving a change fills an inactive table of 65,536 unsigned 16-bit entries and switches the selector at offset 2. Each lookup reads one table. Zero entries and missing mappings pass through unchanged. Lifting and replacing a card triggers a new scan.
+During startup the app creates a private shared file. The game maps it when loading the catalog and writes `G` at byte 0 to enable Swaps. [The ARM patches](board.py) set byte 1 after `SplashScreenComplete` calls `SetActive(false)`. Only this second signal starts the update timer. Saving a change fills an inactive table of 65,536 unsigned 16-bit entries and switches the selector at offset 2. Each lookup reads one table. Zero entries and missing mappings pass through unchanged. Lifting and replacing a card triggers a new scan.
 
 ### Offline card audio
 
@@ -80,6 +92,8 @@ uv run --with UnityPy --with unicorn python -m unittest discover -s tools -p "te
 ```
 
 The card tests read `output/DropMix-Golden.apk` by default. Set `GOLDEN_APK` to test another copy. [TestSwaps.java](TestSwaps.java) generates the same live tables used by the menu. It exercises toggling, reloading, removal, reset and 220 simultaneous pairs.
+
+To exercise [TestUpdates.java](TestUpdates.java), put `adb` on the path and set `GOLDEN_TEST_SERIAL` to a running disposable Android emulator such as `emulator-5592`. Run `python tools/test_updates.py` from the repository root. The test loads a temporary DEX file without installing an APK. It checks the five-second delay, one check per launch, release parsing, download verification, cancellation and reopening after **Later**. It uses local fixtures and leaves the installed game alone.
 
 [test_cards.py](test_cards.py) exercises forward and reverse lookups on both ARM architectures. On ARM64, it runs both Bluetooth tag constructors with simulated input. It checks live card selection in `CardSlots.SetSlotStack`, the audio key read by `GameAudio.AddToMix` and the power used for scoring. All 440 cards run with swaps disabled and again with every card paired. The suite also checks Sweets in individual and set swaps. Separate tests exercise the cache decision and `GameAudio.GetMusicPath`, validate all 440 audio indexes and the file references in song and instrument definitions, and check that missing entries remain unavailable. [TestLibrary.java](TestLibrary.java) unpacks the APK into a temporary folder and tests upgrades, repairs and repeat launches. The automated suite uses no physical board and does not listen to audio.
 
