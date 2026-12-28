@@ -51,6 +51,9 @@ final class About extends FrameLayout {
             @Override protected void onDraw(Canvas canvas) { drawBackdrop(canvas); }
         };
         page.setWillNotDraw(false);
+        // Rasterize the fixed-size page as a single layer. Compiling all the foil
+        // and record shaders on the first frame can stall the focus change.
+        page.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
         addView(page, new LayoutParams(1440, 720, Gravity.CENTER));
         TextView heading = label("ABOUT", 35, INK);
         heading.setGravity(Gravity.CENTER);
