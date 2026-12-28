@@ -5,28 +5,28 @@
 [![Android offline APK](https://img.shields.io/badge/Android-offline_APK-669c32?logo=android&logoColor=white)](#install-and-play)
 [![Library of 440 cards](https://img.shields.io/badge/library-440_cards-318dcc)](https://github.com/fawzib/DropMix-Golden/wiki/Card-index)
 
-Play **DropMix 1.9.0 on modern Android**. One APK includes the expansion, artwork and audio for all **440 cards**. Swap individual cards or entire 15-card sets in the game.
+Play **DropMix on modern Android**. One APK includes the expansion, artwork and audio for all **440 cards**. Swap individual cards or entire 15-card sets in the game.
 
-**[Download DropMix Golden 1.2.3](https://github.com/fawzib/DropMix-Golden/releases/download/1.2.3/DropMix-Golden.apk)** (752 MB) · [Phone shortcut](https://tinyurl.com/dropmix-golden) · [Verify APK](https://github.com/fawzib/DropMix-Golden/wiki/Verify-the-APK) · [Wiki](https://github.com/fawzib/DropMix-Golden/wiki)
+**[Download the latest DropMix Golden APK](https://github.com/fawzib/DropMix-Golden/releases/latest/download/DropMix-Golden.apk)** · [Phone shortcut](https://tinyurl.com/dropmix-golden) · [Verify APK](https://github.com/fawzib/DropMix-Golden/wiki/Verify-the-APK) · [Wiki](https://github.com/fawzib/DropMix-Golden/wiki)
 
 [![DropMix Golden card browser with Chandelier selected from the Sweets set](docs/screenshots/first-pick.png)](https://github.com/fawzib/DropMix-Golden/wiki/Card-library)
 
 ## Install and play
 
-**Updating from GitHub 1.2.2 or earlier?** Keep DropMix installed to preserve your saves. Open the 1.2.3 APK and choose **Update**. For a personal or test copy, [check the original signer first](https://github.com/fawzib/DropMix-Golden/wiki/Install-and-update#choose-the-right-update).
+**Keep DropMix installed when updating** to preserve your saves. If you installed from GitHub, open the latest APK and choose **Update**. For a personal or test copy, [check the original signer first](https://github.com/fawzib/DropMix-Golden/wiki/Install-and-update#choose-the-right-update).
 
 1. Leave **3 GB free**, open `DropMix-Golden.apk` and follow Android’s prompts.
-2. Launch **DropMix** and let setup finish. Tap the two arrows in the header to open **Swaps** and browse cards without a board.
+2. Launch **DropMix** and let [setup](https://github.com/fawzib/DropMix-Golden/wiki/Install-and-update#first-launch) finish. On the home screen, tap the two arrows beside **Help** to open **Swaps** and browse cards without a board.
 
-| [Check your version during setup](https://github.com/fawzib/DropMix-Golden/wiki/Install-and-update#first-launch) | [Find Swaps in the header](https://github.com/fawzib/DropMix-Golden/wiki/Install-and-update#find-swaps) |
-| :---: | :---: |
-| [![Preparing DropMix with Golden 1.2.3 in the lower-right corner](docs/screenshots/first-launch.png)](docs/screenshots/first-launch.png) | [![DropMix home screen with the Swaps arrows and one active swap in the header](docs/screenshots/swaps-button.png)](docs/screenshots/swaps-button.png) |
-
-**Future updates** appear as a download arrow beside Swaps. Tap it to [review the update](https://github.com/fawzib/DropMix-Golden/wiki/Install-and-update#update-from-the-game) or choose **Later**. You can still play offline.
+If you see a download arrow beside **Swaps**, tap it to [review the update](https://github.com/fawzib/DropMix-Golden/wiki/Install-and-update#update-from-the-game).
 
 ### Board pairing
 
-To play with a DropMix board and physical cards, enable Bluetooth and location. Allow location **while using the app**, then [connect in the game](https://github.com/fawzib/DropMix-Golden/wiki/Board-pairing). Press the board’s **DropMix** button when the [search screen](docs/screenshots/board-search.png) appears.
+To play with physical cards, enable Bluetooth and location. Allow location **while using the app**, then connect in the game. Press the board’s **DropMix** button when the search screen appears.
+
+| [Find Swaps on the home screen](https://github.com/fawzib/DropMix-Golden/wiki/Install-and-update#find-swaps) | [Connect your board](https://github.com/fawzib/DropMix-Golden/wiki/Board-pairing) |
+| :---: | :---: |
+| [![DropMix home screen with the Swaps arrows and one active swap in the header](docs/screenshots/swaps-button.png)](docs/screenshots/swaps-button.png) | [![Board search screen prompting you to press the DropMix button](docs/screenshots/board-search.png)](docs/screenshots/board-search.png) |
 
 ## In-game card swaps
 
