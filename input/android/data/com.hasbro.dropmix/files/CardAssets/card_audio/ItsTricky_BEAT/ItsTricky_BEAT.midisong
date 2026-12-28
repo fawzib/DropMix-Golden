@@ -1,0 +1,7 @@
+(midi_path "midi/ItsTricky_DMS.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/ItsTricky_DMS.fusion")
+   )
+)

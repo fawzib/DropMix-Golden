@@ -1,0 +1,7 @@
+(midi_path "midi/LoudPlaces_PNO_Abm_109(120).mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/LoudPlaces_PNO_Ab_109(120).fusion")
+   )
+)

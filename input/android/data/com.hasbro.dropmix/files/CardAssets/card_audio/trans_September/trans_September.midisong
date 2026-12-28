@@ -1,0 +1,7 @@
+(midi_path "midi/trans_September.mid")
+(midi_tracks
+   (track
+      (name "transition")
+      (patch "patches/trans_September.fusion")
+   )
+)

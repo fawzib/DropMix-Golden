@@ -1,0 +1,7 @@
+(midi_path "midi/Transition_APunk.mid")
+(midi_tracks
+   (track
+      (name "transition")
+      (patch "patches/Transition_APunk.fusion")
+   )
+)

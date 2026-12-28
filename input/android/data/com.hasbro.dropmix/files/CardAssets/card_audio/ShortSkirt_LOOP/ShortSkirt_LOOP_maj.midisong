@@ -1,0 +1,7 @@
+(midi_path "midi/ShortSkirt_HORNS_D_120.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/ShortSkirt_HORNS_D_120.fusion")
+   )
+)

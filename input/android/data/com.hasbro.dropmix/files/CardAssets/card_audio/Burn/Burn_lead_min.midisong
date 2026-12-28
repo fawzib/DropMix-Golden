@@ -1,0 +1,7 @@
+(midi_path "midi/Burn_VOX_Bbm_174.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/Burn_VOX_Bbm_174.fusion")
+   )
+)

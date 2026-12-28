@@ -1,0 +1,7 @@
+(midi_path "midi/TheFinalCountdown_VOX_Gbm_117(120).mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/TheFinalCountdown_VOX_Gbm_117(120).fusion")
+   )
+)

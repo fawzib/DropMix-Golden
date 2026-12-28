@@ -1,0 +1,7 @@
+(midi_path "midi/trans_Burn.mid")
+(midi_tracks
+   (track
+      (name "transition")
+      (patch "patches/ml_trans_Burn.fusion")
+   )
+)

@@ -1,0 +1,7 @@
+(midi_path "midi/ThisIsLove_BASS.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/ThisIsLove_BASS_maj.fusion")
+   )
+)

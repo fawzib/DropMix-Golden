@@ -1,0 +1,7 @@
+(midi_path "midi/DarteUnBeso_GTR_E_140.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/DarteUnBeso_GTR_Em_140.fusion")
+   )
+)

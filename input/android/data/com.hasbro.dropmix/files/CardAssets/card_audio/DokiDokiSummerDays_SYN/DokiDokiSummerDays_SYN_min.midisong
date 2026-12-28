@@ -1,0 +1,7 @@
+(midi_path "midi/DokiDokiSummerDays_SYN.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/DokiDokiSummerDays_SYN_min.fusion")
+   )
+)

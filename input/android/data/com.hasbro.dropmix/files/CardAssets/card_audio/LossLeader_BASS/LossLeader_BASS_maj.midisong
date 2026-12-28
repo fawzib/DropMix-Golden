@@ -1,0 +1,7 @@
+(midi_path "midi/LossLeader_BASS_A_94(120).mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/LossLeader_BASS_A_94(120).fusion")
+   )
+)

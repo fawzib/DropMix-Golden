@@ -1,0 +1,7 @@
+(midi_path "midi/JungleBoogie_LOOP.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/JungleBoogie_LOOP_min.fusion")
+   )
+)

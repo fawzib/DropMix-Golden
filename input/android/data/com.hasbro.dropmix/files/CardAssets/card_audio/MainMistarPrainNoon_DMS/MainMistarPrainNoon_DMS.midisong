@@ -1,0 +1,7 @@
+(midi_path "midi/MainMistarPrainNoon_DMS_128.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/mainmistarprainnoon_dms_128.fusion")
+   )
+)

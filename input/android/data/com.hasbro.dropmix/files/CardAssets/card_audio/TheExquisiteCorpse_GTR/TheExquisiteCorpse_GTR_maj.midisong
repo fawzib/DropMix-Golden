@@ -1,0 +1,7 @@
+(midi_path "midi/TheExquisiteCorpse_GTR_maj.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/TheExquisiteCorpse_GTR.fusion")
+   )
+)

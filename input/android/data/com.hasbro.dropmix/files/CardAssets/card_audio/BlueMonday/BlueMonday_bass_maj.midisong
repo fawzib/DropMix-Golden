@@ -1,0 +1,7 @@
+(midi_path "midi/BlueMonday_BASS_Dm_131.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/BlueMonday_BASS_D_131.fusion")
+   )
+)

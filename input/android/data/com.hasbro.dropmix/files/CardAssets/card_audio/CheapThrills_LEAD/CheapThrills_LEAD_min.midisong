@@ -1,0 +1,7 @@
+(midi_path "midi/CheapThrills_VOX_Gbm_90(120).mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/CheapThrills_VOX_Gbm_90(120).fusion")
+   )
+)

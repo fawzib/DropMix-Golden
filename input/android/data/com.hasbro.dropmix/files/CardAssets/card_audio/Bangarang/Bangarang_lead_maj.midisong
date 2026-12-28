@@ -1,0 +1,7 @@
+(midi_path "midi/Bangarang_VOX.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/Bangarang_VOX_maj.fusion")
+   )
+)

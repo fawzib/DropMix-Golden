@@ -1,0 +1,7 @@
+(midi_path "midi/TaintedLove_SYN_Gm_145.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/TaintedLove_SYN_Gm_145.fusion")
+   )
+)

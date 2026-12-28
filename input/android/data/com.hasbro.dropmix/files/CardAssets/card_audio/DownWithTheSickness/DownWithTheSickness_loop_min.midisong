@@ -1,0 +1,7 @@
+(midi_path "midi/DownWithTheSickness_GTR_Ebm_90(120).mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/DownWithTheSickness_GTR_Ebm_90(120).fusion")
+   )
+)

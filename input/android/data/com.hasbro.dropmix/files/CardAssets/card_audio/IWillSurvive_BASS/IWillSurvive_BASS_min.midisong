@@ -1,0 +1,7 @@
+(midi_path "midi/IWillSurvive_BASS_Am_120(116).mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/IWillSurvive_BASS_Am_120(116).fusion")
+   )
+)

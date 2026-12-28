@@ -1,0 +1,7 @@
+(midi_path "midi/Guitek_SYN_Eb_123.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/Guitek_SYN_Eb_123.fusion")
+   )
+)

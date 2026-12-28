@@ -1,0 +1,233 @@
+(version 1)
+(volume -9.0000)
+(pitch_bend
+   (range 200.0000 200.0000)
+)
+(voice_limit 32)
+(start_point 0.0000)
+(fine_tune 0.0000)
+(layer_select_mode
+   "layers"
+)
+(keymap
+   (keyzone
+      (sample_path
+         "../samples/Jolene_VOX_Dbm_120(112).mogg"
+      )
+      (root_note 60)
+      (min_note 0)
+      (max_note 127)
+      (unpitched 0)
+      (velocity_to_volume 0)
+      (maintain_time 1)
+      (maintain_formant 1)
+      (sync_tempo 1)
+      (orig_tempo 120)
+      (min_velocity 0)
+      (max_velocity 127)
+      (volume 0.0000)
+      (pan_right 0.0000)
+      (fine_tune 0.0000)
+      (priority 0)
+   )
+)
+(adsrs
+   (adsr
+      (enabled 1)
+      (target
+         "volume"
+      )
+      (attack 0.0000)
+      (decay 0.0000)
+      (sustain 1.0000)
+      (release 0.0000)
+      (depth 1.0000)
+   )
+   (adsr
+      (enabled 0)
+      (target
+         "volume"
+      )
+      (attack 0.0000)
+      (decay 0.0000)
+      (sustain 1.0000)
+      (release 1000.0000)
+      (depth 0.5000)
+   )
+)
+(filter
+   (enabled 0)
+   (type
+      "low-pass"
+   )
+   (frequency 630.0000)
+   (q 1.0000)
+   (gain_db 0.0000)
+)
+(lfos
+   (lfo
+      (enabled 0)
+      (target
+         "pan"
+      )
+      (depth 0.5000)
+      (frequency 4.0000)
+      (shape
+         "sine"
+      )
+      (retrigger 0)
+      (initial_phase 0.0000)
+      (beat_sync 0)
+      (tempo 120.0000)
+   )
+   (lfo
+      (enabled 0)
+      (target
+         "pitch"
+      )
+      (depth 0.5000)
+      (frequency 4.0000)
+      (shape
+         "sine"
+      )
+      (retrigger 0)
+      (initial_phase 0.0000)
+      (beat_sync 0)
+      (tempo 120.0000)
+   )
+)
+(randomizers
+   (modulator
+      (target
+         "None"
+      )
+      (range 0.0000)
+      (depth 0.0000)
+   )
+   (modulator
+      (target
+         "None"
+      )
+      (range 0.0000)
+      (depth 0.0000)
+   )
+)
+(velocity_mods
+   (modulator
+      (target
+         "None"
+      )
+      (range 0.0000)
+      (depth 0.0000)
+   )
+   (modulator
+      (target
+         "None"
+      )
+      (range 0.0000)
+      (depth 0.0000)
+   )
+)
+(delay_effect
+   (enabled 0)
+   (beat_sync 0)
+   (time 0.0000)
+   (wet_gain 0.5000)
+   (dry_gain 0.5000)
+   (feedback 0.0000)
+)
+(bitcrush_effect
+   (enabled 0)
+   (wet_percent 0.0000)
+   (crush_level 0.0000)
+   (sample_hold 1)
+)
+(distortion_effect
+   (enabled 0)
+   (input_gain_db 0.0000)
+   (output_gain_db 0.0000)
+   (type 0)
+   (oversample 0)
+   (filter_set
+      (filter
+         (filter_pre 0)
+         (enabled 0)
+         (type
+            "low-pass"
+         )
+         (frequency 630.0000)
+         (q 1.0000)
+         (gain_db 0.0000)
+      )
+      (filter
+         (filter_pre 0)
+         (enabled 0)
+         (type
+            "low-pass"
+         )
+         (frequency 630.0000)
+         (q 1.0000)
+         (gain_db 0.0000)
+      )
+      (filter
+         (filter_pre 0)
+         (enabled 0)
+         (type
+            "low-pass"
+         )
+         (frequency 630.0000)
+         (q 1.0000)
+         (gain_db 0.0000)
+      )
+   )
+)
+(pg_amp
+   (model
+      "jcm800"
+   )
+   (enabled 0)
+   (presence 6.0000)
+   (bass 7.0000)
+   (middle 4.0000)
+   (treble 7.0000)
+   (master 6.0000)
+   (preamp 6.0000)
+   (channel_switch 0.0000)
+   (output 10.0000)
+   (filter_set
+      (filter
+         (enabled 0)
+         (type
+            "low-pass"
+         )
+         (frequency 630.0000)
+         (q 1.0000)
+         (gain_db 0.0000)
+      )
+      (filter
+         (enabled 0)
+         (type
+            "low-pass"
+         )
+         (frequency 630.0000)
+         (q 1.0000)
+         (gain_db 0.0000)
+      )
+      (filter
+         (enabled 0)
+         (type
+            "low-pass"
+         )
+         (frequency 630.0000)
+         (q 1.0000)
+         (gain_db 0.0000)
+      )
+   )
+)
+(portamento
+   (enabled 0)
+   (mode
+      "legato"
+   )
+   (time 1.0000)
+)

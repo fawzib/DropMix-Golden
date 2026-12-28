@@ -1,0 +1,7 @@
+(midi_path "midi/MustBeNice_GTR_Gm_120.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/MustBeNice_GTR_G_120.fusion")
+   )
+)

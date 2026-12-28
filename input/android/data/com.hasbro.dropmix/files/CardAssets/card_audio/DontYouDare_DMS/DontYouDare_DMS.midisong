@@ -1,0 +1,7 @@
+(midi_path "midi/DontYouDare_DMS_158.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/DontYouDare_DMS_158.fusion")
+   )
+)

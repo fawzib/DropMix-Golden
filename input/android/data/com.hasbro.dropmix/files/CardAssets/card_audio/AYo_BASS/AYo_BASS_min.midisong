@@ -1,0 +1,7 @@
+(midi_path "midi/AYo_BASS_Am_150.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/AYo_BASS_A_150.fusion")
+   )
+)

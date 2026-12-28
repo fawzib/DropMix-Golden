@@ -1,0 +1,7 @@
+(midi_path "midi/AmIWrong_BASS.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/AmIWrong_BASS_maj.fusion")
+   )
+)

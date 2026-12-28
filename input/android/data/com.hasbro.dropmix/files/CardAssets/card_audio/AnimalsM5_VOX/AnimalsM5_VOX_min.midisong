@@ -1,0 +1,7 @@
+(midi_path "midi/AnimalsM5_VOX_Em_95(120).mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/AnimalsM5_VOX_Em_95(120).fusion")
+   )
+)

@@ -1,0 +1,7 @@
+(midi_path "midi/Pony_BASS_Dbm_80(120).mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/Pony_BASS_Dbm_80(120).fusion")
+   )
+)

@@ -1,0 +1,7 @@
+(midi_path "midi/ShutUpAndDance_LOOP.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/ShutUpAndDance_LOOP_min.fusion")
+   )
+)

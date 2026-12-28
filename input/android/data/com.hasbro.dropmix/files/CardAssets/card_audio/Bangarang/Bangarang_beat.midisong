@@ -1,0 +1,7 @@
+(midi_path "midi/Bangarang_DMS.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/Bangarang_DMS.fusion")
+   )
+)

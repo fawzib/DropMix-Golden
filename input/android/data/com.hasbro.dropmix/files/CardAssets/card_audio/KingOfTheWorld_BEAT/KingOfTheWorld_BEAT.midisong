@@ -1,0 +1,7 @@
+(midi_path "midi/KingOfTheWorld_DMS.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/KingOfTheWorld_DMS.fusion")
+   )
+)

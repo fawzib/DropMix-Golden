@@ -1,0 +1,7 @@
+(midi_path "midi/Hideaway_BASS_Gm_123.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/Hideaway_BASS_G_123.fusion")
+   )
+)

@@ -1,0 +1,7 @@
+(midi_path "midi/StealMySunshine_VOX_E_95(120).mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/StealMySunshine_VOX_E_95(120).fusion")
+   )
+)

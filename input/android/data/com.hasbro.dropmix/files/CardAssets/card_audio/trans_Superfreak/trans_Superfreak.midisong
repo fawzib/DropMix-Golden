@@ -1,0 +1,7 @@
+(midi_path "midi/trans_Superfreak.mid")
+(midi_tracks
+   (track
+      (name "transition")
+      (patch "patches/trans_superfreak.fusion")
+   )
+)

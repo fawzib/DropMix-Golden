@@ -1,0 +1,7 @@
+(midi_path "midi/LaMordidita_DMS_142.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/LaMordidita_DMS_142.fusion")
+   )
+)

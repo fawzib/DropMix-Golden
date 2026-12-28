@@ -1,0 +1,7 @@
+(midi_path "midi/ItsTricky_GTR_Fm_128.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/ItsTricky_GTR_F_128.fusion")
+   )
+)

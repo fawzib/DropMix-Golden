@@ -1,0 +1,7 @@
+(midi_path "midi/NoScrubs_BASS_Abm_93(120).mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/NoScrubs_BASS_Abm_93(120).fusion")
+   )
+)

@@ -1,0 +1,7 @@
+(midi_path "midi/PumpUpTheJam_VOX_C_128.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/PumpUpTheJam_VOX_Cm_128.fusion")
+   )
+)

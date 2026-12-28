@@ -1,0 +1,7 @@
+(midi_path "midi/EmpNewClothes_HORN_Ebm_95(120).mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/EmpNewClothes_HORN_Ebm_95(120).fusion")
+   )
+)

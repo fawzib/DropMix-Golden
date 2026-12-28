@@ -1,0 +1,7 @@
+(midi_path "midi/UnaNocheMas_DMS2.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/UnaNocheMas_DMS.fusion")
+   )
+)

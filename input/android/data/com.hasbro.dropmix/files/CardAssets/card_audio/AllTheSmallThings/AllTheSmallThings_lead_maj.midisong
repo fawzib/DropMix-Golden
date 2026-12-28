@@ -1,0 +1,7 @@
+(midi_path "midi/AllTheSmallThings_VOX_C_148.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/AllTheSmallThings_VOX_C_148.fusion")
+   )
+)

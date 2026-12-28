@@ -1,0 +1,7 @@
+(midi_path "midi/Stylin_min.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/stylin1.fusion")
+   )
+)

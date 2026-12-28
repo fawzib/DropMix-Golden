@@ -1,0 +1,7 @@
+(midi_path "midi/Scenario_VOX_A_120(102).mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/Scenario_VOX_A_120(102).fusion")
+   )
+)

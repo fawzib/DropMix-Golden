@@ -1,0 +1,7 @@
+(midi_path "midi/atomichandbrake_syn_ebmin_129.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/atomichandbrake_syn_ebmin_129.fusion")
+   )
+)

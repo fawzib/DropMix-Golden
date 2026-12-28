@@ -1,0 +1,7 @@
+(midi_path "midi/LaCamisaNegra_GTR_Gbm_97(120).mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/LaCamisaNegra_GTR_Gbm_97(120).fusion")
+   )
+)

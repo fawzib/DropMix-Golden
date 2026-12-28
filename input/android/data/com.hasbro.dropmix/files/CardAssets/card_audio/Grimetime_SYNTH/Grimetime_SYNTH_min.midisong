@@ -1,0 +1,7 @@
+(midi_path "midi/grimetime_synth_ebmin_143.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/grimetime_synth_ebmin_143.fusion")
+   )
+)

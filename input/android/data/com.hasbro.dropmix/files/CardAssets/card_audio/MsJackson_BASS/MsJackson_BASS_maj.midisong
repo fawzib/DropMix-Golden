@@ -1,0 +1,7 @@
+(midi_path "midi/MsJackson_BASS_C_97(120).mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/MsJackson_BASS_C_97(120).fusion")
+   )
+)

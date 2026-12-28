@@ -1,0 +1,7 @@
+(midi_path "midi/ThisIsHow_GTR_Am_80.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/ThisIsHow_GTR_A_80.fusion")
+   )
+)

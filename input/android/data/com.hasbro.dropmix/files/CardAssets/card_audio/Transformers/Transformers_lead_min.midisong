@@ -1,0 +1,7 @@
+(midi_path "midi/Transformers_VOX_Dm_85(120).mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/Transformers_VOX_Dm_85(120).fusion")
+   )
+)

@@ -1,0 +1,7 @@
+(midi_path "midi/MoreThanYouKnow_GTR_Fm_123.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/MoreThanYouKnow_GTR_F_123.fusion")
+   )
+)

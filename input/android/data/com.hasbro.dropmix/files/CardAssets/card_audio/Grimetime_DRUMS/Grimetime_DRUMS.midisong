@@ -1,0 +1,7 @@
+(midi_path "midi/grimetime_drums_143.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/grimetime_drums_143.fusion")
+   )
+)

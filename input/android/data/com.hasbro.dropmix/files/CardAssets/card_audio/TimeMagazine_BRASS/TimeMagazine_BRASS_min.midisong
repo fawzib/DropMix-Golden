@@ -1,0 +1,7 @@
+(midi_path "midi/timemagazine_brass_bmin_87.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/timemagazine87_brass_bmin_120.fusion")
+   )
+)

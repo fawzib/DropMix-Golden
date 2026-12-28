@@ -1,0 +1,7 @@
+(midi_path "midi/BustAMove_DMS2.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/BustAMove_DMS2.fusion")
+   )
+)

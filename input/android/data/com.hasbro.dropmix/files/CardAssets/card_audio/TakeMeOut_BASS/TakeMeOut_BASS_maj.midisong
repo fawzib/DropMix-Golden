@@ -1,0 +1,7 @@
+(midi_path "midi/TakeMeOut_BASS_Em_120(104).mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/TakeMeOut_BASS_E_120(104).fusion")
+   )
+)

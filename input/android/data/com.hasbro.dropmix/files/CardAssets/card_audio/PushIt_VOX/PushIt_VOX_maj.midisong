@@ -1,0 +1,7 @@
+(midi_path "midi/PushIt_VOX.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/PushIt_VOX.fusion")
+   )
+)

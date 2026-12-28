@@ -1,0 +1,7 @@
+(midi_path "midi/TakeU4ARide_LOOP.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/TakeU4ARide_LOOP_min.fusion")
+   )
+)

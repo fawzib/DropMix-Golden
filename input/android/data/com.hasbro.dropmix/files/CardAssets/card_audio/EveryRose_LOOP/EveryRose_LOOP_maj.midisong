@@ -1,0 +1,7 @@
+(midi_path "midi/EveryRose_GTR_Gb_82(120).mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/EveryRose_GTR_Gb_82(120).fusion")
+   )
+)

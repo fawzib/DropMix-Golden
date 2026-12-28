@@ -1,0 +1,7 @@
+(midi_path "midi/Dang_HORNS_C_108(120).mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/Dang_HORNS_Cm_108(120).fusion")
+   )
+)

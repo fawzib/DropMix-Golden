@@ -1,0 +1,7 @@
+(midi_path "midi/Feast_SYN.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/Feast_SYN_min.fusion")
+   )
+)

@@ -1,0 +1,7 @@
+(midi_path "midi/HouseParty_GTR_104.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/HouseParty_GTR_Ebm_104.fusion")
+   )
+)

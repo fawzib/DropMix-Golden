@@ -1,0 +1,7 @@
+(midi_path "midi/ShutUpAndDance_DMS_128.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/shutupanddance_dms_128.fusion")
+   )
+)

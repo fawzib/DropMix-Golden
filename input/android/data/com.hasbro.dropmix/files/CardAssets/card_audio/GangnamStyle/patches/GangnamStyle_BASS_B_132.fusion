@@ -1,0 +1,122 @@
+(version 1)
+(volume -4.0000)
+(pitch_bend
+   (range -200.0000 200.0000)
+)
+(voice_limit 100)
+(portamento
+   (enabled 0)
+   (mode
+      "legato"
+   )
+   (time 10000.0000)
+)
+(start_point 0.0000)
+(fine_tune 0.0000)
+(keymap
+   (keyzone
+      (sample_path "../samples/GangnamStyle_BASS_B_132.mogg")
+      (min_note 0)
+      (root_note 60)
+      (max_note 127)
+      (volume 0.0000)
+      (pan_right 0.0000)
+      (fine_tune 0.0000)
+      (maintain_time 1)
+      (sync_tempo 1)
+      (orig_tempo 132)
+      (priority 0)
+   )
+)
+(adsrs
+   (adsr
+      (enabled 1)
+      (target
+         "volume"
+      )
+      (attack 0.0000)
+      (decay 0.0000)
+      (sustain 1.0000)
+      (release 0.0000)
+      (depth 0.5000)
+   )
+   (adsr
+      (enabled 0)
+      (target
+         "none"
+      )
+      (attack 0.0000)
+      (decay 0.0000)
+      (sustain 1.0000)
+      (release 1000.0000)
+      (depth 0.5000)
+   )
+)
+(filter
+   (enabled 0)
+   (type
+      "low-pass"
+   )
+   (frequency 630.0000)
+   (q 1.0000)
+)
+(lfos
+   (lfo
+      (enabled 0)
+      (target
+         "pan"
+      )
+      (depth 0.5000)
+      (frequency 4.0000)
+      (shape
+         "sine"
+      )
+      (retrigger 0)
+      (initial_phase 0.0000)
+   )
+   (lfo
+      (enabled 0)
+      (target
+         "pitch"
+      )
+      (depth 0.5000)
+      (frequency 4.0000)
+      (shape
+         "sine"
+      )
+      (retrigger 0)
+      (initial_phase 0.0000)
+   )
+)
+(randomizers
+   (modulator
+      (target
+         "None"
+      )
+      (range 0.0000)
+      (depth 0.5000)
+   )
+   (modulator
+      (target
+         "None"
+      )
+      (range 0.0000)
+      (depth 0.5000)
+   )
+)
+(velocity_mods
+   (modulator
+      (target
+         "None"
+      )
+      (range 0.0000)
+      (depth 0.5000)
+   )
+   (modulator
+      (target
+         "None"
+      )
+      (range 0.0000)
+      (depth 0.5000)
+   )
+)

@@ -1,0 +1,7 @@
+(midi_path "midi/CrystalBeach_LOOP2.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/CrystalBeach_LOOP_min.fusion")
+   )
+)

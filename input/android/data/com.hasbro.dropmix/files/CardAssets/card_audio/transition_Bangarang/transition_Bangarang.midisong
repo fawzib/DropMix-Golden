@@ -1,0 +1,7 @@
+(midi_path "midi/Transition_Bangarang.mid")
+(midi_tracks
+   (track
+      (name "transition")
+      (patch "patches/Transition_Bangarang.fusion")
+   )
+)

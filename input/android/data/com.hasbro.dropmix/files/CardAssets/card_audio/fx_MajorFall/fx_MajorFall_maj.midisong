@@ -1,0 +1,7 @@
+(midi_path "midi/MajorFall_LOOP_maj.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/MajorFall_LOOP.fusion")
+   )
+)

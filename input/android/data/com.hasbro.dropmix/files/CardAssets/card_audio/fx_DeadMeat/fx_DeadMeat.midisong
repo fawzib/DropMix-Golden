@@ -1,0 +1,7 @@
+(midi_path "midi/ConspirayOfRavens_LOOP.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/ConspirayOfRavens_LOOP.fusion")
+   )
+)

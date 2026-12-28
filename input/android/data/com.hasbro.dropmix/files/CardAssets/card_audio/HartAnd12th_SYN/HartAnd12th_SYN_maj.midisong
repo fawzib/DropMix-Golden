@@ -1,0 +1,7 @@
+(midi_path "midi/HartAnd12th_SYN_Bbm_130.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/HartAnd12th_SYN_Bb_130.fusion")
+   )
+)

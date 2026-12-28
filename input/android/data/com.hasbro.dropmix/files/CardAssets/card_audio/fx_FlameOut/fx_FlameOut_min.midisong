@@ -1,0 +1,7 @@
+(midi_path "midi/FlameOut_LOOP.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/FlameOut_LOOP.fusion")
+   )
+)

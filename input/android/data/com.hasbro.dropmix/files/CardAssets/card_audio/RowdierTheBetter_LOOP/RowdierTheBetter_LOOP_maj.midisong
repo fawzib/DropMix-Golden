@@ -1,0 +1,7 @@
+(midi_path "midi/RowdierTheBetter_LOOP.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/RowdierTheBetter_LOOP_maj.fusion")
+   )
+)

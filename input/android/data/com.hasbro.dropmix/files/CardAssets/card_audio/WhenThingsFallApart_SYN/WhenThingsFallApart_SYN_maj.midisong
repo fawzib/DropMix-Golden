@@ -1,0 +1,7 @@
+(midi_path "midi/WhenThingsFallApart_SYN_Cm_120.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/WhenThingsFallApart_SYN_C_120.fusion")
+   )
+)

@@ -1,0 +1,7 @@
+(midi_path "midi/RoycePlease_Bass_Am_150.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/royceplease_bass_amaj_150.fusion")
+   )
+)

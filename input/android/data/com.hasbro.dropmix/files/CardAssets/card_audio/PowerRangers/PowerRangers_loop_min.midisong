@@ -1,0 +1,7 @@
+(midi_path "midi/PowerRangers_GTR_Em_94(120).mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/PowerRangers_GTR_Em_94(120).fusion")
+   )
+)

@@ -1,0 +1,7 @@
+(midi_path "midi/GenghisKhan_SYN_Dm_120(94).mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/GenghisKhan_SYN_Dm_120(94).fusion")
+   )
+)

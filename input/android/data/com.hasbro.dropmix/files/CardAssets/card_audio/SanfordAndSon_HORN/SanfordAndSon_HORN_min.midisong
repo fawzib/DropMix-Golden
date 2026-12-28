@@ -1,0 +1,7 @@
+(midi_path "midi/SanfordAndSon_HORN_G_118.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/SanfordAndSon_HORN_Gm_118.fusion")
+   )
+)

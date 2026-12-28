@@ -1,0 +1,7 @@
+(midi_path "midi/BringMeToLife_STR_Em_120(95).mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/BringMeToLife_STR_E_120(95).fusion")
+   )
+)

@@ -1,0 +1,7 @@
+(midi_path "midi/September_BASS_A_126.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/September_BASS_A_126.fusion")
+   )
+)

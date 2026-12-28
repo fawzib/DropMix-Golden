@@ -1,0 +1,7 @@
+(midi_path "midi/ThirdWave_DMS.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/ThirdWave_LOOP.fusion")
+   )
+)

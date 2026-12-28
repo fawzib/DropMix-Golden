@@ -1,0 +1,7 @@
+(midi_path "midi/Chandelier_BASS_Db_87(120).mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/Chandelier_BASS_Dbm_87(120).fusion")
+   )
+)

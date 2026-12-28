@@ -1,0 +1,7 @@
+(midi_path "midi/larry_drums_150.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/larry_drums_150.fusion")
+   )
+)

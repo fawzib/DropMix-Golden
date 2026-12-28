@@ -1,0 +1,7 @@
+(midi_path "midi/HardLight_SYN.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/HardLight_SYN_maj.fusion")
+   )
+)

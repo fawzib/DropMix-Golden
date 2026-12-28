@@ -1,0 +1,7 @@
+(midi_path "midi/AbileneAndDown_GTR_maj.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/AbileneAndDown_GTR.fusion")
+   )
+)

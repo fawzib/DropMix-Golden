@@ -1,0 +1,7 @@
+(midi_path "midi/Superfreak_BASS_Am_132.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/Superfreak_BASS_Am_132.fusion")
+   )
+)

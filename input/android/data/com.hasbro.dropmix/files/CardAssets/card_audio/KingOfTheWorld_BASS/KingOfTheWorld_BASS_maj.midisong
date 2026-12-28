@@ -1,0 +1,7 @@
+(midi_path "midi/KingOfTheWorld_BASS_Gb_80(120).mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/KingOfTheWorld_BASS_Gb_80(120).fusion")
+   )
+)

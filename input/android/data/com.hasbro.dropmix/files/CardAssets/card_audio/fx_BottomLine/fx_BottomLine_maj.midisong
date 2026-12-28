@@ -1,0 +1,7 @@
+(midi_path "midi/BottomLine_LOOP.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/BottomLine_LOOP_maj.fusion")
+   )
+)

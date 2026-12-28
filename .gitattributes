@@ -1,2 +1,10 @@
 * text=auto eol=lf
 *.bat text eol=crlf
+input/android/** binary linguist-vendored
+*.apk binary
+*.zip binary
+*.jar binary
+*.tar.gz binary
+vendor/Android-NOTICE.txt binary linguist-vendored
+builder/cards.txt linguist-generated
+builder/layout.tsv linguist-generated

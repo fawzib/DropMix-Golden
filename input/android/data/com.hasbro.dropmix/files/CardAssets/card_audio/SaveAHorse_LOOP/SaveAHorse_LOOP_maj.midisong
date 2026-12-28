@@ -1,0 +1,7 @@
+(midi_path "midi/SaveAHorse_BANJO_E_120(102).mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/SaveAHorse_BANJO_E_120(102).fusion")
+   )
+)

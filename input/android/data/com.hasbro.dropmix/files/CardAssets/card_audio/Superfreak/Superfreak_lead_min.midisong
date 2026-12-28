@@ -1,0 +1,7 @@
+(midi_path "midi/Superfreak_VOX_Am_132.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/Superfreak_VOX_Am_132.fusion")
+   )
+)

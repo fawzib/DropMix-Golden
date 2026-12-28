@@ -1,0 +1,7 @@
+(midi_path "midi/SoaringAbove_min.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/SoaringAbove_LOOP.fusion")
+   )
+)

@@ -1,0 +1,7 @@
+(midi_path "midi/LoseControl_BASS2.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/LoseControl_BASS_min.fusion")
+   )
+)

@@ -1,0 +1,7 @@
+(midi_path "midi/Triphammer_GTR_A_145.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/Triphammer_GTR_Am_145.fusion")
+   )
+)

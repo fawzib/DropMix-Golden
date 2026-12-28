@@ -1,0 +1,7 @@
+(midi_path "midi/Poison_DMS_Gbm.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/Poison_DMS.fusion")
+   )
+)

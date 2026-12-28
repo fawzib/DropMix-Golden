@@ -1,0 +1,7 @@
+(midi_path "midi/fx_207_A_120.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/fx_207_Am_120.fusion")
+   )
+)

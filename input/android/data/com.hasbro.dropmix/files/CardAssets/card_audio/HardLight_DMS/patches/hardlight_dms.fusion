@@ -1,0 +1,375 @@
+(version 1)
+(volume 0.0000)
+(pitch_bend
+   (range -200.0000 200.0000)
+)
+(voice_limit 100)
+(start_point 0.0000)
+(fine_tune 0.0000)
+(layer_select_mode
+   "layers"
+)
+(keymap
+   (keyzone
+      (sample_path
+         "../samples/HardLight_DMS_Crash1.mogg"
+      )
+      (root_note 72)
+      (min_note 72)
+      (max_note 72)
+      (unpitched 0)
+      (velocity_to_volume 1)
+      (maintain_time 0)
+      (sync_tempo 0)
+      (orig_tempo 120)
+      (min_velocity 0)
+      (max_velocity 127)
+      (volume 0.0000)
+      (pan_right 0.0000)
+      (fine_tune 0.0000)
+   )
+   (keyzone
+      (sample_path
+         "../samples/HardLight_DMS_HatA1.mogg"
+      )
+      (root_note 54)
+      (min_note 54)
+      (max_note 54)
+      (unpitched 0)
+      (velocity_to_volume 1)
+      (maintain_time 0)
+      (sync_tempo 0)
+      (orig_tempo 120)
+      (min_velocity 0)
+      (max_velocity 127)
+      (volume 0.0000)
+      (pan_right 0.0000)
+      (fine_tune 0.0000)
+   )
+   (keyzone
+      (sample_path
+         "../samples/HardLight_DMS_HatA2.mogg"
+      )
+      (root_note 55)
+      (min_note 55)
+      (max_note 55)
+      (unpitched 0)
+      (velocity_to_volume 1)
+      (maintain_time 0)
+      (sync_tempo 0)
+      (orig_tempo 120)
+      (min_velocity 0)
+      (max_velocity 127)
+      (volume 0.0000)
+      (pan_right 0.0000)
+      (fine_tune 0.0000)
+   )
+   (keyzone
+      (sample_path
+         "../samples/HardLight_DMS_HatB1.mogg"
+      )
+      (root_note 66)
+      (min_note 66)
+      (max_note 66)
+      (unpitched 0)
+      (velocity_to_volume 1)
+      (maintain_time 0)
+      (sync_tempo 0)
+      (orig_tempo 120)
+      (min_velocity 0)
+      (max_velocity 127)
+      (volume 0.0000)
+      (pan_right 0.0000)
+      (fine_tune 0.0000)
+   )
+   (keyzone
+      (sample_path
+         "../samples/HardLight_DMS_HatB2.mogg"
+      )
+      (root_note 67)
+      (min_note 67)
+      (max_note 67)
+      (unpitched 0)
+      (velocity_to_volume 1)
+      (maintain_time 0)
+      (sync_tempo 0)
+      (orig_tempo 120)
+      (min_velocity 0)
+      (max_velocity 127)
+      (volume 0.0000)
+      (pan_right 0.0000)
+      (fine_tune 0.0000)
+   )
+   (keyzone
+      (sample_path
+         "../samples/HardLight_DMS_HatB3.mogg"
+      )
+      (root_note 68)
+      (min_note 68)
+      (max_note 68)
+      (unpitched 0)
+      (velocity_to_volume 1)
+      (maintain_time 0)
+      (sync_tempo 0)
+      (orig_tempo 120)
+      (min_velocity 0)
+      (max_velocity 127)
+      (volume 0.0000)
+      (pan_right 0.0000)
+      (fine_tune 0.0000)
+   )
+   (keyzone
+      (sample_path
+         "../samples/HardLight_DMS_HatB4.mogg"
+      )
+      (root_note 69)
+      (min_note 69)
+      (max_note 69)
+      (unpitched 0)
+      (velocity_to_volume 1)
+      (maintain_time 0)
+      (sync_tempo 0)
+      (orig_tempo 120)
+      (min_velocity 0)
+      (max_velocity 127)
+      (volume 0.0000)
+      (pan_right 0.0000)
+      (fine_tune 0.0000)
+   )
+   (keyzone
+      (sample_path
+         "../samples/HardLight_DMS_Kick1.mogg"
+      )
+      (root_note 60)
+      (min_note 60)
+      (max_note 60)
+      (unpitched 0)
+      (velocity_to_volume 1)
+      (maintain_time 0)
+      (sync_tempo 0)
+      (orig_tempo 120)
+      (min_velocity 0)
+      (max_velocity 127)
+      (volume 0.0000)
+      (pan_right 0.0000)
+      (fine_tune 0.0000)
+   )
+   (keyzone
+      (sample_path
+         "../samples/HardLight_DMS_SnB1.mogg"
+      )
+      (root_note 62)
+      (min_note 62)
+      (max_note 62)
+      (unpitched 0)
+      (velocity_to_volume 1)
+      (maintain_time 0)
+      (sync_tempo 0)
+      (orig_tempo 120)
+      (min_velocity 0)
+      (max_velocity 127)
+      (volume 0.0000)
+      (pan_right 0.0000)
+      (fine_tune 0.0000)
+   )
+)
+(adsrs
+   (adsr
+      (enabled 1)
+      (target
+         "volume"
+      )
+      (attack 0.0000)
+      (decay 0.0000)
+      (sustain 1.0000)
+      (release 10.0000)
+      (depth 0.5000)
+   )
+   (adsr
+      (enabled 0)
+      (target
+         "none"
+      )
+      (attack 0.0000)
+      (decay 0.0000)
+      (sustain 1.0000)
+      (release 1000.0000)
+      (depth 0.5000)
+   )
+)
+(filter
+   (enabled 0)
+   (type
+      "peaking"
+   )
+   (frequency 2426.8196)
+   (q 1.0000)
+   (gain_db -32.3400)
+)
+(lfos
+   (lfo
+      (enabled 0)
+      (target
+         "pan"
+      )
+      (depth 0.5000)
+      (frequency 4.0000)
+      (shape
+         "sine"
+      )
+      (retrigger 0)
+      (initial_phase 0.0000)
+      (beat_sync 0)
+      (tempo 120.0000)
+   )
+   (lfo
+      (enabled 0)
+      (target
+         "pitch"
+      )
+      (depth 0.5000)
+      (frequency 4.0000)
+      (shape
+         "sine"
+      )
+      (retrigger 0)
+      (initial_phase 0.0000)
+      (beat_sync 0)
+      (tempo 120.0000)
+   )
+)
+(randomizers
+   (modulator
+      (target
+         "None"
+      )
+      (range 0.0000)
+      (depth 0.5000)
+   )
+   (modulator
+      (target
+         "None"
+      )
+      (range 0.0000)
+      (depth 0.5000)
+   )
+)
+(velocity_mods
+   (modulator
+      (target
+         "None"
+      )
+      (range 0.0000)
+      (depth 0.5000)
+   )
+   (modulator
+      (target
+         "None"
+      )
+      (range 0.0000)
+      (depth 0.4029)
+   )
+)
+(delay_effect
+   (enabled 0)
+   (beat_sync 0)
+   (time 0.0000)
+   (wet_gain 0.5000)
+   (dry_gain 0.5000)
+   (feedback 0.0000)
+)
+(bitcrush_effect
+   (enabled 0)
+   (wet_percent 0.0000)
+   (crush_level 0.0000)
+   (sample_hold 1)
+)
+(distortion_effect
+   (enabled 0)
+   (input_gain_db 0.0000)
+   (output_gain_db 0.0000)
+   (type 0)
+   (oversample 0)
+   (filter_set
+      (filter
+         (filter_pre 0)
+         (enabled 0)
+         (type
+            "low-pass"
+         )
+         (frequency 630.0000)
+         (q 1.0000)
+         (gain_db 0.0000)
+      )
+      (filter
+         (filter_pre 0)
+         (enabled 0)
+         (type
+            "low-pass"
+         )
+         (frequency 630.0000)
+         (q 1.0000)
+         (gain_db 0.0000)
+      )
+      (filter
+         (filter_pre 0)
+         (enabled 0)
+         (type
+            "low-pass"
+         )
+         (frequency 630.0000)
+         (q 1.0000)
+         (gain_db 0.0000)
+      )
+   )
+)
+(pg_amp
+   (model
+      "jcm800"
+   )
+   (enabled 0)
+   (presence 6.0000)
+   (bass 7.0000)
+   (middle 4.0000)
+   (treble 7.0000)
+   (master 6.0000)
+   (preamp 6.0000)
+   (channel_switch 0.0000)
+   (output 10.0000)
+   (filter_set
+      (filter
+         (enabled 0)
+         (type
+            "low-pass"
+         )
+         (frequency 630.0000)
+         (q 1.0000)
+         (gain_db 0.0000)
+      )
+      (filter
+         (enabled 0)
+         (type
+            "low-pass"
+         )
+         (frequency 630.0000)
+         (q 1.0000)
+         (gain_db 0.0000)
+      )
+      (filter
+         (enabled 0)
+         (type
+            "low-pass"
+         )
+         (frequency 630.0000)
+         (q 1.0000)
+         (gain_db 0.0000)
+      )
+   )
+)
+(portamento
+   (enabled 0)
+   (mode
+      "legato"
+   )
+   (time 10000.0000)
+)

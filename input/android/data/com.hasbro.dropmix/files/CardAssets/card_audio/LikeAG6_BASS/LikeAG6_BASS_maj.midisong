@@ -1,0 +1,7 @@
+(midi_path "midi/LikeAG6_BASS.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/LikeAG6_BASS_maj.fusion")
+   )
+)

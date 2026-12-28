@@ -1,0 +1,7 @@
+(midi_path "midi/TheMotherWeShare_VOX_Db_87(120).mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/TheMotherWeShare_VOX_Dbm_87(120).fusion")
+   )
+)

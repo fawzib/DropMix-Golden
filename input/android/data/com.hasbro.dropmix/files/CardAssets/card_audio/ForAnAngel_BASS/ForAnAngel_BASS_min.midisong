@@ -1,0 +1,7 @@
+(midi_path "midi/ForAnAngel_BASS_Dm_132.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/ForAnAngel_BASS_Dm_132.fusion")
+   )
+)

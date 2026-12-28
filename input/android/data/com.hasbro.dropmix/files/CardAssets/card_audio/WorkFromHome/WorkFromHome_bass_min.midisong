@@ -1,0 +1,7 @@
+(midi_path "midi/WorkFromHome_BASS_Ab_105(120).mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/WorkFromHome_BASS_Abm_105(120).fusion")
+   )
+)

@@ -1,0 +1,7 @@
+(midi_path "midi/icon_invader_loop_Em_150.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/icon_invader.fusion")
+   )
+)

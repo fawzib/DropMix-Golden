@@ -1,0 +1,7 @@
+(midi_path "midi/DropDatFire_SYN.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/DropDatFire_SYN_min.fusion")
+   )
+)

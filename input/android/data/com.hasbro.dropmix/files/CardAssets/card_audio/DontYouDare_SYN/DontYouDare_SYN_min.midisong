@@ -1,0 +1,7 @@
+(midi_path "midi/DontYouDare_SYN_ebmin_158.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/DontYouDare_SYN_ebmin_158.fusion")
+   )
+)

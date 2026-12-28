@@ -1,0 +1,7 @@
+(midi_path "midi/ScreamAndShout_VOX_G_130.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/ScreamAndShout_VOX_Gm_130.fusion")
+   )
+)

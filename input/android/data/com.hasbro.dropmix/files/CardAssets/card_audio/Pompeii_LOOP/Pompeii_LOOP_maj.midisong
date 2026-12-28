@@ -1,0 +1,7 @@
+(midi_path "midi/Pompeii_KEYS_A_128.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/Pompeii_KEYS_A_128.fusion")
+   )
+)

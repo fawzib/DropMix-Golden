@@ -1,0 +1,7 @@
+(midi_path "midi/IDontLikeIt_BASS_Dm_120(118).mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/IDontLikeIt_BASS_D_120(118).fusion")
+   )
+)

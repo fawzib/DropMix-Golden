@@ -1,0 +1,7 @@
+(midi_path "midi/APunk_DMS.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/APunk_DMS.fusion")
+   )
+)

@@ -1,0 +1,7 @@
+(midi_path "midi/Atmosphere_BASS_Eb_123.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/Atmosphere_BASS_Eb_123.fusion")
+   )
+)

@@ -1,0 +1,7 @@
+(midi_path "midi/24kMagic_VOX_min.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/24kMagic_VOX_min.fusion")
+   )
+)

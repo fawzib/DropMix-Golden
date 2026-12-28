@@ -1,0 +1,7 @@
+(midi_path "midi/679_VOX_Bm_95(120).mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/679_VOX_Bm_95(120).fusion")
+   )
+)

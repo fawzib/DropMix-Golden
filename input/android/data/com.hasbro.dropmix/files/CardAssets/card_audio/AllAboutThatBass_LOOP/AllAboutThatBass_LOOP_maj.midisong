@@ -1,0 +1,7 @@
+(midi_path "midi/AllAboutThatBass_LOOP_A_134.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/AllAboutThatBass_LOOP_A_134.fusion")
+   )
+)

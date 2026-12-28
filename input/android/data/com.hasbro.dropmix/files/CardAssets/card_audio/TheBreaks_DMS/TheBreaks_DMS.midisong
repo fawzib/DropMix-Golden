@@ -1,0 +1,7 @@
+(midi_path "midi/TheBreaks_DMS.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/TheBreaks_DMS.fusion")
+   )
+)

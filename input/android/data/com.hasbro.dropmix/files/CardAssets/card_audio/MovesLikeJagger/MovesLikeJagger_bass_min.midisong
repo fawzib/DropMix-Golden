@@ -1,0 +1,7 @@
+(midi_path "midi/MovesLikeJagger_BASS_Bm_128.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/MovesLikeJagger_BASS_Bm_128.fusion")
+   )
+)

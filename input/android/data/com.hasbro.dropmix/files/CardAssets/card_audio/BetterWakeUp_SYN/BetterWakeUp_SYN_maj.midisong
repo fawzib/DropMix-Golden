@@ -1,0 +1,7 @@
+(midi_path "midi/WakeUp_SYN.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/WakeUp_SYN_maj.fusion")
+   )
+)

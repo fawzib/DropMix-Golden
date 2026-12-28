@@ -1,0 +1,7 @@
+(midi_path "midi/WhatIsLove_VOX_Gm_124.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/WhatIsLove_VOX_Gm_124.fusion")
+   )
+)

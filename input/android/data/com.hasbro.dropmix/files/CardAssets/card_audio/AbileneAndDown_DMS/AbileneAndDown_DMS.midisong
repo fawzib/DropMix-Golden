@@ -1,0 +1,7 @@
+(midi_path "midi/AbileneAndDown_DMS.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/AbileneAndDown_DMS.fusion")
+   )
+)

@@ -1,0 +1,7 @@
+(midi_path "midi/Kids_LOOP_A_123.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/Kids_LOOP_maj.fusion")
+   )
+)

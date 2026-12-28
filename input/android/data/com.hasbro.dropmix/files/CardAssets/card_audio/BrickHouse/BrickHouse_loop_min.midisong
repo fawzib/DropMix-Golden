@@ -1,0 +1,7 @@
+(midi_path "midi/BrickHouse_LOOP.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/BrickHouse_LOOP_min.fusion")
+   )
+)

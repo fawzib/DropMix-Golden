@@ -1,0 +1,7 @@
+(midi_path "midi/ManOfTheYear_STR_Gm_112(120).mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/ManOfTheYear_STR_Gm_112(120).fusion")
+   )
+)

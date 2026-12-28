@@ -1,0 +1,7 @@
+(midi_path "midi/warm_gtr_bmaj_132.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/warm_gtr_bmaj_132.fusion")
+   )
+)

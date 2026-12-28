@@ -1,0 +1,7 @@
+(midi_path "midi/GIJoe_BASS_G_94(120).mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/GIJoe_BASS_G_94(120).fusion")
+   )
+)

@@ -1,0 +1,7 @@
+(midi_path "midi/icon_lucky_loop_G_120.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/icon_lucky.fusion")
+   )
+)

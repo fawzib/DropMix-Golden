@@ -1,0 +1,7 @@
+(midi_path "midi/EveryRose_DMS.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/EveryRose_DMS.fusion")
+   )
+)

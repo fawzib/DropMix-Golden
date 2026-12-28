@@ -1,0 +1,7 @@
+(midi_path "midi/Conga_VOX_Em_122.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/Conga_VOX_E_122.fusion")
+   )
+)

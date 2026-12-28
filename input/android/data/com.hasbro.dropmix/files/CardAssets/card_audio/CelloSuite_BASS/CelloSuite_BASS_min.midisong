@@ -1,0 +1,7 @@
+(midi_path "midi/CelloSuite_BASS_G_100(120).mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/CelloSuite_BASS_Gm_100(120).fusion")
+   )
+)

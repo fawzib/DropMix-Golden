@@ -1,0 +1,7 @@
+(midi_path "midi/FifthSymph_STR_Cm_96(120).mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/FifthSymph_STR_C_96(120).fusion")
+   )
+)

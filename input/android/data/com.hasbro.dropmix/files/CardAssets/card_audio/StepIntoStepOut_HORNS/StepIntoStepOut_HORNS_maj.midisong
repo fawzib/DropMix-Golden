@@ -1,0 +1,7 @@
+(midi_path "midi/stepintostepout_horns_edom_96.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/stepintostepout96_horns_edom_120.fusion")
+   )
+)

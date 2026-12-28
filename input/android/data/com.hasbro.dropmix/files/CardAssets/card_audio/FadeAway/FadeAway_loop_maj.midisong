@@ -1,0 +1,7 @@
+(midi_path "midi/FadeAway_LOOP_Ab_152.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/FadeAway_LOOP_Ab_152.fusion")
+   )
+)

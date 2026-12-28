@@ -1,0 +1,7 @@
+(midi_path "midi/GangnamStyle_BASS_Bm_132.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/GangnamStyle_BASS_Bm_132.fusion")
+   )
+)

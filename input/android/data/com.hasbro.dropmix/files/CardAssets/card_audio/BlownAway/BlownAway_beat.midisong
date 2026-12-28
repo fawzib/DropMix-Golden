@@ -1,0 +1,7 @@
+(midi_path "midi/BlownAway_DMS_137.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/BlownAway_DMS_137.fusion")
+   )
+)

@@ -1,0 +1,7 @@
+(midi_path "midi/1977_LOOP_Dm_104(120).mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/1977_LOOP_Dm_104(120).fusion")
+   )
+)

@@ -1,0 +1,7 @@
+(midi_path "midi/TheRaven_VOX_115.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/TheRaven_VOX_115.fusion")
+   )
+)

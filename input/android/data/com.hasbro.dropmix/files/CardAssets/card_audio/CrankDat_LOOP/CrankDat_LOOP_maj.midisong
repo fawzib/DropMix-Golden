@@ -1,0 +1,7 @@
+(midi_path "midi/CrankDat_LOOP_C_140.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/CrankDat_LOOP_Cm_140.fusion")
+   )
+)

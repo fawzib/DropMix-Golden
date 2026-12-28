@@ -1,0 +1,7 @@
+(midi_path "midi/DaysAhead_DMS_124.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/DaysAhead_DMS_124.fusion")
+   )
+)

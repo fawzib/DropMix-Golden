@@ -1,0 +1,7 @@
+(midi_path "midi/CantFeelMyFace_BASS.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/CantFeelMyFace_BASS_maj.fusion")
+   )
+)

@@ -1,0 +1,7 @@
+(midi_path "midi/DidgeridooStomp_Bb_120.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/DidgeridooStomp_Bb_120.fusion")
+   )
+)

@@ -1,0 +1,7 @@
+(midi_path "midi/Barcoded_SYN_Em_132.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/Barcoded_SYN_E_132.fusion")
+   )
+)

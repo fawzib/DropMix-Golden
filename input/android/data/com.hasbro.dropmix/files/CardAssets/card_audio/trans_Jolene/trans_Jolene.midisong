@@ -1,0 +1,7 @@
+(midi_path "midi/trans_Jolene.mid")
+(midi_tracks
+   (track
+      (name "transition")
+      (patch "patches/trans_jolene.fusion")
+   )
+)

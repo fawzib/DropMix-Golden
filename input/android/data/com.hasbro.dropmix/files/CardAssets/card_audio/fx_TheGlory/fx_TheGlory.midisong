@@ -1,0 +1,7 @@
+(midi_path "midi/PackMentality_maj.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/PackMentality_LOOP.fusion")
+   )
+)

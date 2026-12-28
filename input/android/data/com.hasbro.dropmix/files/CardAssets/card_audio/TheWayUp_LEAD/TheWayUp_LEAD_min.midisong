@@ -1,0 +1,7 @@
+(midi_path "midi/TheWayUp_LEAD.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/TheWayUp_LEAD_min.fusion")
+   )
+)

@@ -1,0 +1,7 @@
+(midi_path "midi/TakeMeOut_GTR_Em_120(104).mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/TakeMeOut_GTR_Em_120(104).fusion")
+   )
+)

@@ -1,0 +1,7 @@
+(midi_path "midi/ShutUpAndDance_VOX.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/ShutUpAndDance_VOX_min.fusion")
+   )
+)

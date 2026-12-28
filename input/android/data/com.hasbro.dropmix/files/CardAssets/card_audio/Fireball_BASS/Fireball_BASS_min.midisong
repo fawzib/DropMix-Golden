@@ -1,0 +1,7 @@
+(midi_path "midi/Fireball_BASS_Fm_123.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/Fireball_BASS_F_123.fusion")
+   )
+)

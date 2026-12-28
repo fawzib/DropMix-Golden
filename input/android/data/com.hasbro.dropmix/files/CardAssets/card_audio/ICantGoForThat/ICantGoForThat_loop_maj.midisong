@@ -1,0 +1,7 @@
+(midi_path "midi/ICantGoForThat_KEYS_Cm_111(120).mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/icantgoforthat_keys_maj.fusion")
+   )
+)

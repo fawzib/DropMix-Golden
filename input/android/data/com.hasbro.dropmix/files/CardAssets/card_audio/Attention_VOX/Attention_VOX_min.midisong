@@ -1,0 +1,7 @@
+(midi_path "midi/Attention_VOX_Ebm_100(120).mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/Attention_VOX_Ebm_100(120).fusion")
+   )
+)

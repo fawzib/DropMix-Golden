@@ -1,0 +1,7 @@
+(midi_path "midi/LiftOff_LOOP.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/GravityAssist_SYN_G_97(120).fusion")
+   )
+)

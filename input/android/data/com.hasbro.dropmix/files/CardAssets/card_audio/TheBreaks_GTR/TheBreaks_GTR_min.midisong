@@ -1,0 +1,7 @@
+(midi_path "midi/TheBreaks_GTR_Bm_114(120).mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/TheBreaks_GTR_Bm_114(120).fusion")
+   )
+)

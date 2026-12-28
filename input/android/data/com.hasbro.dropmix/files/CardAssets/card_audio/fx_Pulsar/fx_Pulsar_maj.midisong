@@ -1,0 +1,7 @@
+(midi_path "midi/Pulsar_maj.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/Pulsar_LOOP.fusion")
+   )
+)

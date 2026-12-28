@@ -1,0 +1,7 @@
+(midi_path "midi/recliner_synth_emin_144.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/recliner_synth_emin_144.fusion")
+   )
+)

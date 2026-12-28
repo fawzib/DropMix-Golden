@@ -1,0 +1,7 @@
+(midi_path "midi/MinorLift_min.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/MinorLift_LOOP.fusion")
+   )
+)

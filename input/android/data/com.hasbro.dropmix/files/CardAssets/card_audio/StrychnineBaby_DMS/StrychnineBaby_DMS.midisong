@@ -1,0 +1,7 @@
+(midi_path "midi/StrychnineBaby_DMS_140.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/StrychnineBaby_DMS.fusion")
+   )
+)

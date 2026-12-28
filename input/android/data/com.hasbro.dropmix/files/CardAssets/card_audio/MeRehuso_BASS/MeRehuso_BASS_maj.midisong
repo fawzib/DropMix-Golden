@@ -1,0 +1,7 @@
+(midi_path "midi/MeRehuso_BASS_Db_105(120).mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/MeRehuso_BASS_Db_105(120).fusion")
+   )
+)

@@ -1,0 +1,7 @@
+(midi_path "midi/AssertOrder_min.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/AssertOrder_loop.fusion")
+   )
+)

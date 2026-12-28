@@ -1,0 +1,7 @@
+(midi_path "midi/Transition_BrickHouse.mid")
+(midi_tracks
+   (track
+      (name "transition")
+      (patch "patches/Transition_BrickHouse.fusion")
+   )
+)

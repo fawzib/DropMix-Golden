@@ -1,0 +1,7 @@
+(midi_path "midi/HardLight_BASS_min.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/hardlight_bass.fusion")
+   )
+)

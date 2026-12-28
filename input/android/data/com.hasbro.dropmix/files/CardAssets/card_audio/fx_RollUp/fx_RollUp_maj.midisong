@@ -1,0 +1,7 @@
+(midi_path "midi/RollUp_Am_110.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/RollUp_Am_110.fusion")
+   )
+)

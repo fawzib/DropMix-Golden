@@ -1,0 +1,7 @@
+(midi_path "midi/Designer_SYN.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/Designer_SYN_maj.fusion")
+   )
+)

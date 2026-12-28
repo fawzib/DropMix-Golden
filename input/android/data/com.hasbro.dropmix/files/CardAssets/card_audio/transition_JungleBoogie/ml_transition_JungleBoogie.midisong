@@ -1,0 +1,7 @@
+(midi_path "midi/ml_Transition_JungleBoogie.mid")
+(midi_tracks
+   (track
+      (name "transition")
+      (patch "patches/ml_Transition_JungleBoogie.fusion")
+   )
+)

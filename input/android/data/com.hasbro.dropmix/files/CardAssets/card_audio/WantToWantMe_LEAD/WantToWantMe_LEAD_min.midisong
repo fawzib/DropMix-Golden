@@ -1,0 +1,7 @@
+(midi_path "midi/WantToWantMe_VOX_Eb_120(114).mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/WantToWantMe_VOX_Ebm_120(114).fusion")
+   )
+)

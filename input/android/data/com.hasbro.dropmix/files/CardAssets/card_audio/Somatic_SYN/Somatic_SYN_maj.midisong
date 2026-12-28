@@ -1,0 +1,7 @@
+(midi_path "midi/BackRoom_SYN.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/BackRoom_SYN.fusion")
+   )
+)

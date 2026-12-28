@@ -1,0 +1,7 @@
+(midi_path "midi/Feast_DMS.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/Feast_DMS.fusion")
+   )
+)

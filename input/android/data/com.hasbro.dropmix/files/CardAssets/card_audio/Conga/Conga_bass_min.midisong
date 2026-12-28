@@ -1,0 +1,7 @@
+(midi_path "midi/Conga_BASS_Em_122.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/Conga_BASS_Em_122.fusion")
+   )
+)

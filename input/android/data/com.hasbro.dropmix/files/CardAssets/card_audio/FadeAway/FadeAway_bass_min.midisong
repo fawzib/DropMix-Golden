@@ -1,0 +1,7 @@
+(midi_path "midi/FadeAway_BASS_Ab_152.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/FadeAway_BASS_Abm_152.fusion")
+   )
+)

@@ -1,0 +1,7 @@
+(midi_path "midi/GimmeChocolate_BASS_E_110(120).mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/GimmeChocolate_BASS_Em_110(120).fusion")
+   )
+)

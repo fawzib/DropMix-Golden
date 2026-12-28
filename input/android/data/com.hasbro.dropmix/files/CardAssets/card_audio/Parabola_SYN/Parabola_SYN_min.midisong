@@ -1,0 +1,7 @@
+(midi_path "midi/Parabola_SYN_G_120.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/Parabola_SYN_Gm_120.fusion")
+   )
+)

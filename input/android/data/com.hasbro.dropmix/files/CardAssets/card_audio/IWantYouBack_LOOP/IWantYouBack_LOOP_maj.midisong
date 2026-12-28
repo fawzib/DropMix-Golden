@@ -1,0 +1,7 @@
+(midi_path "midi/IWantYouBack_GTR_Ab_98(120).mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/IWantYouBack_GTR_Ab_98(120).fusion")
+   )
+)

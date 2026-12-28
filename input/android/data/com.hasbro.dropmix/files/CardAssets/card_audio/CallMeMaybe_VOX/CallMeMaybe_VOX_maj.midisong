@@ -1,0 +1,7 @@
+(midi_path "midi/CallMeMaybe_VOX.mid")
+(midi_tracks
+   (track
+      (name "samplemidi")
+      (patch "patches/CallMeMaybe_VOX_maj.fusion")
+   )
+)
