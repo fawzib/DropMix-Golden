@@ -15,11 +15,11 @@ The original archive included device caches and player-specific files. Only the 
 
 ## What you see in DropMix Golden
 
-On [first launch](../README.md#first-launch), **Preparing DropMix** unpacks the expansion and 9,937 card files from the APK. The phone needs only `DropMix-Golden.apk`. Leave the files in this folder on the build computer.
+On [first launch](https://github.com/fawzib/DropMix-Golden/wiki/Install-and-update#first-launch), **Preparing DropMix** unpacks the expansion and 9,937 card files from the APK. The phone needs only `DropMix-Golden.apk`. Leave the files in this folder on the build computer.
 
-The [in-game browser](../README.md#find-two-cards) shows 440 cards across 30 sets. Hold a card to [preview its artwork and song details](../README.md#preview-a-card). You can [swap a complete set](../README.md#swap-a-whole-set) using any two of the 28 sets with 15 cards each. The 16 Baffler cards and 4 Promo cards are available individually.
+The [in-game browser](https://github.com/fawzib/DropMix-Golden/wiki/Card-library#find-a-card) shows 440 cards across 30 sets. Hold a card to [preview its artwork and song details](https://github.com/fawzib/DropMix-Golden/wiki/Card-library#preview-a-card). You can [swap a complete set](https://github.com/fawzib/DropMix-Golden/wiki/Set-swaps) using any two of the 28 sets with 15 cards each. The 16 Baffler cards and 4 Promo cards are available individually.
 
-Swaps leave the original files intact. For example, the [Sweets and Highness walkthrough](../README.md#test-a-swap-on-your-board) uses two bass cards from this library. The game changes which card it looks up when the board reads a card. Switching the swap off restores the original selection on the next scan.
+Swaps leave the original files intact. For example, the [Sweets and Highness walkthrough](https://github.com/fawzib/DropMix-Golden/wiki/Board-pairing#test-a-swap-in-freestyle) uses two bass cards from this library. The game changes which card it looks up when the board reads a card. Switching the swap off restores the original selection on the next scan.
 
 ## SHA-256 values
 
@@ -30,4 +30,4 @@ Swaps leave the original files intact. For example, the [Sweets and Highness wal
 | Joined OBB | `84a6d7b79ff0ee3d815b01b4088f75cc02369f06ac3b15fe664e2773bf388f25` |
 | Packed expansion and card library | `c285d280456f9f45835bf2cdeee09916f4b7c60940eb7b1713720ee12d0568ac` |
 
-Return to [the build instructions](../README.md#build-the-apk).
+Return to [the build instructions](https://github.com/fawzib/DropMix-Golden/wiki/Build-offline).

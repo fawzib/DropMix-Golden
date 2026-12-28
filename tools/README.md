@@ -1,6 +1,6 @@
 # How the offline build works
 
-[Builder.java](../builder/Builder.java) is the build entry point. On both platforms the bundled Java runtime compiles it directly from source. The normal build has no Python dependencies or network steps. See the [Golden screenshot guide](../README.md#install-and-play) for the player experience.
+[Builder.java](../builder/Builder.java) is the build entry point. On both platforms the bundled Java runtime compiles it directly from source. The normal build has no Python dependencies or network steps. See the [Golden screenshot guide](https://github.com/fawzib/DropMix-Golden/wiki/Install-and-update) for the player experience.
 
 1. Check the SHA-256 hashes of the original APK and compiler tools. Generate `BuildConfig.RELEASE_TAG` from [VERSION](../VERSION), compile it with the [launcher sources](../launcher/) using Java 8 compatibility and convert the result to `classes2.dex` with D8.
 2. Read [layout.tsv](../builder/layout.tsv). Each row gives the source, ZIP compression method, expected SHA-256 and path of an APK entry. The builder copies 230 entries from the original APK, applies 146 entries from the compatibility patch, edits four native libraries and adds the compiled launcher. After verifying these inputs, it applies [board.tsv](../builder/board.tsv) to the manifest and both `libil2cpp.so` files and checks their final hashes.
@@ -13,13 +13,13 @@ Use the source from the [matching release tag](https://github.com/fawzib/DropMix
 
 The builder requires the complete file to match [the release SHA-256](../builder/release.sha256) and runs `apksigner verify --verbose --print-certs`. If any bytes change, the release build stops. There is no fallback to a new signing key. The [public certificate](../docs/DropMix-Golden.pem) can identify the signer, but it cannot sign changes.
 
-For modified packages and older self-signed installations, `build.bat --local` or `bash build.sh --local` requires the existing private files in `keys/` and writes `output/DropMix-Golden-local.apk`. Only [new personal forks](../README.md#personal-builds-and-forks) should use `--init-key`.
+For modified packages and older self-signed installations, `build.bat --local` or `bash build.sh --local` requires the existing private files in `keys/` and writes `output/DropMix-Golden-local.apk`. Only [new personal forks](https://github.com/fawzib/DropMix-Golden/wiki/Build-offline#personal-builds-and-forks) should use `--init-key`.
 
 ## First-launch installer
 
 On the phone, [Prepare.java](../launcher/Prepare.java) reads the bundled pack before starting Unity. The lower-right corner shows the Golden release tag even when offline. Android settings still show the original game's version. [Library.java](../launcher/Library.java) checks the installed library and reuses intact files across compatible updates.
 
-The [first-launch screenshots](../README.md#first-launch) show the progress bar and the home screen that opens when setup finishes.
+The [first-launch screenshots](https://github.com/fawzib/DropMix-Golden/wiki/Install-and-update#first-launch) show the progress bar and the home screen that opens when setup finishes.
 
 | On screen | What the installer does |
 | --- | --- |
@@ -33,7 +33,7 @@ To verify setup, run `adb logcat -d -s DropMixSetup:I` after a clean install and
 
 ## Live card swaps
 
-Golden 1.2 uses [Golden.java](../launcher/Golden.java) to add the [Swaps menu](../README.md#in-game-card-swaps) to the game window. [Swaps.java](../launcher/Swaps.java) reads all 440 original catalog entries. Pairs and on/off settings live in app preferences. The APK contains no preset pairs.
+Golden 1.2 uses [Golden.java](../launcher/Golden.java) to add the [Swaps menu](https://github.com/fawzib/DropMix-Golden/wiki/Card-swaps) to the game window. [Swaps.java](../launcher/Swaps.java) reads all 440 original catalog entries. Pairs and on/off settings live in app preferences. The APK contains no preset pairs.
 
 ### Card art and set matching
 
@@ -43,7 +43,7 @@ The browser groups cards by Series Icon and sorts each set by Series Index. The 
 
 For a complete set, the app reserves exact part and power matches first, then matches remaining cards by equal power, then by part. Ties follow the set’s printed order. For each power, the tests independently count the cards in both sets and require the algorithm to match the smaller of the two counts. It validates all 30 cards before saving one reversible group. The `@` prefix identifies a set in the existing local preferences format and `!` marks a disabled swap. Single-card pairs remain compatible. Tests try all ordered combinations of the 30 sets, check 756 valid directions, and exercise group switching, conflicts, persistence and removal alongside individual swaps.
 
-In the [Highness and Dapper example](../README.md#swap-a-whole-set), **Show differences** shows the two color changes. FX pairs stay together and use the replacement power without a warning. Of 378 distinct set combinations, 133 match all 15 powers, 219 have one unavoidable FX power difference and 26 have two. All non-FX powers match. Turning off a group restores all 30 printed cards on the next scan.
+In the [Highness and Dapper example](https://github.com/fawzib/DropMix-Golden/wiki/Set-swaps), **Show differences** shows the two color changes. FX pairs stay together and use the replacement power without a warning. Of 378 distinct set combinations, 133 match all 15 powers, 219 have one unavoidable FX power difference and 26 have two. All non-FX powers match. Turning off a group restores all 30 printed cards on the next scan.
 
 ### Card Information artwork
 
@@ -51,7 +51,7 @@ The board and the **Card Information** panel load pictures separately. A card ca
 
 The ARM64 and ARMv7 edits in [board.py](board.py) keep the full image whenever it loads. On failure, the panel asks `CardThumbnails.GetThumbnail` for the card ID already selected by the game. Applying the swap a second time would show the printed card. The panel uses the plain UI material for the preview and marks the shared texture so closing the popup won't release it. The generic placeholder appears only if both images are unavailable.
 
-[test_cards.py](test_cards.py) exercises the full image, a missing image, both images missing and a successful reload on each architecture. We tested the [*Scream & Shout* swap](../README.md#card-information) in an Android emulator. When a temporary test harness simulated a scan of `S01 C004` and a failed image request, the panel displayed `mvp7_lead_thumb` for the replacement card `S02 C018`. The test harness stays out of the APK.
+[test_cards.py](test_cards.py) exercises the full image, a missing image, both images missing and a successful reload on each architecture. We tested the [*Scream & Shout* swap](https://github.com/fawzib/DropMix-Golden/wiki/Card-swaps#card-information) in an Android emulator. When a temporary test harness simulated a scan of `S01 C004` and a failed image request, the panel displayed `mvp7_lead_thumb` for the replacement card `S02 C018`. The test harness stays out of the APK.
 
 For a separate check, we temporarily moved the full image for *Call Me Maybe* out of the card folder on the emulator after startup. The game logged a failed bundle load for both the board and the popup. The popup displayed `callmemaybe_bass_thumb` for the unswapped card. After we restored the file and reopened the popup, the full picture returned.
 
@@ -73,7 +73,7 @@ An Android 17 emulator test used a temporary input harness to pass simulated boa
 
 ### Hardware-free tests
 
-After [building the APK](../README.md#build-the-apk), run the card and Unity tests from the repository root with [uv](https://docs.astral.sh/uv/).
+After [building the APK](https://github.com/fawzib/DropMix-Golden/wiki/Build-offline), run the card and Unity tests from the repository root with [uv](https://docs.astral.sh/uv/).
 
 ```sh
 uv run --with UnityPy --with unicorn python -m unittest discover -s tools -p "test_*.py" -v
@@ -85,7 +85,7 @@ The card tests read `output/DropMix-Golden.apk` by default. Set `GOLDEN_APK` to 
 
 ### Physical board check
 
-Follow the [board test](../README.md#test-a-swap-on-your-board) to repeat the `bass` case from [TestSwaps.java](TestSwaps.java) in the game. Both cards share one switch in [Saved](../README.md#toggle-or-undo-swaps). They have the same color and different powers, so the same slot can exercise both directions of the swap.
+Follow the [board test](https://github.com/fawzib/DropMix-Golden/wiki/Board-pairing#test-a-swap-in-freestyle) to repeat the `bass` case from [TestSwaps.java](TestSwaps.java) in the game. Both cards share one switch in [Saved](https://github.com/fawzib/DropMix-Golden/wiki/Saved-swaps). They have the same color and different powers, so the same slot can exercise both directions of the swap.
 
 | Physical card | Raw CTI | Expected audio key and power with swap Off | Expected audio key and power with swap On |
 | --- | ---: | --- | --- |
@@ -106,7 +106,7 @@ Golden patches the [preserved DropMix 1.9.0 debug APK](../input/README.md) direc
 - **Missing menu text.** The [font conversion](patches.py#L186-L229) rewrites nine TextMesh Pro atlases in `sharedassets0.assets`. Each Alpha8 pixel becomes a white RGBA32 pixel with the original alpha value. The conversion reloads the result, checks every alpha value and verifies that all other Unity objects in the file are byte-for-byte unchanged.
 - **FMOD error 41.** At startup, the ARM64 build of `libfmod.so` tests bit 4 for SIMD support, as on ARMv7. Its ARM64 feature detector reports Advanced SIMD (ASIMD) in bit 1. [Golden changes the bit tested](patches.py#L167-L172) and keeps the conditional branch. The audio engine still checks CPU support before starting.
 - **Permission prompts.** The [manifest changes](patches.py#L16-L50) remove `GET_ACCOUNTS`, `READ_PHONE_STATE`, `READ_EXTERNAL_STORAGE` and `WRITE_EXTERNAL_STORAGE`. Unity asks for dangerous permissions automatically, including ones Android adds implicitly. [Golden skips background location](patches.py#L128-L143) in that loop and retains foreground location for Bluetooth board discovery.
-- **Native libraries.** The manifest sets `extractNativeLibs="true"` and `pageSizeCompat="enabled"`. The ARM64 versions of `libmain.so` and `libunity.so` still have 4 KB ELF load alignment. [Android’s compatibility mode](https://developer.android.com/guide/practices/page-sizes#16kb-backcompat) is a fallback. The [Android 16 and 17 emulator tests](../README.md#android-16-and-17) used 4 KB pages.
+- **Native libraries.** The manifest sets `extractNativeLibs="true"` and `pageSizeCompat="enabled"`. The ARM64 versions of `libmain.so` and `libunity.so` still have 4 KB ELF load alignment. [Android’s compatibility mode](https://developer.android.com/guide/practices/page-sizes#16kb-backcompat) is a fallback. The [Android 16 and 17 emulator tests](https://github.com/fawzib/DropMix-Golden/wiki/Android-compatibility#android-16-and-17) used 4 KB pages.
 
 ### Unity service callbacks
 
@@ -144,6 +144,7 @@ The default offline build reproduces the existing release. To sign a **new** APK
 4. Install the previous GitHub APK on an emulator, create test data, then run `adb install -r output/<version>/DropMix-Golden.apk`. Verify that the original installation time and data survive the update.
 5. Commit the public release metadata and documentation. Push the lightweight tag from [VERSION](../VERSION) on the release commit at the tip of `main`. Upload only the verified versioned APK to a stable GitHub draft for this tag. Publishing rejects a draft whose tag differs from the version shown during setup.
 6. Run **Actions → Offline builds → Run workflow** on `main` with the numeric draft ID from the GitHub API. Both systems must reproduce the signed APK. The publishing job checks the tag, asset name and GitHub SHA-256 before publishing the draft. Leave the ID blank to run checks only. Pushes and pull requests never publish a release.
+7. Once the release is public, update the [wiki verification table](https://github.com/fawzib/DropMix-Golden/wiki/Verify-the-APK#check-the-file) with the published APK digest and review the version-specific guides.
 
 #### Recovery and offline signing
 

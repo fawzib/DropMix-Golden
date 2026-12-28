@@ -1,8 +1,8 @@
 # Bundled build tools
 
-Everything used by [the offline build](../README.md#build-the-apk) is stored locally. The launchers check the runtime archive’s SHA-256 before unpacking it. The Java builder checks the three JARs before using them.
+Everything used by [the offline build](https://github.com/fawzib/DropMix-Golden/wiki/Build-offline) is stored locally. The launchers check the runtime archive’s SHA-256 before unpacking it. The Java builder checks the three JARs before using them.
 
-Both build modes produce `DropMix-Golden.apk` with the same [first-launch installer](../README.md#first-launch) and [swap menu](../README.md#in-game-card-swaps). During **Preparing DropMix**, the phone unpacks the game files that the computer has already bundled. Players can change swaps without running these tools.
+The default build produces `DropMix-Golden.apk` and the personal build produces `DropMix-Golden-local.apk`. Both include the same [first-launch installer](https://github.com/fawzib/DropMix-Golden/wiki/Install-and-update#first-launch) and [swap menu](https://github.com/fawzib/DropMix-Golden/wiki/Card-swaps). During **Preparing DropMix**, the phone unpacks the game files that the computer has already bundled. Players can change swaps without running these tools.
 
 ## Java
 
