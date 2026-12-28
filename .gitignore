@@ -64,3 +64,4 @@
 !/.github/
 !/.github/workflows/
 !/.github/workflows/check.yml
+!/.github/workflows/sign.yml

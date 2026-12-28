@@ -136,11 +136,17 @@ The following steps are only for developers changing the compatibility patch. Th
 
 ### Release signing
 
-Keep the release keystore and its matching password in private storage with an encrypted backup. GitHub only needs the [public certificate](../docs/DropMix-Golden.pem), signature metadata and APK checksum. The [builder](../builder/Builder.java) and [exporter](export_release.py) both require the original certificate for releases.
+The default offline build reproduces the existing release. To sign a **new** APK, the repository owner runs [Sign release APK](../.github/workflows/sign.yml). Only the signing step receives the protected environment secrets. Ordinary pushes, pull requests and the publishing job have no access to them.
 
-1. After reviewing the changes, run `build.bat --release-input` or `bash build.sh --release-input`. This checks the payload and writes `output/DropMix-Golden.unsigned` for private signing. It never uses a personal key.
-2. Sign that input with the original Golden release key and save it as `output/<version>/DropMix-Golden.apk`. Keep existing versions intact. If the key is unavailable, stop and recover it from a private backup.
-3. With Python 3.11+, run `python tools/export_release.py output/<version>/DropMix-Golden.apk`. Update the README checksum and build again without flags. Run `python tools/export_release.py --verify output/<version>/DropMix-Golden.apk` to check the filename, signature and exact checksum without changing the reference.
+1. Review the app changes, the expected payload hashes and the signing workflow on `main`. Open [Actions → Sign release APK](https://github.com/fawzib/DropMix-Golden/actions/workflows/sign.yml) and choose **Run workflow** on `main`. For a test without any downloadable files, select **Test signing and the offline rebuild without uploading any files**.
+2. Check the commit and workflow before approving the `release-signing` environment. The job builds offline in a container, checks the keystore against the original certificate, signs the APK, verifies its signer and compares it byte for byte with an independent rebuild. It cannot publish a release.
+3. Download the signed artifact within seven days. Extract it outside the checkout. Copy its `output/DropMix-Golden.apk` to a new `output/<version>/` folder. Copy `builder/release-tail.bin` and `builder/release.sha256` to the same paths in the reviewed checkout. Run the default build and `python tools/export_release.py --verify output/<version>/DropMix-Golden.apk` with Python 3.11+. Compare the APK checksum with the workflow summary and update the README.
 4. Install the previous GitHub APK on an emulator, create test data, then run `adb install -r output/<version>/DropMix-Golden.apk`. Verify that the original installation time and data survive the update.
 5. Commit the public release metadata and documentation. Push a lightweight version tag such as `1.2.1` on the release commit at the tip of `main`. Upload only the verified versioned APK to a stable GitHub draft for this tag.
 6. Run **Actions → Offline builds → Run workflow** on `main` with the numeric draft ID from the GitHub API. Both systems must reproduce the signed APK. The publishing job checks the tag, asset name and GitHub SHA-256 before publishing the draft. Leave the ID blank to run checks only. Pushes and pull requests never publish a release.
+
+#### Recovery and offline signing
+
+Keep an independently recoverable encrypted backup of the original private key with its password stored separately. The `release-signing` environment holds a PKCS#12 copy under `GOLDEN_KEYSTORE_B64` and its own password under `GOLDEN_KEYSTORE_PASSWORD`. Restrict the environment to the `main` branch, require owner review and disable administrator bypass. Keep backups and secret values out of the checkout.
+
+If Actions is unavailable, run `build.bat --release-input` or `bash build.sh --release-input`, then privately sign `output/DropMix-Golden.unsigned` with the original release key. Run `python tools/export_release.py output/<version>/DropMix-Golden.apk` to generate the public reference files. Continue with the default build and verification in step 3. Stop if the original key is unavailable.
