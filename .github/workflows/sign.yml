@@ -17,6 +17,7 @@ concurrency:
 jobs:
   sign:
     if: >-
+      github.event_name == 'workflow_dispatch' &&
       github.repository == 'fawzib/DropMix-Golden' &&
       github.ref == 'refs/heads/main' &&
       github.actor == github.repository_owner &&
