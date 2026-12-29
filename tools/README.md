@@ -30,7 +30,7 @@ The [first-launch screenshots](https://github.com/fawzib/DropMix-Golden/wiki/Ins
 | **Checking duplicate card files** | Compares old copies with the verified library. Only identical files at bundled card paths can be removed. |
 | **Setup paused** | Reports the error and offers **Try again**. If another location is available, **Change storage** lets the player explicitly select it. |
 
-The development launcher reuses verification from 1.2.7 when the pack hash, card directory and expansion directory match. An app version change alone no longer triggers a full read. A device-only upgrade from 1.2 through 1.2.6 checks each file against the old verification time for that pack. Moving storage, resuming duplicate cleanup or changing the pack still requires full verification.
+Golden 1.2.8 reuses verification from 1.2.7 when the pack hash, card directory and expansion directory match. An app version change alone no longer triggers a full read. A device-only upgrade from 1.2 through 1.2.6 checks each file against the old verification time for that pack. Moving storage, resuming duplicate cleanup or changing the pack still requires full verification.
 
 After a quick launch reaches the home screen, a low-priority worker checks individual files and reads changed contents for CRC32. If it finds a damaged or missing file inside a song folder, it schedules repair for the next launch. Game files stay untouched while Unity is running. Unity also scans the library independently.
 

@@ -11,11 +11,11 @@ Play **DropMix on modern Android**. One APK includes the expansion, artwork and 
 
 [![DropMix Golden card browser with Chandelier selected from the Sweets set](docs/screenshots/first-pick.png)](https://github.com/fawzib/DropMix-Golden/wiki/Card-library)
 
-**New in [1.2.7](https://github.com/fawzib/DropMix-Golden/releases/tag/1.2.7)** · Swaps and setup now adapt to phone and tablet screens. You can [move card art and audio to an SD card](https://github.com/fawzib/DropMix-Golden/wiki/Install-and-update#sd-card-storage). If you already use one, keep it inserted during the update.
+**New in [1.2.8](https://github.com/fawzib/DropMix-Golden/releases/tag/1.2.8)** · DropMix opens faster by reusing your verified library on the device or [SD card](https://github.com/fawzib/DropMix-Golden/wiki/Install-and-update#sd-card-storage). The Swaps grid keeps your place as artwork loads.
 
 ## Install and play
 
-**Keep DropMix installed when updating** to preserve your mixes, collection and swaps. For a personal or test copy, [check the original signer first](https://github.com/fawzib/DropMix-Golden/wiki/Install-and-update#choose-the-right-update).
+**Keep DropMix installed when updating** to preserve your mixes, collection and swaps. If you use an SD card, keep it inserted. For a personal or test copy, [check the original signer first](https://github.com/fawzib/DropMix-Golden/wiki/Install-and-update#choose-the-right-update).
 
 1. Leave **3 GB free**, open `DropMix-Golden.apk` and follow Android’s prompts.
 2. Launch **DropMix** and let [setup](https://github.com/fawzib/DropMix-Golden/wiki/Install-and-update#first-launch) finish. On the home screen, tap the two arrows beside **Help** to open **Swaps** and browse cards without a board.
@@ -34,7 +34,7 @@ Tap **ⓘ → Backup & restore → Back up** to save mixes, collected cards and 
 
 | [Find Backup & restore in About](https://github.com/fawzib/DropMix-Golden/wiki/Install-and-update#check-your-golden-version) | [Move your saves to another device](https://github.com/fawzib/DropMix-Golden/wiki/Collection-and-backups) |
 | :---: | :---: |
-| [![About DropMix Golden 1.2.7 with Backup & restore in the top right](docs/screenshots/about.png)](docs/screenshots/about.png) | [![Backup and restore screen with collected cards, saved swaps and file actions](docs/screenshots/backup-restore.png)](docs/screenshots/backup-restore.png) |
+| [![About DropMix Golden 1.2.8 with Backup & restore in the top right](docs/screenshots/about.png)](docs/screenshots/about.png) | [![Backup and restore screen with collected cards, saved swaps and file actions](docs/screenshots/backup-restore.png)](docs/screenshots/backup-restore.png) |
 
 ### Board pairing
 
