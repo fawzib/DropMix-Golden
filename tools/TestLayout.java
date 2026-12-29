@@ -12,6 +12,7 @@ public final class TestLayout {
         Golden.CardSize size = new Golden.CardSize(w, h, density);
         check(size.columns == columns, "Column count at " + width);
         check(size.titleLines == titleLines, "Title space at " + width);
+        check(size.capacity == rows * columns, "Scrollbar threshold at " + width + "x" + height);
         int spare = h - rows * size.height - (rows - 1) * gap;
         check(spare >= 0 && spare < rows, "Clipped or partial rows at " + height);
         int art = size.height - Math.round(3 * density) - Math.round(16 * titleLines * density)
@@ -31,6 +32,9 @@ public final class TestLayout {
             grid(421, 202, density, 5, 2, 1);
             grid(421, 242, density, 4, 2, 1);
             grid(570, 482, density, 5, 3, 2);
+            Golden.CardSize shortGrid = new Golden.CardSize(Math.round(421 * density),
+                    Math.round(180 * density), density);
+            check(shortGrid.capacity == 5, "Partly visible second row still needs a scrollbar");
         }
         for (int w = 240; w <= 2000; w += 31) {
             for (int h = 240; h <= 1300; h += 29) {

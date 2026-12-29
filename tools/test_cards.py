@@ -414,8 +414,12 @@ class CardTest(unittest.TestCase):
         jdk = ROOT / ".cache" / ("java-win" if os.name == "nt" else "java-linux") / "bin"
         with TemporaryDirectory(dir=ROOT / ".cache") as tmp:
             config = Path(tmp) / "BuildConfig.java"
+            paths = (ROOT / "builder/cards.txt").read_text(encoding="ascii").splitlines()
+            entries = "\\n".join(sorted({"/".join(p.split("/")[:2]) for p in paths}))
             config.write_text('package com.hasbro.dropmix.preservation;\n'
-                              'final class BuildConfig { static final String PACK_HASH = "pack-1", RELEASE_TAG = "1"; }\n')
+                              'final class BuildConfig { static final String PACK_HASH = '
+                              '"c285d280456f9f45835bf2cdeee09916f4b7c60940eb7b1713720ee12d0568ac"; '
+                              f'static final String CARD_ENTRIES = "{entries}"; }}\n', encoding="ascii")
             stubs = ROOT / "vendor/android-stubs.jar"
             subprocess.run([jdk / "javac", "-encoding", "UTF-8", "-classpath", stubs, "-d", tmp, config,
                             ROOT / "launcher/Library.java", ROOT / "launcher/CardStorage.java",

@@ -24,7 +24,7 @@ public final class Prepare extends Activity implements Library.Listener, CardSto
     private CardStorage storage;
     private CardStorage.Plan plan;
     private ProgressBar bar;
-    private boolean resumed, done;
+    private boolean resumed, done, reused;
     private volatile boolean cancelled;
     private long tick, screenStarted;
     private int dp(int n) { return Math.round(n*getResources().getDisplayMetrics().density); }
@@ -104,6 +104,7 @@ public final class Prepare extends Activity implements Library.Listener, CardSto
     private void begin(){
         alternative.setVisibility(View.GONE);
         plan=null;
+        reused=false;
         retry.setVisibility(View.GONE); bar.setVisibility(View.VISIBLE); bar.setIndeterminate(false); bar.setProgress(0);
         title.setText("Preparing DropMix"); subtitle.setText("Checking game files…");
         QUEUE.execute(() -> {
@@ -167,7 +168,7 @@ public final class Prepare extends Activity implements Library.Listener, CardSto
             done=false;
             try {plan.check(primary(),sd());}
             catch(IOException changed){paused(changed);return;}
-            ((Golden)getApplication()).useCards(plan);
+            ((Golden)getApplication()).useCards(plan,reused);
             Intent i=new Intent().setClassName(this,"com.harmonixmusic.dropmix.DropmixActivity");
             i.setAction(Intent.ACTION_MAIN);
             i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
@@ -177,6 +178,7 @@ public final class Prepare extends Activity implements Library.Listener, CardSto
         }
     }
     @Override public boolean cancelled(){return cancelled;}
+    @Override public void reused(){reused=true;}
     @Override public File primary(){return CardStorage.primary(this);}
     @Override public File sd(){return CardStorage.removable(this);}
     @Override public void cleaning(int checked){
@@ -200,6 +202,7 @@ public final class Prepare extends Activity implements Library.Listener, CardSto
         });
     }
     private boolean install() throws IOException {
+        long start=SystemClock.elapsedRealtime();
         plan=storage.plan(primary(),sd());
         File obb=getObbDir();
         if(obb==null)throw new IOException("Device storage is unavailable.");
@@ -207,8 +210,31 @@ public final class Prepare extends Activity implements Library.Listener, CardSto
             int restored=storage.install(plan,this,pack,obb,getNoBackupFilesDir(),this);
             if(restored<0)return false;
             ((Golden) getApplication()).restorePending();
-            Log.i(TAG,"Checked "+Library.FILES+" files, restored "+restored+" from the APK");
+            String result=reused?"Reused verified library":"Checked "+Library.FILES+" files, restored "+restored+" from the APK";
+            Log.i(TAG,result+" in "+(SystemClock.elapsedRealtime()-start)+" ms");
             return true;
         }
+    }
+
+    // Serialize with setup so an old check cannot invalidate a later install.
+    static void audit(Golden game, CardStorage.Plan plan){
+        QUEUE.execute(() -> {
+            if(!game.usingCards(plan))return;
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+            try(InputStream pack=game.getAssets().open("dropmix.pack",android.content.res.AssetManager.ACCESS_RANDOM)){
+                File obb=game.getObbDir();
+                if(obb==null)return;
+                plan.check(CardStorage.primary(game),CardStorage.removable(game));
+                new Library(CardStorage::modified).install(pack,obb,plan.root,game.getNoBackupFilesDir(),
+                        BuildConfig.PACK_HASH,Library.Mode.AUDIT,new Library.Listener(){
+                    public boolean cancelled(){return !game.usingCards(plan);}
+                    public void progress(long pos,int index,boolean writing){}
+                });
+            } catch(IOException | SecurityException failure){
+                Log.w(TAG,"Deferred background library check",failure);
+            } finally {
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DEFAULT);
+            }
+        });
     }
 }

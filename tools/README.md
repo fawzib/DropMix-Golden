@@ -23,14 +23,18 @@ The [first-launch screenshots](https://github.com/fawzib/DropMix-Golden/wiki/Ins
 
 | On screen | What the installer does |
 | --- | --- |
-| **Checking game files…** | Checks every entry on the selected volume. A change of release, pack, directory or storage choice triggers a full CRC32 check. Repeat launches recheck changed files and restore missing or damaged entries from the APK. |
+| **Checking game files…** | On a verified installation, checks the expansion and compares two directory listings with the expected artwork, audio indexes and song folders. A missing name triggers a file-by-file check before play. |
 | **Unpacking game data** | Writes the version 21 expansion to the app’s OBB directory. The progress bar counts bytes read from the entire pack. |
 | **Unpacking card art and audio** | Installs 440 art files and 9,497 audio and supporting files in the app’s `CardAssets` directory. Each file, including the expansion, is written to a temporary path and checked for length and CRC32 before being renamed. |
 | **DropMix is ready** | Records completion after all 9,938 files and the pack length pass verification. Starts the game automatically. The ready screen can be brief. |
 | **Checking duplicate card files** | Compares old copies with the verified library. Only identical files at bundled card paths can be removed. |
 | **Setup paused** | Reports the error and offers **Try again**. If another location is available, **Change storage** lets the player explicitly select it. |
 
-To verify setup, run `adb logcat -d -s DropMixSetup:I` after a clean install and again after reopening the app. Look for `Checked 9938 files, restored 9938 from the APK` on a clean install and `restored 0` on a healthy repeat launch. Repairs give the number of files replaced.
+The development launcher reuses verification from 1.2.7 when the pack hash, card directory and expansion directory match. An app version change alone no longer triggers a full read. A device-only upgrade from 1.2 through 1.2.6 checks each file against the old verification time for that pack. Moving storage, resuming duplicate cleanup or changing the pack still requires full verification.
+
+After a quick launch reaches the home screen, a low-priority worker checks individual files and reads changed contents for CRC32. If it finds a damaged or missing file inside a song folder, it schedules repair for the next launch. Game files stay untouched while Unity is running. Unity also scans the library independently.
+
+To time setup, run `adb logcat -d -s DropMixSetup:I`. A clean install logs `Checked 9938 files, restored 9938 from the APK`. A healthy repeat launch logs `Reused verified library` and the elapsed milliseconds. Golden 1.2.7 logs `restored 0` after checking every file on repeat launches.
 
 ### Card storage in Golden 1.2.7
 
@@ -122,7 +126,9 @@ uv run --with UnityPy --with unicorn python -m unittest discover -s tools -p "te
 
 The card tests read `output/DropMix-Golden.apk` by default. Set `GOLDEN_APK` to test another copy. [TestSwaps.java](TestSwaps.java) generates the same live tables used by the menu. It exercises toggling, reloading, removal, reset and 220 simultaneous pairs.
 
-Run `python tools/test_updates.py` to check the launcher layout without an emulator. [TestLayout.java](TestLayout.java) checks the card grid, title space and control sizing at phone and tablet densities. For a visual check, open Swaps with one card selected, resize the window and check that the selection stays visible. Try a long title, compare two cards, then check the set picker, differences and Saved controls.
+Run `python tools/test_updates.py` to check the launcher layout without an emulator. [TestLayout.java](TestLayout.java) checks the card grid, scrollbar threshold, title space and control sizing at phone and tablet densities.
+
+For a visual check, open **Swaps → Cards** in landscape with all 440 cards showing. Scroll several screens and pause while the artwork loads. The same row should stay in place. Drag the scrollbar to the bottom and select **Promo #4**. Search for `S01C003` and check that the scrollbar disappears. Clear the search and check that the scrollbar returns. Resize the window and check that the selection stays visible. Try a long title, compare two cards, then check the set picker, differences and Saved controls.
 
 To exercise [TestUpdates.java](TestUpdates.java), put `adb` on the path and set `GOLDEN_TEST_SERIAL` to a running disposable Android emulator such as `emulator-5592`. Run `python tools/test_updates.py` from the repository root. The test loads a temporary DEX file without installing an APK. It checks the five-second delay, one check per launch, release parsing, download verification, cancellation and reopening after **Later**. It uses local fixtures and leaves the installed game alone.
 

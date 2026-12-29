@@ -21,7 +21,7 @@ def compile_launcher(folder, test):
     config.write_text("package com.hasbro.dropmix.preservation;\n"
                       f'final class BuildConfig {{ static final String RELEASE_TAG = "{tag}"; '
                       f'static final String RELEASE_CERT = "{CERT}"; '
-                      'static final String PACK_HASH = "test"; }\n', encoding="ascii")
+                      'static final String PACK_HASH = "test", CARD_ENTRIES = ""; }\n', encoding="ascii")
     classes = folder / "classes"
     classes.mkdir()
     subprocess.run([JDK / "javac", "-encoding", "UTF-8", "--release", "8", "-classpath", STUBS,

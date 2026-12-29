@@ -83,10 +83,19 @@ public class Builder {
         String tag = Files.readString(Path.of("VERSION"), US_ASCII).strip();
         if (!tag.matches("[0-9]+[.][0-9]+([.][0-9]+)?"))
             throw new IOException("VERSION must contain a numeric X.Y or X.Y.Z release tag.");
+        // Two directory listings cover every card image, audio index and
+        // song folder without opening thousands of individual files on SD.
+        var names = new LinkedHashSet<String>();
+        for (String path : Files.readAllLines(Path.of("builder/cards.txt"), US_ASCII)) {
+            int slash = path.indexOf('/', path.indexOf('/') + 1);
+            names.add(slash < 0 ? path : path.substring(0, slash));
+        }
+        String inventory = String.join("\n", names).replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n");
         Path config = Files.writeString(work.resolve("BuildConfig.java"),
                 "package com.hasbro.dropmix.preservation;\n" +
                 "final class BuildConfig { static final String RELEASE_TAG = \"" + tag + "\"; " +
                 "static final String RELEASE_CERT = \"" + RELEASE_CERT + "\"; " +
+                "static final String CARD_ENTRIES = \"" + inventory + "\"; " +
                 "static final String PACK_HASH = \"" + PACK_HASH + "\"; }\n", US_ASCII);
         run(null, "javac", "-encoding", "UTF-8", "--release", "8", "-classpath", stubs,
                 "-d", classes, config.toString(), "launcher/Prepare.java", "launcher/Library.java", "launcher/Swaps.java",

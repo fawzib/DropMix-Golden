@@ -30,7 +30,7 @@ final class CardStorage {
         this.stat = stat;
     }
 
-    private static long modified(File file, int size) throws IOException {
+    static long modified(File file, int size) throws IOException {
         try {
             StructStat info = Os.lstat(file.getPath());
             if (!OsConstants.S_ISREG(info.st_mode)) throw new IOException("Unexpected file at " + file.getName());
@@ -138,7 +138,7 @@ final class CardStorage {
             // authorize cleanup on an unrelated card in the same slot.
             sd = null;
         }
-        return new Plan(primary, sd, external, !setup.contains(ACTIVE) || setup.contains(REQUEST),
+        return new Plan(primary, sd, external, setup.contains(REQUEST) || (external && !setup.contains(ACTIVE)),
                 setup.getString(CLEAN, ""));
     }
 
@@ -153,15 +153,17 @@ final class CardStorage {
                 Library.Listener listener) throws IOException {
         plan.check(volumes.primary(), volumes.sd());
         Library library = new Library(stat);
-        int restored = library.install(pack, obb, plan.root, privateDir,
-                BuildConfig.PACK_HASH + "\n" + BuildConfig.RELEASE_TAG,
-                plan.migrate, listener);
+        Library.Mode mode = plan.migrate ? Library.Mode.MIGRATE
+                : setup.contains(ACTIVE) ? Library.Mode.LAUNCH : Library.Mode.UPGRADE;
+        int restored = library.install(pack, obb, plan.root, privateDir, BuildConfig.PACK_HASH, mode, listener);
         if (restored < 0 || listener.cancelled()) return -1;
         plan.check(volumes.primary(), volumes.sd());
         if (!desired().equals(plan.volume)) throw new IOException("Storage selection changed.");
-        if (!unity.edit().putInt(UNITY_SD, plan.external ? 1 : 0).commit()
-                || !setup.edit().putString(ACTIVE, plan.volume).remove(REQUEST).commit())
-            throw new IOException("Could not save the storage choice. Free device space and retry.");
+        if (!setup.contains(ACTIVE) || !readyForResume(plan)) {
+            if (!unity.edit().putInt(UNITY_SD, plan.external ? 1 : 0).commit()
+                    || !setup.edit().putString(ACTIVE, plan.volume).remove(REQUEST).commit())
+                throw new IOException("Could not save the storage choice. Free device space and retry.");
+        }
 
         if (plan.pair != null && !plan.pair.equals(setup.getString(CLEAN, ""))
                 && plan.sd.equals(volumes.sd())) {

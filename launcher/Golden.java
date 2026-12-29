@@ -39,7 +39,8 @@ public final class Golden extends Application implements Application.ActivityLif
     private Activity foreground;
     private Activity game;
     private volatile CardStorage.Plan cards;
-    private boolean lostCard, needsSetup;
+    private volatile boolean lostCard;
+    private boolean needsSetup, auditPending;
     private AlertDialog storageDialog;
     private final String prefix = "bin/Data/sharedassets0.assets.split";
     private MappedByteBuffer shared;
@@ -102,11 +103,14 @@ public final class Golden extends Application implements Application.ActivityLif
 
     boolean running() { return game != null && !game.isDestroyed(); }
 
-    void useCards(CardStorage.Plan plan) {
+    void useCards(CardStorage.Plan plan, boolean reused) {
         cards = plan;
         lostCard = false;
         needsSetup = false;
+        auditPending = reused;
     }
+
+    boolean usingCards(CardStorage.Plan plan) { return cards == plan && !lostCard; }
 
     private void showStorage(Activity activity) {
         if (activity.isFinishing() || activity.isDestroyed()) return;
@@ -217,7 +221,7 @@ public final class Golden extends Application implements Application.ActivityLif
             CardStorage storage = new CardStorage(this);
             try {
                 CardStorage.Plan plan = storage.plan(CardStorage.primary(this), CardStorage.removable(this));
-                if (storage.readyForResume(plan)) useCards(plan);
+                if (storage.readyForResume(plan)) useCards(plan, false);
                 else needsSetup = true;
             } catch (IOException unavailable) {
                 needsSetup = true;
@@ -236,6 +240,8 @@ public final class Golden extends Application implements Application.ActivityLif
         onActivityPaused(a);
         if (game == a) {
             game = null;
+            cards = null;
+            auditPending = false;
             if (storageDialog != null) storageDialog.dismiss();
         }
         if (menu != null && menu.a == a) {
@@ -530,7 +536,7 @@ public final class Golden extends Application implements Application.ActivityLif
     }
 
     static final class CardSize {
-        final int columns, height, titleLines;
+        final int columns, height, titleLines, capacity;
 
         CardSize(int width, int available, float density) {
             int gap = Math.round(8 * density);
@@ -547,6 +553,7 @@ public final class Golden extends Application implements Application.ActivityLif
             titleLines = fit >= caption + side + Math.round(10 * density) ? 2 : 1;
             int maxHeight = caption + side + (titleLines - 1) * Math.round(16 * density) + gap;
             height = Math.max(caption + side * 3 / 4, Math.min(fit, maxHeight));
+            capacity = columns * ((available + gap) / (height + gap));
         }
     }
 
@@ -703,6 +710,10 @@ public final class Golden extends Application implements Application.ActivityLif
         // Unity switches pages inside one Activity. GONE forces a layout pass
         // so Android updates the transparent region above Unity's SurfaceView.
         void watchHeader() {
+            if (auditPending && onHome() && !lostCard) {
+                auditPending = false;
+                Prepare.audit(Golden.this, cards);
+            }
             if (shared.get(Swaps.STORAGE_REQUEST) != 0) {
                 shared.put(Swaps.STORAGE_REQUEST, (byte) 0);
                 if (storageDialog == null && foreground == a) showStorage(a);
@@ -948,6 +959,9 @@ public final class Golden extends Application implements Application.ActivityLif
             Split row = new Split(12, 1.65f, 1.25f) {
                 @Override boolean stacked(int w, int h) { return w < dp(480) || h > w; }
             };
+            // A baseline pass measures the weighted grid at temporary widths.
+            // Each column count change resets GridView when artwork arrives.
+            row.setBaselineAligned(false);
             LinearLayout left = box(false), right = new LinearLayout(a) {
                 @Override protected void onMeasure(int w, int h) {
                     // Keep enough height for both the remove button and badge.
@@ -1051,10 +1065,13 @@ public final class Golden extends Application implements Application.ActivityLif
             CardGrid() {
                 super(a);
                 grid(this);
+                setScrollBarStyle(SCROLLBARS_OUTSIDE_INSET);
+                setPaddingRelative(0, 0, dp(4), 0);
             }
             @Override protected void onMeasure(int w, int h) {
                 tiles = new CardSize(MeasureSpec.getSize(w), MeasureSpec.getSize(h), density);
                 setNumColumns(tiles.columns);
+                setFastScrollAlwaysVisible(getCount() > tiles.capacity);
                 super.onMeasure(w, h);
             }
         }

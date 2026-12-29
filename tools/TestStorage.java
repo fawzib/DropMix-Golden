@@ -15,7 +15,7 @@ final class TestStorage implements CardStorage.Volumes, Library.Listener {
     private final Path phone, card, obb;
     private final Prefs setup = new Prefs(), unity = new Prefs();
     private File mounted;
-    private boolean cancelWrite, cancelled, eject;
+    private boolean cancelWrite, cancelled, eject, reused;
     private int removed, cancelCleanupAt=-1;
 
     private static final class Prefs {
@@ -48,6 +48,7 @@ final class TestStorage implements CardStorage.Volumes, Library.Listener {
     public File primary(){return phone.toFile();}
     public File sd(){return mounted;}
     public boolean cancelled(){return cancelled;}
+    public void reused(){reused=true;}
     public void progress(long pos, int n, boolean writing){
         if(cancelWrite && writing)cancelled=true;
         if(eject && pos==Library.PACK)mounted=null;
@@ -67,6 +68,7 @@ final class TestStorage implements CardStorage.Volumes, Library.Listener {
     private CardStorage restart(){return new CardStorage(setup.prefs,unity.prefs,TestLibrary::modified);}
     private int launch() throws IOException {
         cancelled=false;
+        reused=false;
         removed=-1;
         CardStorage storage=restart();
         CardStorage.Plan plan=storage.plan(primary(),sd());
@@ -77,7 +79,8 @@ final class TestStorage implements CardStorage.Volumes, Library.Listener {
 
     void run() throws IOException {
         File other=phone.resolve("different").toFile();
-        check(!restart().plan(primary(),sd()).external,"Fresh installation picked SD");
+        CardStorage.Plan fresh=restart().plan(primary(),sd());
+        check(!fresh.external && !fresh.migrate,"Fresh device installation triggered SD migration");
         blocked(() -> restart().plan(null,sd()));
         unity.values.put(SD,1);
         unity.values.put("other","unchanged");
@@ -132,7 +135,7 @@ final class TestStorage implements CardStorage.Volumes, Library.Listener {
         cancelCleanupAt=0;
         check(launch()==-1 && Files.exists(cache.resolve(first)),"Cancelled cleanup removed source");
         cancelCleanupAt=-1;
-        check(launch()==0 && removed==2,"Failed to resume exact duplicate cleanup");
+        check(launch()==0 && !reused && removed==2,"Failed to resume exact duplicate cleanup");
         check(!Files.exists(cache.resolve(first)) && !Files.exists(cache.resolve(toc)),"Duplicate survived");
         check(Arrays.equals(edit,Files.readAllBytes(cache.resolve(second))),"Changed inactive file lost");
         check(Arrays.equals(edit,Files.readAllBytes(card.resolve("CardAssets.recovered").resolve(second))),
@@ -141,7 +144,7 @@ final class TestStorage implements CardStorage.Volumes, Library.Listener {
 
         unity.values.put(SD,0); // Unity fell back when the card was ejected.
         check(!restart().readyForResume(legacy),"Used Unity's unexpected device fallback");
-        check(restart().wantsSD() && launch()==0 && removed==-1 && unity.values.get(SD).equals(1),
+        check(restart().wantsSD() && launch()==0 && reused && removed==-1 && unity.values.get(SD).equals(1),
                 "Did not restore pinned selection on restart");
         check(restart().readyForResume(restart().plan(primary(),sd())),"Healthy resume blocked");
         check(!Files.exists(cache.resolve(first)),"Recreated phone copy");
@@ -149,7 +152,7 @@ final class TestStorage implements CardStorage.Volumes, Library.Listener {
         Files.write(target.resolve(second),edit);
         Files.setLastModifiedTime(target.resolve(second),FileTime.fromMillis(1000));
         try(InputStream pack=apk.getInputStream(apk.getEntry("assets/dropmix.pack"))){
-            check(new Library(TestLibrary::modified).install(pack,obb.toFile(),target.toFile(),primary(),"pack-2",false,this)==1,
+            check(new Library(TestLibrary::modified).install(pack,obb.toFile(),target.toFile(),primary(),"pack-2",Library.Mode.LAUNCH,this)==1,
                     "New pack did not invalidate the marker");
         }
         check(Arrays.equals(art,Files.readAllBytes(target.resolve(second))),"Update failed to restore SD");
@@ -180,7 +183,7 @@ final class TestStorage implements CardStorage.Volumes, Library.Listener {
         cancelCleanupAt=-1;
         check(launch()==0 && removed==Library.FILES-101 && !Files.exists(cache.resolve(toc)),
                 "Cleanup did not resume from the remaining files");
-        check(launch()==0 && removed==-1 && !Files.exists(cache.resolve(first)),"Repeat recreated device copy");
+        check(launch()==0 && reused && removed==-1 && !Files.exists(cache.resolve(first)),"Repeat recreated device copy");
         check("mix".equals(Files.readString(mix)) && "backup".equals(Files.readString(backup))
             && "unknown".equals(Files.readString(cache.resolve("card_art/extra")))
             && "unchanged".equals(unity.values.get("other"))
