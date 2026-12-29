@@ -11,6 +11,8 @@ Play **DropMix on modern Android**. One APK includes the expansion, artwork and 
 
 [![DropMix Golden card browser with Chandelier selected from the Sweets set](docs/screenshots/first-pick.png)](https://github.com/fawzib/DropMix-Golden/wiki/Card-library)
 
+**New in [1.2.7](https://github.com/fawzib/DropMix-Golden/releases/tag/1.2.7)** · Swaps and setup now adapt to phone and tablet screens. You can [move card art and audio to an SD card](https://github.com/fawzib/DropMix-Golden/wiki/Install-and-update#sd-card-storage). If you already use one, keep it inserted during the update.
+
 ## Install and play
 
 **Keep DropMix installed when updating** to preserve your mixes, collection and swaps. For a personal or test copy, [check the original signer first](https://github.com/fawzib/DropMix-Golden/wiki/Install-and-update#choose-the-right-update).
@@ -26,13 +28,13 @@ To update manually from any GitHub release, including **1.2.2 and earlier**, ope
 
 ### Offline collection and backups
 
-**New in [1.2.6](https://github.com/fawzib/DropMix-Golden/releases/tag/1.2.6)** · Scan cards on your board during play or in **Cards → Add to Collection**. Each printed card counts once, even with swaps enabled. Check **Cards → Collection** for progress. No login is required.
+Scan cards on your board during play or in **Cards → Add to Collection**. Each printed card counts once, even with swaps enabled. Check **Cards → Collection** for progress. No login is required.
 
 Tap **ⓘ → Backup & restore → Back up** to save mixes, collected cards and swaps in one `.dmgb` file. Keep a copy outside the app. [Restoring replaces all three categories](https://github.com/fawzib/DropMix-Golden/wiki/Collection-and-backups#restore-or-move-to-another-phone).
 
 | [Find Backup & restore in About](https://github.com/fawzib/DropMix-Golden/wiki/Install-and-update#check-your-golden-version) | [Move your saves to another device](https://github.com/fawzib/DropMix-Golden/wiki/Collection-and-backups) |
 | :---: | :---: |
-| [![About DropMix Golden 1.2.6 with Backup & restore in the top right](docs/screenshots/about.png)](docs/screenshots/about.png) | [![Backup and restore screen with collected cards, saved swaps and file actions](docs/screenshots/backup-restore.png)](docs/screenshots/backup-restore.png) |
+| [![About DropMix Golden 1.2.7 with Backup & restore in the top right](docs/screenshots/about.png)](docs/screenshots/about.png) | [![Backup and restore screen with collected cards, saved swaps and file actions](docs/screenshots/backup-restore.png)](docs/screenshots/backup-restore.png) |
 
 ### Board pairing
 

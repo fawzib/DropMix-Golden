@@ -32,7 +32,7 @@ The [first-launch screenshots](https://github.com/fawzib/DropMix-Golden/wiki/Ins
 
 To verify setup, run `adb logcat -d -s DropMixSetup:I` after a clean install and again after reopening the app. Look for `Checked 9938 files, restored 9938 from the APK` on a clean install and `restored 0` on a healthy repeat launch. Repairs give the number of files replaced.
 
-### Card storage in the development build
+### Card storage in Golden 1.2.7
 
 [CardStorage.java](../launcher/CardStorage.java) imports Unity’s existing `use_external_storage_for_card_cache` setting. Older versions only recorded on or off. The first migration uses the same first mounted removable volume as the game, then remembers its Android app directory. Keep the intended card inserted for that first launch. A missing, read-only or different card pauses setup until the player retries or chooses another location. If Android reports the same path for two cards, the launcher cannot distinguish them by path alone.
 
@@ -70,7 +70,7 @@ To restore, choose **Restore**, pick a trusted backup, review its contents and t
 
 - [collection.py](collection.py) reads the Bluetooth reader’s final tag list before swap translation on ARM64 and ARMv7. Only catalog CTIs can move from available to owned. In the private `scan.map`, ownership starts at `0x40008`. The two preceding flags at `0x40005` and `0x40006` request a collection reload and a view refresh. Unity rebuilds its collection from those entries without storing tag serial numbers. The launcher resets transient state on startup and keeps the ownership bytes.
 - [Backups.java](../launcher/Backups.java) uses Android’s document picker. [SaveBackup.java](../launcher/SaveBackup.java) checks the format, version, lengths, catalog, swap rules and SHA-256 checksum before confirmation. It preserves Unity’s `snapshots.dat` byte for byte, up to 16 MiB. A checksum detects corruption but cannot establish who created a file. The app stages the restore privately and applies it during setup before Unity reads any saves.
-- Run the [hardware-free tests](#hardware-free-tests) against the 1.2.6 build. For a board check, enable a swap, scan its first card twice and confirm that only the printed card appears. Scan a stack and reopen the game. Back up the result with a named mix and disabled swap, make changes, restore and check all three after reopening. Repeat with **Undo last restore**.
+- Run the [hardware-free tests](#hardware-free-tests) against the APK you built. For a board check, enable a swap, scan its first card twice and confirm that only the printed card appears. Scan a stack and reopen the game. Back up the result with a named mix and disabled swap, make changes, restore and check all three after reopening. Repeat with **Undo last restore**.
 
 ## Live card swaps
 
