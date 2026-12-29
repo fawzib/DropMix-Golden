@@ -720,6 +720,7 @@ class CardTest(unittest.TestCase):
             ids = list(self.original)
             for name, active in (("stock", []), ("bass", [("S01 C013", "S01 C027")]),
                                  ("paired", pairs), ("reopened", pairs),
+                                 ("blocked", pairs), ("alternative", [("S01 C004", "S01 C014")]),
                                  ("set", sweets_energy), ("two_sets", sweets_energy + controller_dapper + promo),
                                  ("set_off", controller_dapper + promo), ("set_undo", sweets_energy + promo),
                                  ("set_reset", []), ("promo_set", promo_set),

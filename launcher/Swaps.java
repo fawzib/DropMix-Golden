@@ -100,6 +100,12 @@ public final class Swaps {
         public boolean powerWarning(Card other) {
             return !(fx() && other.fx()) && !power.equals(other.power);
         }
+        public boolean compatible(Card other) {
+            return type.equals(other.type) && !powerWarning(other);
+        }
+        public boolean matches(String[] terms, Card partner) {
+            return (partner == null || (this != partner && compatible(partner))) && matches(terms);
+        }
         public String warning(Card other) {
             String change = type.equals(other.type) ? "" : color() + " → " + other.color();
             if (powerWarning(other))
@@ -110,9 +116,9 @@ public final class Swaps {
 
     public final Map<Integer, Card> cards = new LinkedHashMap<>();
     public final Map<String, List<Card>> sets = new LinkedHashMap<>();
-    private final LinkedHashMap<Integer, Plan> pairs = new LinkedHashMap<>();
-    private final Map<Integer, Integer> links = new HashMap<>();
-    private final Set<Integer> disabled = new HashSet<>();
+    private final LinkedHashMap<Long, Plan> pairs = new LinkedHashMap<>();
+    // Every active physical card has exactly one owner, even across set swaps.
+    private final Map<Integer, Plan> active = new HashMap<>();
 
     /** A missing partner is an empty column in the comparison only. */
     public static final class PreviewRow {
@@ -126,15 +132,15 @@ public final class Swaps {
         }
     }
 
-    /** One saved action. Only the paired cards are reserved and published. */
+    /** One saved action. Skipped cards never participate in conflicts or scans. */
     public static final class Plan {
         public final List<Card> left, right, skipped;
         public final int colorChanges, powerChanges, fxPowerChanges;
-        public int id() { return left.get(0).cti; }
+        private final long id;
+        public long id() { return id; }
         public boolean isSet() { return left.size() > 1; }
         public boolean changed(int i) {
-            Card a = left.get(i), b = right.get(i);
-            return !a.type.equals(b.type) || a.powerWarning(b);
+            return !left.get(i).compatible(right.get(i));
         }
         public List<PreviewRow> preview(boolean differencesOnly) {
             List<PreviewRow> rows = new ArrayList<>();
@@ -154,6 +160,10 @@ public final class Swaps {
             // Trim in printed order before matching, even when the larger
             // set is chosen first. Baffler's last card is #20, not #16.
             int count = Math.min(from.size(), to.size());
+            // Canonicalize the two 16-bit IDs before matching reorders the right
+            // set. A set and a single pair using the same cards are distinct.
+            int first = from.get(0).cti, second = to.get(0).cti;
+            id = (count > 1 ? 1L << 32 : 0) | ((long) Math.min(first, second) << 16) | Math.max(first, second);
             List<Card> longer = from.size() > to.size() ? from : to;
             skipped = Collections.unmodifiableList(new ArrayList<>(longer.subList(count, longer.size())));
             left = Collections.unmodifiableList(new ArrayList<>(from.subList(0, count)));
@@ -273,42 +283,59 @@ public final class Swaps {
         }
     }
 
-    public boolean used(int id) { return links.containsKey(id); }
-    public int reserved(String name) {
+    public boolean used(int id) { return active.containsKey(id); }
+    public int activeCards(String name) {
         int count = 0;
         for (Card card : sets.get(name)) if (used(card.cti)) count++;
         return count;
     }
-    // A saved card past the shorter set's end does not participate.
-    public boolean available(String name, String other) {
-        if (other == null) {
-            if (reserved(name) == 0) return true;
-            for (String candidate : sets.keySet())
-                if (available(name, candidate)) return true;
-            return false;
+    public int count() { return pairs.size(); }
+    public int enabledCount() { return new HashSet<>(active.values()).size(); }
+    public List<Long> savedIds() { return new ArrayList<>(pairs.keySet()); }
+    public Plan plan(long id) { return pairs.get(id); }
+    public Card partner(int id) {
+        Plan plan = active.get(id);
+        if (plan == null) return null;
+        Card card = cards.get(id);
+        int i = plan.left.indexOf(card);
+        return i >= 0 ? plan.right.get(i) : plan.left.get(plan.right.indexOf(card));
+    }
+    public boolean enabled(long id) {
+        Plan plan = pairs.get(id);
+        return plan != null && active.get(plan.left.get(0).cti) == plan;
+    }
+    public Set<Plan> conflicts(Plan plan) {
+        Set<Plan> owners = new LinkedHashSet<>();
+        for (Card card : plan.left) owners.add(active.get(card.cti));
+        for (Card card : plan.right) owners.add(active.get(card.cti));
+        owners.remove(null);
+        owners.remove(pairs.get(plan.id()));
+        return owners;
+    }
+    public boolean setEnabled(long id, boolean on) {
+        Plan plan = pairs.get(id);
+        if (plan == null) throw new IllegalArgumentException("Unknown pair");
+        if (enabled(id) == on) return true;
+        if (on) {
+            if (!conflicts(plan).isEmpty()) return false;
+            for (Card card : plan.left) active.put(card.cti, plan);
+            for (Card card : plan.right) active.put(card.cti, plan);
+        } else {
+            for (Card card : plan.left) active.remove(card.cti);
+            for (Card card : plan.right) active.remove(card.cti);
         }
-        if (name.equals(other)) return false;
-        List<Card> a = sets.get(name), b = sets.get(other);
-        for (int i = 0; i < Math.min(a.size(), b.size()); i++)
-            if (used(a.get(i).cti) || used(b.get(i).cti)) return false;
         return true;
     }
-    public int count() { return pairs.size(); }
-    public int enabledCount() { return count() - disabled.size(); }
-    public List<Integer> savedIds() { return new ArrayList<>(pairs.keySet()); }
-    public Card partner(int id) { return cards.get(links.get(id)); }
-    public Plan plan(int id) { return pairs.get(id); }
-    public boolean enabled(int id) { return pairs.containsKey(id) && !disabled.contains(id); }
-    public void setEnabled(int id, boolean on) {
-        if (!pairs.containsKey(id)) throw new IllegalArgumentException("Unknown pair");
-        if (on) disabled.remove(id);
-        else disabled.add(id);
-    }
 
-    public void add(int a, int b) {
+    public Plan pair(int a, int b) {
         if (a == b || !cards.containsKey(a) || !cards.containsKey(b))
-            throw new IllegalArgumentException("Choose two available cards");
-        add(new Plan(Collections.singletonList(cards.get(a)), Collections.singletonList(cards.get(b))));
+            throw new IllegalArgumentException("Choose two different cards");
+        return new Plan(Collections.singletonList(cards.get(a)), Collections.singletonList(cards.get(b)));
+    }
+    public Plan add(int a, int b) {
+        Plan plan = pair(a, b);
+        add(plan);
+        return plan;
     }
     public Plan match(String a, String b) {
         List<Card> from = sets.get(a), to = sets.get(b);
@@ -317,26 +344,19 @@ public final class Swaps {
         return new Plan(from, to);
     }
     public void add(Plan plan) {
-        // Validate every pair before reserving a single card.
-        for (int i = 0; i < plan.left.size(); i++) {
-            if (used(plan.left.get(i).cti) || used(plan.right.get(i).cti))
-                throw new IllegalArgumentException("Card already saved");
-        }
+        // New alternatives start off if blocked. Restores must honor the saved state.
+        insert(plan);
+        setEnabled(plan.id(), true);
+    }
+    private void insert(Plan plan) {
+        if (pairs.containsKey(plan.id())) throw new IllegalArgumentException("Duplicate swap");
         pairs.put(plan.id(), plan);
-        for (int i = 0; i < plan.left.size(); i++) {
-            int a = plan.left.get(i).cti, b = plan.right.get(i).cti;
-            links.put(a, b);
-            links.put(b, a);
-        }
     }
-    public void remove(int id) {
-        Plan plan = pairs.remove(id);
-        if (plan == null) return;
-        for (Card card : plan.left) links.remove(card.cti);
-        for (Card card : plan.right) links.remove(card.cti);
-        disabled.remove(id);
+    public void remove(long id) {
+        if (enabled(id)) setEnabled(id, false);
+        pairs.remove(id);
     }
-    public void clear() { pairs.clear(); links.clear(); disabled.clear(); }
+    public void clear() { pairs.clear(); active.clear(); }
 
     public String save() {
         StringBuilder text = new StringBuilder();
@@ -344,7 +364,7 @@ public final class Swaps {
             if (text.length() != 0) text.append(',');
             if (!enabled(plan.id())) text.append('!');
             if (plan.isSet()) text.append('@');
-            text.append(plan.id()).append('=').append(plan.right.get(0).cti);
+            text.append(plan.left.get(0).cti).append('=').append(plan.right.get(0).cti);
         }
         return text.toString();
     }
@@ -363,15 +383,17 @@ public final class Swaps {
                 if (start >= split) throw new IllegalArgumentException("Invalid saved swap");
                 int id = Integer.parseInt(line.substring(start, split));
                 int other = Integer.parseInt(line.substring(split + 1));
+                Plan plan;
                 if (set) {
                     if (!cards.containsKey(id) || !cards.containsKey(other))
                         throw new IllegalArgumentException("Invalid saved set");
-                    Plan plan = match(cards.get(id).playlist, cards.get(other).playlist);
-                    if (plan.id() != id || plan.right.get(0).cti != other)
+                    plan = match(cards.get(id).playlist, cards.get(other).playlist);
+                    if (plan.left.get(0).cti != id || plan.right.get(0).cti != other)
                         throw new IllegalArgumentException("Invalid saved set");
-                    add(plan);
-                } else add(id, other);
-                setEnabled(id, on);
+                } else plan = pair(id, other);
+                insert(plan);
+                if (on && !setEnabled(plan.id(), true))
+                    throw new IllegalArgumentException("Conflicting enabled swaps");
             }
         } catch (IllegalArgumentException ex) {
             clear();
@@ -385,14 +407,7 @@ public final class Swaps {
         int next = 1 - shared.getShort(2);
         int start = 4 + BANK * next;
         short[] map = new short[65536];
-        for (Plan plan : pairs.values()) {
-            if (!enabled(plan.id())) continue;
-            for (Card card : plan.left) {
-                int partner = links.get(card.cti);
-                map[card.cti] = (short) partner;
-                map[partner] = (short) card.cti;
-            }
-        }
+        for (int id : active.keySet()) map[id] = (short) partner(id).cti;
         shared.position(start);
         shared.asShortBuffer().put(map);
         shared.putShort(2, (short) next);

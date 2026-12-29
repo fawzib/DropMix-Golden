@@ -110,7 +110,8 @@ public class TestSwaps {
             for (int i = 0; i < n; i++)
                 if (s.partner(reverse.left.get(i).cti) != reverse.right.get(i))
                     throw new AssertionError("Picking sets in reverse changed partners");
-            if (s.reserved(left.getKey()) != n || s.reserved(right.getKey()) != n)
+            if (reverse.id() != plan.id()) throw new AssertionError("Set identity changed in reverse");
+            if (s.activeCards(left.getKey()) != n || s.activeCards(right.getKey()) != n)
                 throw new AssertionError("Wrong reserved count");
             for (Swaps.Card extra : plan.skipped)
                 if (s.used(extra.cti)) throw new AssertionError("Reserved skipped card " + extra.id);
@@ -132,16 +133,25 @@ public class TestSwaps {
             throw new AssertionError("FX distribution changed " + Arrays.toString(differences));
         Swaps.Plan one = s.match("Sweets", "Energy"), two = s.match("Controller", "Dapper");
         if (one.fxPowerChanges != 2 || two.fxPowerChanges != 0) throw new AssertionError("FX power");
-        s.add(39314, 49600); // Conflict on the final card, even when disabled
-        s.setEnabled(39314, false);
-        String original = s.save();
-        try {
-            s.add(one);
-            throw new AssertionError("Accepted conflict");
-        } catch (IllegalArgumentException expected) {
-            if (!s.save().equals(original) || s.reserved("Sweets") != 1 || s.reserved("Energy") != 0)
-                throw new AssertionError("Partial change");
-        }
+        Swaps.Plan last = s.add(39314, 49600); // Conflict on the final card
+        s.add(one);
+        if (s.enabled(one.id()) || s.setEnabled(one.id(), true) || s.activeCards("Sweets") != 1
+                || s.activeCards("Energy") != 0 || s.partner(39314).cti != 49600)
+            throw new AssertionError("Partially enabled a set");
+        s.setEnabled(last.id(), false);
+        if (s.enabled(one.id()) || !s.setEnabled(one.id(), true) || s.setEnabled(last.id(), true))
+            throw new AssertionError("Single vs set conflict");
+        s.restore(s.save());
+        s.remove(last.id());
+        if (s.activeCards("Sweets") != 15 || s.partner(39314) == null)
+            throw new AssertionError("Removing a disabled swap changed an enabled set");
+        Swaps.Plan other = s.match("Sweets", "Baffler");
+        s.add(other);
+        if (s.conflicts(other).size() != 1 || s.enabled(other.id()) || s.setEnabled(other.id(), true))
+            throw new AssertionError("Count each conflicting set once");
+        s.restore(s.save());
+        if (s.count() != 2 || !s.enabled(one.id()) || s.enabled(other.id()))
+            throw new AssertionError("Set alternatives lost");
         s.clear();
         s.add(one);
         snapshot(s, "set");
@@ -151,7 +161,7 @@ public class TestSwaps {
         snapshot(s, "two_sets");
         s.setEnabled(one.id(), false);
         s.restore(s.save());
-        if (s.count() != 3 || s.enabledCount() != 2 || s.reserved("Energy") != 15)
+        if (s.count() != 3 || s.enabledCount() != 2 || s.activeCards("Energy") != 0)
             throw new AssertionError("Set switch not saved");
         snapshot(s, "set_off");
         s.setEnabled(one.id(), true);
@@ -164,8 +174,7 @@ public class TestSwaps {
         if (partial.skipped.size() != 1 || partial.skipped.get(0).number != 20)
             throw new AssertionError("Wrong Baffler card skipped");
         s.add(45835, 49600); // Baffler #20 can have its own swap.
-        if (!s.available("Baffler", null) || !s.available("Sweets", "Baffler")
-                || s.available("Baffler", "Promo") || s.available("Promo", null))
+        if (!s.conflicts(partial).isEmpty() || s.conflicts(s.match("Baffler", "Promo")).size() != 1)
             throw new AssertionError("Picker conflicts differ from paired cards");
         s.add(partial);
         s.setEnabled(partial.id(), false);
@@ -173,13 +182,73 @@ public class TestSwaps {
         if (s.enabled(partial.id()) || s.partner(45835).cti != 49600)
             throw new AssertionError("Skipped card or set switch lost");
         s.remove(partial.id());
-        if (s.reserved("Baffler") != 1 || s.partner(45835).cti != 49600)
+        if (s.activeCards("Baffler") != 1 || s.partner(45835).cti != 49600)
             throw new AssertionError("Set removal changed skipped cards");
         s.clear();
         s.add(s.match("Promo", "Sweets"));
         if (!s.save().equals("@49600=58231")) throw new AssertionError("Unexpected Promo match");
         snapshot(s, "promo_set");
         s.clear();
+    }
+
+    static void alternatives(Swaps s) throws IOException {
+        Swaps.Plan a = s.add(45134, 2084), b = s.add(39238, 879);
+        Swaps.Plan both = s.add(45134, 39238);
+        String saved = s.save();
+        if (!saved.equals("45134=2084,39238=879,!45134=39238")
+                || !s.conflicts(both).equals(Set.of(a, b)) || s.enabled(both.id())
+                || s.setEnabled(both.id(), true) || !s.save().equals(saved))
+            throw new AssertionError("Conflicting pair altered the active swaps");
+        snapshot(s, "blocked");
+        s.restore(saved);
+        s.setEnabled(a.id(), false);
+        if (s.conflicts(both).size() != 1 || s.setEnabled(both.id(), true))
+            throw new AssertionError("Second card still in use");
+        s.setEnabled(b.id(), false);
+        if (s.enabledCount() != 0 || !s.conflicts(both).isEmpty() || !s.setEnabled(both.id(), true))
+            throw new AssertionError("Newly available pair should require a manual switch");
+        s.restore(s.save()); // Both disabled entries come before the enabled one.
+        snapshot(s, "alternative");
+        s.remove(a.id());
+        s.remove(b.id());
+        if (s.partner(45134).cti != 39238 || s.partner(39238).cti != 45134 || s.used(2084))
+            throw new AssertionError("Deleting disabled entries broke the active pair");
+        s.clear();
+
+        Swaps.Plan group = s.match("Promo", "Sweets");
+        Swaps.Plan pair = s.add(49600, 58231);
+        s.setEnabled(pair.id(), false);
+        s.add(group);
+        if (pair.id() == group.id() || !s.enabled(group.id()) || s.conflicts(pair).size() != 1)
+            throw new AssertionError("Single pair cannot share IDs with its set");
+        s.restore(s.save());
+        if (!s.save().equals("!49600=58231,@49600=58231"))
+            throw new AssertionError("Card and set did not round trip");
+        for (Swaps.Plan duplicate : List.of(pair, s.pair(58231, 49600), group, s.match("Sweets", "Promo"))) {
+            try {
+                s.add(duplicate);
+                throw new AssertionError("Accepted duplicate swap");
+            } catch (IllegalArgumentException expected) {}
+        }
+        s.remove(group.id());
+        if (s.enabledCount() != 0 || !s.setEnabled(pair.id(), true))
+            throw new AssertionError("Deleting enabled set did not release cards");
+        s.clear();
+    }
+
+    static void filterTests(Swaps s) {
+        String[] all = Swaps.Card.terms("");
+        for (Swaps.Card first : s.cards.values()) for (Swaps.Card other : s.cards.values()) {
+            boolean match = first != other && first.type.equals(other.type)
+                    && (first.fx() || first.power.equals(other.power));
+            if (other.matches(all, first) != match || other.compatible(first) != first.warning(other).isEmpty())
+                throw new AssertionError("Filter differs from comparison for " + first.id + " / " + other.id);
+        }
+        Swaps.Card pick = s.cards.get(45134);
+        String[] search = Swaps.Card.terms("Crystal Power 1");
+        var matches = s.sets.get("Sweets").stream().filter(c -> c.matches(search, pick)).toList();
+        if (matches.size() != 1 || matches.get(0).number != 5 || !pick.matches(all, null))
+            throw new AssertionError("Compatibility, set and search filters disagree");
     }
 
     public static void main(String[] args) throws Exception {
@@ -190,6 +259,7 @@ public class TestSwaps {
                     zip.getInputStream(zip.getEntry("assets/bin/Data/level0.split4")));
             if (s.sets.size() != 30) throw new AssertionError("Incomplete sets");
             previewTests(s);
+            filterTests(s);
             try (PrintWriter index = new PrintWriter("previews.tsv", "UTF-8")) {
                 for (var entry : s.sets.entrySet()) {
                     String icon = entry.getValue().get(0).icon;
@@ -226,11 +296,12 @@ public class TestSwaps {
             snapshot(s, "bass");
             s.clear();
             setTests(s);
-            s.add(45134, 2084);
-            s.add(39238, 879);
+            alternatives(s);
+            long first = s.add(45134, 2084).id();
+            long second = s.add(39238, 879).id();
             snapshot(s, "paired");
             String saved = s.save();
-            for (int id : new int[]{45134, 2084, 39238, 879, 0, 40759}) {
+            for (int id : new int[]{0, 40759}) {
                 try {
                     s.add(id, 40759);
                     throw new AssertionError("Invalid pair accepted");
@@ -240,22 +311,22 @@ public class TestSwaps {
             s.restore(saved);
             if (!s.save().equals(saved) || s.partner(45134).cti != 2084) throw new AssertionError();
             snapshot(s, "reopened");
-            s.setEnabled(45134, false);
-            if (!s.used(2084) || s.count() != 2 || s.enabledCount() != 1) throw new AssertionError();
+            s.setEnabled(first, false);
+            if (s.used(2084) || s.count() != 2 || s.enabledCount() != 1) throw new AssertionError();
             snapshot(s, "off");
             s.restore(s.save());
-            if (s.enabled(45134) || !s.enabled(39238)) throw new AssertionError();
+            if (s.enabled(first) || !s.enabled(second)) throw new AssertionError();
             snapshot(s, "off_reopened");
-            s.setEnabled(39238, false);
+            s.setEnabled(second, false);
             snapshot(s, "both_off");
-            s.setEnabled(45134, true);
+            s.setEnabled(first, true);
             snapshot(s, "on");
-            s.setEnabled(39238, true);
-            s.setEnabled(45134, false);
-            s.remove(45134);
+            s.setEnabled(second, true);
+            s.setEnabled(first, false);
+            s.remove(first);
             if (s.used(2084) || s.enabledCount() != 1) throw new AssertionError();
             snapshot(s, "undo");
-            s.setEnabled(39238, false);
+            s.setEnabled(second, false);
             s.clear();
             if (s.enabledCount() != 0 || !s.save().isEmpty()) throw new AssertionError();
             snapshot(s, "reset");
@@ -264,8 +335,8 @@ public class TestSwaps {
             s.restore(s.save());
             snapshot(s, "full");
             for (String bad : new String[]{"45134=2084,45134=39238", "45134=0", "45134=45134",
-                    "45134=2084,!", "45134=2084,", "!45134=2084,39238=2084", "@49600=40759",
-                    "!@58231=61936,45134=39238", "@40759=61936", "@1=2"}) {
+                    "45134=2084,!", "45134=2084,", "45134=2084,39238=2084", "@49600=40759",
+                    "!45134=2084,!2084=45134", "@58231=61936,45134=39238", "@40759=61936", "@1=2"}) {
                 try {
                     s.restore(bad);
                     throw new AssertionError("Invalid saved pair accepted");

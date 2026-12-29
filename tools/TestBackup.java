@@ -41,6 +41,9 @@ public final class TestBackup {
         s.setEnabled(s.savedIds().get(0), false);
         s.add(45134, 2084);
         s.add(s.match("Promo", "Baffler"));
+        Swaps.Plan alternative = s.add(45134, 49600);
+        check(s.conflicts(alternative).size() == 2);
+        s.add(s.match("Highness", "Sweets"));
         String pairs = s.save();
         map.put(Swaps.OWNED + 45134, (byte) 2);
         map.put(Swaps.OWNED + 49600, (byte) 2);
@@ -55,10 +58,11 @@ public final class TestBackup {
         empty.install(file, map, s);
         check(s.count() == 0 && !file.exists() && SaveBackup.owned(map, s).isEmpty());
         SaveBackup recovered = SaveBackup.load(backup, s);
-        check(s.count() == 0 && recovered.swapCount == 3);
+        check(s.count() == 0 && recovered.swapCount == 5);
         recovered.install(file, map, s);
         check(pairs.equals(s.save()) && s.enabledCount() == 2);
-        check(s.reserved("Baffler") == 4 && s.partner(49600).cti == 49784 && !s.used(45835));
+        check(s.activeCards("Baffler") == 4 && s.partner(49600).cti == 49784 && !s.used(45835));
+        check(!s.setEnabled(alternative.id(), true) && s.conflicts(alternative).size() == 2);
         check(Arrays.equals(original, Files.readAllBytes(file.toPath())));
         check(SaveBackup.owned(map, s).equals(Set.of(45134, 49600)));
         byte[] data = Files.readAllBytes(backup.toPath());
@@ -70,7 +74,8 @@ public final class TestBackup {
             data[index] ^= 32;
         }
         // Even correctly checksummed archives must have valid catalog entries.
-        for (String invalid : List.of("1=2", "45134=45134", "45134=2084,45134=2084", "!@45134=2084")) {
+        for (String invalid : List.of("1=2", "45134=45134", "45134=2084,45134=2084", "!@45134=2084",
+                "45134=2084,45134=49600", "!45134=2084,2084=45134", "@49600=58231,45134=2084")) {
             ByteArrayOutputStream buf = new ByteArrayOutputStream();
             DataOutputStream out = new DataOutputStream(buf);
             out.write(data, 0, 8);
@@ -81,5 +86,15 @@ public final class TestBackup {
             reject(buf.toByteArray(), s);
         }
         check(pairs.equals(s.save()) && Arrays.equals(original, Files.readAllBytes(file.toPath())));
+
+        // The disabled alternative can also appear before the active swap.
+        String earlier = "!45134=49600,45134=2084";
+        s.restore(earlier);
+        File reversed = new File("reversed.dmgb");
+        SaveBackup.capture(map, s, file).store(reversed);
+        empty.install(file, map, s);
+        SaveBackup.load(reversed, s).install(file, map, s);
+        check(earlier.equals(s.save()) && s.partner(45134).cti == 2084 && !s.used(49600));
+        check(!s.setEnabled(alternative.id(), true) && s.conflicts(alternative).size() == 1);
     }
 }

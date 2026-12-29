@@ -86,7 +86,11 @@ The card preview joins each printed card to its source by Source CID. The printe
 
 The browser groups cards by Series Icon and sorts each set by Series Index. The source table in `level0.split4` maps Source CID to the matching Image field, including FX cards and alternate names. [CardArt.java](../launcher/CardArt.java) reads the first and last LZ4 blocks of the installed UnityFS texture to locate its 256×256 ETC1 mip. The 30 original set symbols come from the corresponding `i_<series>` textures in Golden's shared assets. Android decodes thumbnails on a background thread and caches up to 48 of them. The tests compare every mip with UnityPy and check the ID, set number and power search filters against each catalog entry. No extra image pack or network connection is required.
 
-Set swaps use the first *N* cards in printed order from each set, where *N* is the smaller set’s size. The comparison lists each remaining card as **Unpaired** in its own set’s column, even with **Show differences** checked. These cards can have separate swaps. Only the paired cards need to be free, including when a saved swap is off.
+Set swaps use the first *N* cards in printed order from each set, where *N* is the smaller set’s size. The comparison lists each remaining card as **Unpaired** in its own set’s column, even with **Show differences** checked. These cards can have separate swaps. An active swap using any paired card blocks the entire set. **Save as off** stores the group until the player turns off all conflicting swaps and enables it.
+
+Each entry has a stable ID built from the two card IDs in ascending order and a flag for set swaps. Sets use their first printed cards before matching. Preferences and backups still store the first **matched** pair, in the original direction. Restore checks each enabled entry against the active cards and rejects duplicates in either direction. Older builds reject backups containing overlapping entries.
+
+**Compatible only** limits the second pick to cards that would show no color or power warning. It excludes the first card, keeps search and set filters, and allows FX cards of different powers. Active cards remain selectable.
 
 Golden matches exact parts and powers first, keeps FX together where possible, then matches by power, by part and finally by printed order. A surplus FX card can pair with a regular card. The preview flags those changes. Tests check all 870 directions across 30 sets, including the maximum possible number of equal powers for each combination, skipped cards, conflicts and persistence. The `@` prefix identifies a set in the existing preferences format and `!` marks a disabled swap.
 
@@ -126,11 +130,13 @@ After [building the APK](https://github.com/fawzib/DropMix-Golden/wiki/Build-off
 uv run --with UnityPy --with unicorn python -m unittest discover -s tools -p "test_*.py" -v
 ```
 
-The card tests read `output/DropMix-Golden.apk` by default. Set `GOLDEN_APK` to test another copy. [TestSwaps.java](TestSwaps.java) generates the same live tables used by the menu. It exercises toggling, reloading, removal, reset and 220 simultaneous pairs.
+The card tests read `output/DropMix-Golden.apk` by default. Set `GOLDEN_APK` to test another copy. [TestSwaps.java](TestSwaps.java) generates the same live tables used by the menu. It exercises filtering, overlapping alternatives, toggling, reloading, removal, reset and 220 simultaneous pairs.
 
 Run `python tools/test_updates.py` to check the launcher layout without an emulator. [TestLayout.java](TestLayout.java) checks the card grid, scrollbar threshold, title space and control sizing at phone and tablet densities.
 
 For a visual check, open **Swaps → Cards** in landscape with all 440 cards showing. Scroll several screens and pause while the artwork loads. The same row should stay in place. Drag the scrollbar to the bottom and select **Promo #4**. Search for `S01C003` and check that the scrollbar disappears. Clear the search and check that the scrollbar returns. Resize the window and check that the selection stays visible. Try a long title, compare two cards, then check the set picker, differences and Saved controls.
+
+To check conflicts, select Sweets #4 and limit the grid to Sweets. **Compatible only** should leave just #5. Turn the filter off and swap #4 with #3. Choose Sweets and Baffler in **Swap sets** and tap **Save as off**. The set should show **1 conflict** even though the pair uses two cards. Check that the details list both printed IDs and the set comparison blocks activation. Turn off the pair and enable the set. Repeat after restarting and after restoring a backup.
 
 In **Cards → All sets** and **Swap sets**, check that each tile shows only its set symbol, such as the Highness crown or The Blade axe. In **Swap sets**, test the following with Android’s Back button and edge gesture.
 
