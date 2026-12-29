@@ -58,6 +58,8 @@ Screenshots are from an Android emulator. [Card scanning and audio on a physical
 
 Developed by [Fawzi](https://github.com/fawzib). [Contributors, original files and tools](https://github.com/fawzib/DropMix-Golden/wiki/Credits-and-sources).
 
+DropMix Golden’s original code and documentation are licensed under the [Apache License 2.0](LICENSE). The [DropMix game files](input/README.md), [bundled tools](vendor/README.md) and other third-party materials retain their own terms.
+
 This unofficial community project is independent of Hasbro and Harmonix. DropMix, its game assets and music belong to their respective rights holders.
 
 [![Buy me a coffee](docs/buy-me-a-coffee.svg)](https://buymeacoffee.com/fawzib)
