@@ -40,9 +40,9 @@ To play with physical cards, enable Bluetooth and location. Allow location **whi
 
 ## In-game card swaps
 
-Choose a card in **Swaps → Cards**. If you see **Compatible only**, check it to match color and power. Any two FX cards match. Pick a second card, review the arrows and tap **Swap cards**. Lift and replace the cards, then open [Card Information](https://github.com/fawzib/DropMix-Golden/wiki/Card-swaps#card-information) to see what plays.
+Choose a card in **Swaps → Cards**. Check [**Compatible only**](https://github.com/fawzib/DropMix-Golden/wiki/Card-library#find-a-compatible-partner) to match color and power. Any two FX cards match. Pick a second card, review the arrows and tap **Swap cards**. Lift and replace the cards, then open [Card Information](https://github.com/fawzib/DropMix-Golden/wiki/Card-swaps#card-information) to see what plays.
 
-If a card is in use, **Save as off** keeps the alternative. In [**Saved**](docs/screenshots/saved-swaps.png), tap the gold conflict count, switch off the listed swaps, then turn on the one you want. On builds that block cards marked **Saved**, tap **Remove** to free them.
+If a card is in use, **Save as off** keeps the alternative. In [**Saved**](docs/screenshots/saved-swaps.png), tap the [gold conflict count](https://github.com/fawzib/DropMix-Golden/wiki/Saved-swaps#free-a-card-for-a-new-swap), switch off the listed swaps, then turn on the one you want. A set stays off until all its paired cards are free.
 
 | [Preview a card](https://github.com/fawzib/DropMix-Golden/wiki/Card-library#preview-a-card) | [Compare songs and powers](https://github.com/fawzib/DropMix-Golden/wiki/Card-swaps#read-the-comparison) |
 | :---: | :---: |
