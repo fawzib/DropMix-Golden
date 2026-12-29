@@ -40,15 +40,19 @@ To play with physical cards, enable Bluetooth and location. Allow location **whi
 
 ## In-game card swaps
 
-Choose two cards in **Swaps → Cards**, check **Plays as** and tap **Swap cards**. For sets, open **Swap sets**, choose two sets and review the pairs. Any cards marked as skipped stay out of the swap.
-
-Lift and replace the cards to apply the swap. Switch it off in [Saved](https://github.com/fawzib/DropMix-Golden/wiki/Saved-swaps) to play as printed.
+Choose two cards in **Swaps → Cards**, check **Plays as** and tap **Swap cards**. Lift and replace the cards, then open [Card Information](https://github.com/fawzib/DropMix-Golden/wiki/Card-swaps#card-information) to see what plays.
 
 | [Preview a card](https://github.com/fawzib/DropMix-Golden/wiki/Card-library#preview-a-card) | [Compare songs and powers](https://github.com/fawzib/DropMix-Golden/wiki/Card-swaps#read-the-comparison) |
 | :---: | :---: |
 | [![24K Magic Wild card with instruments, key and tempo](docs/screenshots/card-preview-wild.png)](docs/screenshots/card-preview-wild.png) | [![Chandelier and La Mordidita trading colors and scoring powers](docs/screenshots/before-after.png)](docs/screenshots/before-after.png) |
-| **[Compare and swap sets](https://github.com/fawzib/DropMix-Golden/wiki/Set-swaps)** | **[See what plays](https://github.com/fawzib/DropMix-Golden/wiki/Card-swaps#card-information)** |
-| [![Set picker showing the Highness crown and The Blade axe](docs/screenshots/set-symbols.png)](docs/screenshots/set-symbols.png) | [![Card Information showing Scream and Shout after a simulated scan](docs/screenshots/card-information.png)](docs/screenshots/card-information.png) |
+
+### Swap sets
+
+In **Swaps → Swap sets**, pick two symbols and review the pairs. Golden skips extra cards at the end of the larger set. For example, **Highness** and **Baffler** make 15 pairs and leave Baffler #20 free. One switch in [Saved](https://github.com/fawzib/DropMix-Golden/wiki/Saved-swaps) controls the group.
+
+| [Choose sets by symbol](https://github.com/fawzib/DropMix-Golden/wiki/Set-swaps) | [Check which cards are skipped](https://github.com/fawzib/DropMix-Golden/wiki/Set-swaps#when-the-sets-have-different-sizes) |
+| :---: | :---: |
+| [![Highness selected by its crown beside The Blade’s axe in the set picker](docs/screenshots/set-symbols.png)](docs/screenshots/set-symbols.png) | [![Highness and Baffler comparison showing 15 pairs and Baffler #20 skipped](docs/screenshots/set-baffler.png)](docs/screenshots/set-baffler.png) |
 
 Screenshots are from an Android emulator. [Card scanning and audio on a physical board](https://github.com/fawzib/DropMix-Golden/wiki/Board-pairing#test-a-swap-in-freestyle) still need confirmation.
 
