@@ -40,7 +40,9 @@ To play with physical cards, enable Bluetooth and location. Allow location **whi
 
 ## In-game card swaps
 
-Choose two cards in **Swaps → Cards**, check **Plays as** and tap **Swap cards**. Lift and replace the cards, then open [Card Information](https://github.com/fawzib/DropMix-Golden/wiki/Card-swaps#card-information) to see what plays.
+Choose two cards in **Swaps → Cards**. Follow the arrows and check **Plays as** for each card before tapping **Swap cards**. Lift and replace the cards, then open [Card Information](https://github.com/fawzib/DropMix-Golden/wiki/Card-swaps#card-information) to see what plays.
+
+In [**Saved**](docs/screenshots/saved-swaps.png), tap either card to review the pair. Switch it off to keep it for later or tap **Remove** to free the cards.
 
 | [Preview a card](https://github.com/fawzib/DropMix-Golden/wiki/Card-library#preview-a-card) | [Compare songs and powers](https://github.com/fawzib/DropMix-Golden/wiki/Card-swaps#read-the-comparison) |
 | :---: | :---: |
