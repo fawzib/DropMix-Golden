@@ -5,7 +5,7 @@
 [![Android offline APK](https://img.shields.io/badge/Android-offline_APK-669c32?logo=android&logoColor=white)](#install-and-play)
 [![Library of 440 cards](https://img.shields.io/badge/library-440_cards-318dcc)](https://github.com/fawzib/DropMix-Golden/wiki/Card-index)
 
-Play **DropMix on modern Android**. One APK includes the expansion, artwork and audio for all **440 cards**. Swap individual cards or entire 15-card sets in the game.
+Play **DropMix on modern Android**. One APK includes the expansion, artwork and audio for all **440 cards**. Collect cards offline, swap individual cards or entire sets, and take your saved mixes to a new phone.
 
 **[Download the latest DropMix Golden APK](https://github.com/fawzib/DropMix-Golden/releases/latest/download/DropMix-Golden.apk)** · [Phone shortcut](https://tinyurl.com/dropmix-golden) · [Verify APK](https://github.com/fawzib/DropMix-Golden/wiki/Verify-the-APK) · [Wiki](https://github.com/fawzib/DropMix-Golden/wiki)
 
@@ -13,7 +13,7 @@ Play **DropMix on modern Android**. One APK includes the expansion, artwork and 
 
 ## Install and play
 
-**Keep DropMix installed when updating** to preserve your saves and swaps. For a personal or test copy, [check the original signer first](https://github.com/fawzib/DropMix-Golden/wiki/Install-and-update#choose-the-right-update).
+**Keep DropMix installed when updating** to preserve your mixes, collection and swaps. For a personal or test copy, [check the original signer first](https://github.com/fawzib/DropMix-Golden/wiki/Install-and-update#choose-the-right-update).
 
 1. Leave **3 GB free**, open `DropMix-Golden.apk` and follow Android’s prompts.
 2. Launch **DropMix** and let [setup](https://github.com/fawzib/DropMix-Golden/wiki/Install-and-update#first-launch) finish. On the home screen, tap the two arrows beside **Help** to open **Swaps** and browse cards without a board.
@@ -24,11 +24,15 @@ Starting with **1.2.3**, Golden checks GitHub once per launch. If a newer releas
 
 To update manually from any GitHub release, including **1.2.2 and earlier**, open the [latest APK](https://github.com/fawzib/DropMix-Golden/releases/latest/download/DropMix-Golden.apk) and choose **Update**.
 
-In **1.2.5 and later**, tap **ⓘ** at the far left of the home bar to see your installed Golden version and open its release notes.
+### Offline collection and backups
 
-| [Find About and Swaps](https://github.com/fawzib/DropMix-Golden/wiki/Install-and-update#find-swaps) | [Check your Golden version](https://github.com/fawzib/DropMix-Golden/wiki/Install-and-update#check-your-golden-version) |
+**New in [1.2.6](https://github.com/fawzib/DropMix-Golden/releases/tag/1.2.6)** · Scan cards on your board during play or in **Cards → Add to Collection**. Each printed card counts once, even with swaps enabled. Check **Cards → Collection** for progress. No login is required.
+
+Tap **ⓘ → Backup & restore → Back up** to save mixes, collected cards and swaps in one `.dmgb` file. Keep a copy outside the app. [Restoring replaces all three categories](https://github.com/fawzib/DropMix-Golden/wiki/Collection-and-backups#restore-or-move-to-another-phone).
+
+| [Find Backup & restore in About](https://github.com/fawzib/DropMix-Golden/wiki/Install-and-update#check-your-golden-version) | [Move your saves to another device](https://github.com/fawzib/DropMix-Golden/wiki/Collection-and-backups) |
 | :---: | :---: |
-| [![DropMix home with the About icon at far left and one active swap beside Help](docs/screenshots/swaps-button.png)](docs/screenshots/swaps-button.png) | [![About DropMix Golden showing version 1.2.5, developer Fawzi and the release notes link](docs/screenshots/about.png)](docs/screenshots/about.png) |
+| [![About DropMix Golden 1.2.6 with Backup & restore in the top right](docs/screenshots/about.png)](docs/screenshots/about.png) | [![Backup and restore screen with collected cards, saved swaps and file actions](docs/screenshots/backup-restore.png)](docs/screenshots/backup-restore.png) |
 
 ### Board pairing
 
@@ -44,7 +48,7 @@ Choose two cards in **Swaps → Cards**, check **Plays as** and tap **Swap cards
 | **[Swap whole sets](https://github.com/fawzib/DropMix-Golden/wiki/Set-swaps)** | **[See what plays](https://github.com/fawzib/DropMix-Golden/wiki/Card-swaps#card-information)** |
 | [![Set picker with covers and symbols for Highness, The Blade and other sets](docs/screenshots/set-symbols.png)](docs/screenshots/set-symbols.png) | [![Card Information showing Scream and Shout after a simulated scan](docs/screenshots/card-information.png)](docs/screenshots/card-information.png) |
 
-Screenshots are from an Android emulator. [Audio on a physical board](https://github.com/fawzib/DropMix-Golden/wiki/Board-pairing#test-a-swap-in-freestyle) still needs confirmation.
+Screenshots are from an Android emulator. [Card scanning and audio on a physical board](https://github.com/fawzib/DropMix-Golden/wiki/Board-pairing#test-a-swap-in-freestyle) still need confirmation.
 
 [Card index](https://github.com/fawzib/DropMix-Golden/wiki/Card-index) · [Troubleshooting](https://github.com/fawzib/DropMix-Golden/wiki/Troubleshooting) · [Android compatibility](https://github.com/fawzib/DropMix-Golden/wiki/Android-compatibility) · [Build offline](https://github.com/fawzib/DropMix-Golden/wiki/Build-offline) · [Technical notes](tools/README.md)
 
