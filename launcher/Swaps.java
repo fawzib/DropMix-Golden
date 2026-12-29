@@ -8,7 +8,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 /** The catalog is immutable. A pair maps two physical scans in both directions. */
 public final class Swaps {
     // Unity publishes home bar visibility just past the two scan tables.
-    public static final int BANK = 2 * 65536, HOME_BAR = 4 + BANK * 2, SIZE = HOME_BAR + 1;
+    public static final int BANK = 2 * 65536, HOME_BAR = 4 + BANK * 2, OWNED = HOME_BAR + 4, SIZE = OWNED + 65536;
     public static final class Card {
         public final int cti, number;
         public final String title, artist, type, power, id, playlist, category, season, search, art, icon;
@@ -158,6 +158,12 @@ public final class Swaps {
             powerChanges = powers;
             fxPowerChanges = fx;
         }
+    }
+
+    // Validate imports in isolation without disturbing live pairs.
+    Swaps(Swaps catalog) {
+        cards.putAll(catalog.cards);
+        sets.putAll(catalog.sets);
     }
 
     public Swaps(InputStream first, InputStream second, InputStream level) throws IOException {

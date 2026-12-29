@@ -90,6 +90,7 @@ public class Builder {
         run(null, "javac", "-encoding", "UTF-8", "--release", "8", "-classpath", stubs,
                 "-d", classes, config.toString(), "launcher/Prepare.java", "launcher/Library.java", "launcher/Swaps.java",
                 "launcher/CardArt.java", "launcher/Golden.java", "launcher/About.java",
+                "launcher/SaveBackup.java", "launcher/Backups.java",
                 "launcher/Release.java", "launcher/Updater.java");
         run(null, "jar", "cf", jar, "-C", classes, ".");
         run(null, "java", "-Xmx512m", "-cp", "vendor/d8.jar", "com.android.tools.r8.D8",
@@ -270,7 +271,8 @@ public class Builder {
                     default -> throw new IOException("Unexpected source for " + name);
                 };
                 check(name, HEX.formatHex(digest().digest(data)), fields[2]);
-                if (name.equals("AndroidManifest.xml") || name.endsWith("/libil2cpp.so"))
+                if (name.equals("AndroidManifest.xml") || name.endsWith("/libil2cpp.so")
+                        || name.endsWith("/global-metadata.dat"))
                     data = patchBoard(name, data);
                 else expected.put(name, fields[2]);
                 zip.putNextEntry(entry(name, method, position.n, data.length, crc(data)));

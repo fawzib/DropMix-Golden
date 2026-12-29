@@ -129,6 +129,7 @@ public final class Prepare extends Activity implements Library.Listener {
         try(InputStream pack=getAssets().open("dropmix.pack",android.content.res.AssetManager.ACCESS_RANDOM)){
             int restored=new Library().install(pack,obb,root,getNoBackupFilesDir(),this);
             if(restored<0)return;
+            ((Golden) getApplication()).restorePending();
             Log.i(TAG,"Checked "+Library.FILES+" files, restored "+restored+" from the APK");
         }
     }

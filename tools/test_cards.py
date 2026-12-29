@@ -39,14 +39,14 @@ class CardRuntime:
         if sha256(code).hexdigest() not in {
             "3fe353cae0b87fa76e640cac8bdc261951b630e5375a544f47fffb951120bc99",  # Original
             "5ef96816671c8daa6e903d5d342f763689c821c8c16c5602fffde2066377d654",  # Golden
-            "03e79658b9efccc4cc3edc8c7f526479c090bd3e571aeba37222ae5f1531fcd7",
+            "4613b85feaf290b1f4ffbe54449faf82244ba0e10e7ce849c6377619757cf6f7",
         }:
             raise ValueError("Unexpected DropMix IL2CPP binary")
         self.u = u = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
         # The stub allocator retains every temporary for the entire test run.
         u.mem_map(0x730000, 0x5900000)
         u.mem_write(0x730000, code[0x730000:0x22468d0])
-        u.mem_write(0x29e2070, code[0x29e2070:0x29e2500])
+        u.mem_write(0x29e2070, code[0x29e2070:0x29e3000])
         self.heap = 0x3300000
         self.text, self.ids, self.tables = {}, {}, {}
         self.audio = {}
@@ -565,6 +565,96 @@ class CardTest(unittest.TestCase):
             self.assertEqual(cpu.mem_read(SHARED, 4), b"G\1\1\0")
             self.assertEqual(cpu.mem_read(flag - 2, 2), b"\x34\x12")
 
+    def test_player_backup(self):
+        jdk = ROOT / ".cache" / ("java-win" if os.name == "nt" else "java-linux") / "bin"
+        with TemporaryDirectory() as tmp:
+            subprocess.run([jdk / "javac", "-encoding", "UTF-8", "-d", tmp, ROOT / "launcher/Swaps.java",
+                            ROOT / "launcher/SaveBackup.java", ROOT / "tools/TestBackup.java"], check=True)
+            subprocess.run([jdk / "java", "-cp", tmp, "com.hasbro.dropmix.preservation.TestBackup", LOCAL],
+                           cwd=tmp, check=True)
+
+    def test_offline_collection(self):
+        with ZipFile(LOCAL) as apk:
+            game = runtime(apk)
+            arm = self.start_arm32(apk.read("lib/armeabi-v7a/libil2cpp.so"))
+        for text in self.tables.values():
+            game.load(text)
+        stack, items = 0x3100000, 0x3100100
+        owned = SHARED + 0x40008
+        for cpu, scan, resume, arg, pc, sp, lr, cti, raw, dest in (
+                (game.u, 0x16e17bc, 0x1d0b058, UC_ARM64_REG_X2, UC_ARM64_REG_PC, UC_ARM64_REG_SP,
+                 UC_ARM64_REG_LR, UC_ARM64_REG_X1, 0x179076c, UC_ARM64_REG_X21),
+                (arm, 0x14c51a8, 0x1c14fa4, UC_ARM_REG_R2, UC_ARM_REG_PC, UC_ARM_REG_SP,
+                 UC_ARM_REG_LR, UC_ARM_REG_R1, 0x1596858, UC_ARM_REG_R9)):
+            wide = cpu is game.u
+            ptr = 8 if wide else 4
+            # Swap Sweets #4 with Energy #3. Only Sweets was scanned.
+            cpu.mem_write(SHARED + 4 + 2 * 45134, struct.pack("<H", 2084))
+            for card in (45134, 2084, 64664):
+                cpu.mem_write(owned + card, b"\1")
+            tags = (45134, 45134, 0, 0x10000 + 2084, 64664, 1)
+            cpu.mem_write(stack + 2 * ptr, struct.pack("<QI" if wide else "<II", items, len(tags)))
+            cpu.mem_write(items + 3 * ptr, struct.pack("<I", len(tags)))
+            data = b"".join(struct.pack("<I4xQ8x", tag, i) for i, tag in enumerate(tags))
+            cpu.mem_write(items + 4 * ptr, data)
+            for dirty in (1, 0):
+                cpu.mem_write(SHARED + 0x40005, b"\0")
+                cpu.reg_write(sp, RETURN)
+                cpu.reg_write(arg, stack)
+                cpu.emu_start(scan, resume, count=300)
+                self.assertEqual(cpu.reg_read(pc), resume)
+                self.assertEqual(cpu.reg_read(lr), scan + 4)
+                self.assertEqual(cpu.reg_read(sp), RETURN)
+                self.assertEqual(cpu.reg_read(arg), stack)
+                self.assertEqual(cpu.mem_read(items + 4 * ptr, len(data)), data)
+                self.assertEqual(cpu.mem_read(SHARED + 0x40005, 1)[0], dirty)
+                self.assertEqual([cpu.mem_read(owned + n, 1)[0] for n in (45134, 2084, 64664, 0, 1)],
+                                 [2, 1, 2, 0, 0])
+            # The original collection sees the printed ID. Play still swaps.
+            for caller, expected in ((raw + 4, 45134), (RETURN, 2084)):
+                cpu.reg_write(cti, 45134)
+                cpu.reg_write(lr, caller)
+                end = 0x16b1d3c if wide else 0x148a370
+                cpu.emu_start(end - 4, end, count=64)
+                self.assertEqual(cpu.reg_read(pc), end)
+                self.assertEqual(cpu.reg_read(dest), expected)
+
+            # Run the actual per-frame update through the original response
+            # handler's prologue and epilogue. Stub just the managed containers.
+            instance, owned_set = 0x3101000, 0x3102000
+            cpu.mem_write(instance + 5 * ptr, owned_set.to_bytes(ptr, "little"))
+            cpu.mem_write(0x2d05363 if wide else 0x159a7f8 + 0x1252cbf, b"\1")
+            if not wide:
+                cpu.mem_write(0x2733208, struct.pack("<I", 0x3103000))
+            update, clear, add, displayed = ((0x179810c, 0x1799040, 0xbd4a1c, 0x1793c34) if wide else
+                                              (0x15a0060, 0x15a13c8, 0x7d9c04, 0x159aab0))
+            this = UC_ARM64_REG_X0 if wide else UC_ARM_REG_R0
+            added, marked = [], []
+
+            def container(u, address, size, _):
+                self.assertEqual(u.reg_read(this), owned_set if address == add else instance)
+                if address == add:
+                    value = u.reg_read(UC_ARM64_REG_X1) if wide else (
+                        u.reg_read(UC_ARM_REG_R2) | u.reg_read(UC_ARM_REG_R3) << 32)
+                    added.append(value)
+                elif address == displayed:
+                    marked.append(len(added))
+                u.reg_write(pc, u.reg_read(lr))
+
+            for target in (clear, add, displayed):
+                cpu.hook_add(UC_HOOK_CODE, container, begin=target, end=target)
+            for dirty, count in ((1, 2), (0, 2), (1, 4)):
+                cpu.mem_write(SHARED + 0x40005, bytes([dirty]))
+                cpu.reg_write(this, instance)
+                cpu.reg_write(lr, RETURN)
+                cpu.emu_start(update, RETURN, count=600000)
+                self.assertEqual(cpu.reg_read(pc), RETURN)
+                self.assertEqual(cpu.reg_read(sp), RETURN)
+                self.assertEqual(cpu.mem_read(instance + 9 * ptr, 4), struct.pack("<I", 2))
+                self.assertEqual(cpu.mem_read(SHARED + 0x40005, 2), b"\0\1")
+                self.assertEqual(added, [45134 << 48, 64664 << 48] * (count // 2))
+                self.assertEqual(marked, [2])
+
     def test_in_game_swaps(self):
         # Read the signed APK. Use the same loaded game throughout, without
         # reloading a single card table between swap, undo and reset.
@@ -686,7 +776,7 @@ class CardTest(unittest.TestCase):
 
     def start_arm32(self, code):
         self.assertEqual(sha256(code).hexdigest(),
-                         "b1da4cf9ea48e02b21df0f8d18b8d3506b2b9fb270cfb9d7f38c7586101b67e0")
+                         "86cc7b19c9d6d4da5b482126aeb30c71295f75367a568bbe2478216cf681eadc")
         u = Uc(UC_ARCH_ARM, UC_MODE_ARM)
         u.mem_map(0x260000, 0x3000000)
         u.mem_write(0x260000, code[0x260000:0x2660000])

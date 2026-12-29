@@ -45,6 +45,22 @@ Golden 1.2.5 adds [**About**](../docs/screenshots/about.png) at the far left of 
 
 Only **Update** in the dialog starts a download. The app checks the file size, digest, package ID and single original signer in private storage. On Android 8 and later the player may need to allow installs from DropMix. The app stages the verified file in an Android install session and asks for confirmation. It discards incomplete files and never uninstalls the existing app. Allow room for both the download and the staged copy.
 
+## Offline collection and player backups
+
+Golden 1.2.6 adds local card collection and portable backups. Both features work offline.
+
+Connect the board and scan physical cards during play or in **Cards → Add to Collection**. Open **Cards → Collection** to check the original playlist counters. Each printed card counts once. Scanning with a swap enabled adds the printed card. Browsing, previewing and loading a mix do not register cards. The original **420** counter covers the standard sets. The backup includes collected special cards as well.
+
+On the home screen, tap **ⓘ → Backup & restore → Back up**. Choose a location outside the app in Android’s file picker. Keep the resulting `.dmgb` file before clearing storage, uninstalling or moving to another phone. It contains the saved mix library, local collection and saved swaps, including disabled pairs and set swaps. It excludes card assets, exported videos, badges, account details and device settings.
+
+To restore, choose **Restore**, pick a trusted backup, review its contents and tap **Restore & close**. Reopen DropMix. This replaces all three categories, including any that were empty in the backup. **Undo last restore** recovers the previous local data using the same confirmation and restart. That recovery copy stays in app storage and is lost on uninstall. Neither operation contacts Google Play or retrieves an old online collection.
+
+### Implementation and checks
+
+- [collection.py](collection.py) reads the Bluetooth reader’s final tag list before swap translation on ARM64 and ARMv7. Only catalog CTIs can move from available to owned. In the private `scan.map`, ownership starts at `0x40008`. The two preceding flags at `0x40005` and `0x40006` request a collection reload and a view refresh. Unity rebuilds its collection from those entries without storing tag serial numbers. The launcher resets transient state on startup and keeps the ownership bytes.
+- [Backups.java](../launcher/Backups.java) uses Android’s document picker. [SaveBackup.java](../launcher/SaveBackup.java) checks the format, version, lengths, catalog, swap rules and SHA-256 checksum before confirmation. It preserves Unity’s `snapshots.dat` byte for byte, up to 16 MiB. A checksum detects corruption but cannot establish who created a file. The app stages the restore privately and applies it during setup before Unity reads any saves.
+- Run the [hardware-free tests](#hardware-free-tests) against the 1.2.6 build. For a board check, enable a swap, scan its first card twice and confirm that only the printed card appears. Scan a stack and reopen the game. Back up the result with a named mix and disabled swap, make changes, restore and check all three after reopening. Repeat with **Undo last restore**.
+
 ## Live card swaps
 
 Golden 1.2 uses [Golden.java](../launcher/Golden.java) to add the [Swaps menu](https://github.com/fawzib/DropMix-Golden/wiki/Card-swaps) to the game window. [Swaps.java](../launcher/Swaps.java) reads all 440 original catalog entries. Pairs and on/off settings live in app preferences. The APK contains no preset pairs.

@@ -60,23 +60,72 @@ public final class Golden extends Application implements Application.ActivityLif
                 prefs.edit().remove("pairs").apply();
             }
             saved = swaps.save();
-            // Recreate the private live view before Unity loads. Saved pairs
-            // live in preferences, independently of this process's mapping.
-            File temp = new File(getNoBackupFilesDir(), "scan.map");
-            if (temp.exists() && !temp.delete()) throw new IOException("Cannot reset scan map");
-            try (RandomAccessFile file = new RandomAccessFile(temp, "rw")) {
+            // Preserve the collection across launches. Only the live header
+            // and two swap banks are transient.
+            File scanMap = new File(getNoBackupFilesDir(), "scan.map");
+            try (RandomAccessFile file = new RandomAccessFile(scanMap, "rw")) {
                 file.setLength(Swaps.SIZE);
                 shared = file.getChannel().map(FileChannel.MapMode.READ_WRITE, 0, Swaps.SIZE);
                 shared.order(ByteOrder.LITTLE_ENDIAN);
             }
+            SaveBackup.initialize(shared, swaps);
             swaps.publish(shared);
-            Os.setenv("GOLDEN_SCAN_MAP", temp.getAbsolutePath(), true);
+            Os.setenv("GOLDEN_SCAN_MAP", scanMap.getAbsolutePath(), true);
             Log.i(TAG, "Loaded " + swaps.cards.size() + " cards, " + swaps.enabledCount()
                     + " enabled of " + swaps.count() + " saved swaps");
         } catch (Exception error) {
             Log.e(TAG, "Cannot initialize swaps", error);
             shared = null;
         }
+    }
+
+    private File mixFile() throws IOException {
+        File directory = getExternalFilesDir(null);
+        if (directory == null || !directory.isDirectory()) throw new IOException("Game storage unavailable.");
+        return new File(directory, "snapshots.dat");
+    }
+
+    SaveBackup capture() throws IOException {
+        return SaveBackup.capture(shared, swaps, mixFile());
+    }
+
+    Swaps catalog() { return swaps; }
+
+    int ownedCount() { return SaveBackup.owned(shared, swaps).size(); }
+
+    File previous() { return new File(getNoBackupFilesDir(), "before-restore"); }
+    private File pending() { return new File(getNoBackupFilesDir(), "restore-pending"); }
+
+    void stage(SaveBackup data) throws IOException {
+        capture().store(previous());
+        data.store(pending());
+    }
+
+    private void apply(SaveBackup data) throws IOException {
+        data.install(mixFile(), shared, swaps);
+        shared.force();
+        saved = swaps.save();
+        if (!prefs.edit().putString("pairs", saved).commit())
+            throw new IOException("Cannot save swaps.");
+    }
+
+    // Prepare's worker runs before Unity loads the mix library. Keep both
+    // full images until the last write commits, including across process death.
+    void restorePending() throws IOException {
+        File file = pending();
+        if (!file.exists()) return;
+        if (shared == null) throw new IOException("Player storage unavailable.");
+        String status;
+        try {
+            apply(SaveBackup.load(file, swaps));
+            status = "Restored your mixes, collection and swaps.";
+        } catch (IOException | RuntimeException failure) {
+            apply(SaveBackup.load(previous(), swaps));
+            status = "Restore failed. Your previous data was recovered.";
+        }
+        if (!file.delete()) throw new IOException("Could not finish restoring player data.");
+        final String message = status;
+        main.post(() -> Toast.makeText(this, message, Toast.LENGTH_LONG).show());
     }
 
     public void onActivityResumed(Activity a) {

@@ -62,6 +62,16 @@ final class About extends FrameLayout {
         place(heading, 80, 2, 1280, 80);
         place(new Golden.HeaderIcon(context, Golden.Icon.BACK, v -> close.run()), 100, 0, 80, 80);
 
+        TextView backup = label("Backup & restore", 26, MINT);
+        backup.setTypeface(MEDIUM);
+        backup.setGravity(Gravity.CENTER);
+        backup.setFocusable(true);
+        backup.setOnClickListener(v -> {
+            close.run();
+            context.startActivity(new Intent(context, Backups.class));
+        });
+        place(backup, 1090, 0, 260, 80);
+
         TextView title = label(accent("DropMix ", "Golden", GOLD, false), 63, INK);
         title.setTypeface(MEDIUM);
         title.setLetterSpacing(-.01f);

@@ -1,6 +1,6 @@
 """Generate the version-21 board edits. Requires keystone-engine 0.9.2.
 
-The app publishes a private shared file (two 65536-entry uint16 banks).
+The app publishes a private shared file (two swap banks and the local collection).
 Map it once while loading the catalog. Translate CTIs on the way into the
 card ID lookup and on the way back out of the reverse lookup. The Bluetooth
 stack must keep original CTIs and GUIDs for comparisons and removal.
@@ -12,6 +12,7 @@ from zipfile import ZipFile
 
 from keystone import Ks, KS_ARCH_ARM, KS_ARCH_ARM64, KS_MODE_ARM
 
+import collection
 from make_patch import APK, BUILD, patch_native
 from tempfile import TemporaryDirectory
 
@@ -44,8 +45,8 @@ open_file:
     mov w20, w0
     mov w4, w0
     mov x0, #0
-    mov x1, #0x40000
-    add x1, x1, #5
+    mov x1, #0x50000
+    add x1, x1, #8
     mov w2, #3
     mov w3, #1
     mov x5, #0
@@ -131,8 +132,8 @@ open_file:
     mov r1, #0
     push {r0, r1}
     mov r0, #0
-    mov r1, #0x40000
-    add r1, r1, #5
+    mov r1, #0x50000
+    add r1, r1, #8
     mov r2, #3
     mov r3, #1
     relative ip 26fa2c
@@ -265,7 +266,7 @@ unknown:
 # are both zero. BoardConnectPanel and FirmwareUpdateDisplay are separate
 # from PopupPanel. Check the actual board and TopMenuBar canvases with
 # Behaviour.get_isActiveAndEnabled. Missing references leave the bar hidden.
-# The last byte follows the 4-byte header and both 0x20000-byte scan banks.
+# The home flag follows the 4-byte header and both 0x20000-byte scan banks.
 HOME64 = """
     adrp x20, #0x2d92000
     ldr x20, [x20, #0x460]
@@ -385,7 +386,7 @@ class Edits:
             # CTIToCardId saves its raw 32-bit argument before any table lookup.
             # Only the local copy changes. Never truncate a generated MixLink CTI.
             assert self.data[lookup:lookup+4] == assemble(True, lookup, "mov w21, w1")
-            get = assemble(True, start + 320, "mov w21, w1\n" + lookup64(21, "ret"))
+            get = assemble(True, start + 320, collection.PRINT64 + lookup64(21, "b #0x16b1d3c"))
             reverse = (0x16b73d0, 0x16b781c)
             item = 0xcbbf44
             self.add(64 + 56 + 40, 8, 8)  # RW memsz
@@ -393,7 +394,7 @@ class Edits:
             start, call, lookup = 0x2651c28, 0x149010c, 0x148a36c
             routine = arm32(start, INIT32)
             assert self.data[lookup:lookup+4] == arm32(lookup, "mov r9, r1")
-            get = arm32(start + 320, "mov r9, r1\n" + lookup32(9, "bx lr"))
+            get = arm32(start + 320, collection.PRINT32 + lookup32(9, "b #0x148a370"))
             reverse = (0x1491934, 0x1491e70)
             item = 0x8dcb88
             self.add(52 + 2 * 32 + 20, 4)
@@ -476,12 +477,23 @@ class Edits:
             code += arm32(home, HOME32 + f"{restore}\nb #{site+4}")
         assert self.data[site:site+4] == assemble(is64, site, restore)
         self.replace(site, 4, assemble(is64, site, f"b #{home}"))
+        def patch(site, before, after):
+            assert self.data[site:site+4] == assemble(is64, site, before), hex(site)
+            self.replace(site, 4, assemble(is64, site, after))
+
+        def hook(site, before, source, branch="b"):
+            nonlocal code
+            address = start + len(code)
+            patch(site, before, f"{branch} #{address}")
+            code += assemble(True, address, source) if is64 else arm32(address, source)
+
+        collection.install(is64, hook, patch)
         assert not any(self.data[start:start + len(code)])
         for offset in ((96, 104) if is64 else (100, 104)):  # RX filesz, memsz
             self.add(offset, len(code) + (4 if is64 else 0), 8 if is64 else 4)
         self.replace(start, len(code), code)
         self.replace(call, 4, assemble(is64, call, f"bl #{start}"))
-        self.replace(lookup, 4, assemble(is64, lookup, f"bl #{start + 320}"))
+        self.replace(lookup, 4, assemble(is64, lookup, f"b #{start + 320}"))
 
         # Golden installs a fixed catalog before Unity starts. Use DropMix's
         # own offline branches just for the automatic card metadata refresh
@@ -500,7 +512,8 @@ class Edits:
         assert (pool, count, styles, flags, base) == (7096, 134, 0, 0, 564)
         names = ("com.hasbro.dropmix.preservation.Golden",
                  "android.permission.REQUEST_INSTALL_PACKAGES",
-                 "com.hasbro.dropmix.preservation.Updater$InstallStatus")
+                 "com.hasbro.dropmix.preservation.Updater$InstallStatus",
+                 "com.hasbro.dropmix.preservation.Backups")
         strings, offsets = bytearray(), bytearray()
         for name in names:
             offsets += struct.pack("<I", pool - base + len(strings))
@@ -520,7 +533,15 @@ class Edits:
             struct.pack_into("<IIIHBBI", node, 36, ns, 3, index, 8, 0, 3, index)
         assert struct.unpack_from("<I", receiver, 60)[0] == 6  # android:exported
         struct.pack_into("<I", receiver, 72, 0)
-        self.replace(app + 216, 0, receiver)
+        # Copy Prepare's landscape and config flags without its launcher
+        # intent filter. Only the running game can open the backup screen.
+        activity = self.data[8704:8840] + self.data[9140:9164]
+        assert struct.unpack_from("<I", activity, 20)[0] == 57
+        assert struct.unpack_from("<I", activity, len(activity)-4)[0] == 57
+        struct.pack_into("<IIIHBBI", activity, 36, ns, 3, count+3, 8, 0, 3, count+3)
+        assert struct.unpack_from("<I", activity, 60)[0] == 6
+        struct.pack_into("<IIIHBBI", activity, 56, ns, 6, 0xffffffff, 8, 0, 18, 0)
+        self.replace(app + 216, 0, receiver + activity)
         self.add(app + 4, 20)
         self.add(app + 28, 1, 2)
         self.replace(app + 36 + 3 * 20, 0, struct.pack("<IIIHBBI", ns, 3, count, 8, 0, 3, count))
@@ -530,7 +551,7 @@ class Edits:
         self.add(28, len(offsets))
         self.add(16, len(names))
         self.add(12, len(offsets) + len(strings))
-        self.add(4, len(offsets) + len(strings) + 20 + len(permission) + len(receiver))
+        self.add(4, len(offsets) + len(strings) + 20 + len(permission) + len(receiver) + len(activity))
 
 
 def export():
@@ -540,10 +561,14 @@ def export():
         for path in NATIVE:
             base.extract(path, tmp)
         patch_native(Path(tmp) / "lib")
-        for name in ["AndroidManifest.xml", *[p for p in NATIVE if p.endswith("libil2cpp.so")]]:
+        metadata = "assets/bin/Data/Managed/Metadata/global-metadata.dat"
+        for name in ["AndroidManifest.xml", metadata, *[p for p in NATIVE if p.endswith("libil2cpp.so")]]:
             if name == "AndroidManifest.xml":
                 edits = Edits(patch.read(name))
                 edits.application()
+            elif name == metadata:
+                edits = Edits(base.read(name))
+                collection.instructions(edits)
             else:
                 edits = Edits((Path(tmp) / name).read_bytes())
                 edits.native("arm64" in name)

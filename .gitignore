@@ -18,6 +18,8 @@
 !/launcher/Library.java
 !/launcher/Golden.java
 !/launcher/About.java
+!/launcher/Backups.java
+!/launcher/SaveBackup.java
 !/launcher/Release.java
 !/launcher/Updater.java
 !/launcher/Swaps.java
@@ -37,12 +39,14 @@
 !/tools/export_release.py
 !/tools/test_unity.py
 !/tools/board.py
+!/tools/collection.py
 !/tools/test_cards.py
 !/tools/test_release.py
 !/tools/test_updates.py
 !/tools/TestSwaps.java
 !/tools/TestUpdates.java
 !/tools/TestLibrary.java
+!/tools/TestBackup.java
 !/tools/README.md
 !/vendor/
 !/vendor/README.md
