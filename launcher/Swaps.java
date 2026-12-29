@@ -9,6 +9,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 public final class Swaps {
     // Unity publishes home bar visibility just past the two scan tables.
     public static final int BANK = 2 * 65536, HOME_BAR = 4 + BANK * 2, OWNED = HOME_BAR + 4, SIZE = OWNED + 65536;
+    static final int STORAGE_REQUEST = HOME_BAR + 3;
     public static final class Card {
         public final int cti, number;
         public final String title, artist, type, power, id, playlist, category, season, search, art, icon;

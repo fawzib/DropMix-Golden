@@ -488,6 +488,31 @@ class Edits:
             code += assemble(True, address, source) if is64 else arm32(address, source)
 
         collection.install(is64, hook, patch)
+        # Menu_CardCacheSettings.ToggleUseSDCard (method index 54133).
+        # Hand off the tap before the legacy recursive mover can delete
+        # individual files. Java confirms and stages a verified switch.
+        # Byte 7 is the last unused byte before the collection table.
+        if is64:
+            hook(0x10ea694, "stp x24, x23, [sp, #-0x40]!", """
+                adrp x8, #0x2d92000
+                ldr x8, [x8, #0x460]
+                cbz x8, done
+                add x8, x8, #0x40000
+                mov w9, #1
+                strb w9, [x8, #7]
+            done:
+                ret
+            """)
+        else:
+            hook(0xd926cc, "push {r4-r9,fp,lr}", """
+                relative r1 2824d08
+                ldr r1, [r1]
+                cmp r1, #0
+                addne r1, r1, #0x40000
+                movne r2, #1
+                strbne r2, [r1, #7]
+                bx lr
+            """)
         assert not any(self.data[start:start + len(code)])
         for offset in ((96, 104) if is64 else (100, 104)):  # RX filesz, memsz
             self.add(offset, len(code) + (4 if is64 else 0), 8 if is64 else 4)

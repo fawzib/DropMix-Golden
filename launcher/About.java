@@ -19,7 +19,8 @@ import static com.hasbro.dropmix.preservation.Golden.MINT;
 final class About extends FrameLayout {
     private static final int MUTED = 0xffceced6;
     private static final Typeface MEDIUM = Typeface.create("sans-serif-medium", Typeface.NORMAL);
-    private final FrameLayout page;
+    private final FrameLayout page, info;
+    private boolean stacked;
 
     private enum Link {
         AUTHOR(accent("Developed by ", "Fawzi", MINT, true), "https://github.com/fawzib"),
@@ -45,8 +46,7 @@ final class About extends FrameLayout {
         super(context);
         setBackgroundColor(Color.BLACK);
         setLayoutDirection(LAYOUT_DIRECTION_LTR);
-        // The mockup has 80 pixels of bleed on each side of Unity's 1280 x 720 area.
-        // Scale the whole page together so touch bounds and the back arrow stay aligned.
+        // Keep the same artwork and controls in both arrangements.
         page = new FrameLayout(context) {
             @Override protected void onDraw(Canvas canvas) { drawBackdrop(canvas); }
         };
@@ -59,8 +59,9 @@ final class About extends FrameLayout {
         heading.setGravity(Gravity.CENTER);
         heading.setLetterSpacing(.14f);
         heading.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
-        place(heading, 80, 2, 1280, 80);
-        place(new Golden.HeaderIcon(context, Golden.Icon.BACK, v -> close.run()), 100, 0, 80, 80);
+        page.addView(heading, new LayoutParams(-1, 80, Gravity.TOP));
+        page.addView(new Golden.HeaderIcon(context, Golden.Icon.BACK, v -> close.run()),
+                new LayoutParams(80, 80, Gravity.TOP | Gravity.LEFT));
 
         TextView backup = label("Backup & restore", 26, MINT);
         backup.setTypeface(MEDIUM);
@@ -70,44 +71,56 @@ final class About extends FrameLayout {
             close.run();
             context.startActivity(new Intent(context, Backups.class));
         });
-        place(backup, 1090, 0, 260, 80);
+        page.addView(backup, new LayoutParams(260, 80, Gravity.TOP | Gravity.RIGHT));
 
+        info = new FrameLayout(context);
+        page.addView(info, new LayoutParams(605, 510, Gravity.TOP | Gravity.LEFT));
         TextView title = label(accent("DropMix ", "Golden", GOLD, false), 63, INK);
         title.setTypeface(MEDIUM);
         title.setLetterSpacing(-.01f);
-        place(title, 706, 150, 605, 69);
+        place(title, 0, 0, 605, 74);
 
         TextView version = label("Version " + BuildConfig.RELEASE_TAG, 28, MUTED);
         float width = version.getPaint().measureText(version.getText().toString());
         if (width > 265) version.setTextScaleX(265 / width);
-        int divider = 706 + Math.round(Math.min(265, width)) + 17;
-        place(version, 706, 218, divider - 706, 69);
+        int divider = Math.round(Math.min(265, width)) + 17;
+        place(version, 0, 68, divider, 69);
         View line = new View(context);
         line.setBackgroundColor(0xff777777);
-        place(line, divider, 233, 1, 35);
+        place(line, divider, 83, 1, 35);
         TextView author = link(Link.AUTHOR);
         author.setContentDescription("Developed by Fawzi. Open GitHub profile");
-        place(author, divider + 17, 218, LayoutParams.WRAP_CONTENT, 69);
+        place(author, divider + 17, 68, LayoutParams.WRAP_CONTENT, 69);
 
-        int top = 298;
+        int top = 148;
         for (Link item : new Link[]{Link.REPO, Link.NOTES, Link.WIKI, Link.COFFEE}) {
-            place(link(item), 706, top, 605, 89);
+            place(link(item), 0, top, 605, 89);
             top += 89;
         }
     }
 
-    @Override protected void onSizeChanged(int w, int h, int oldW, int oldH) {
-        super.onSizeChanged(w, h, oldW, oldH);
-        float scale = Math.min(w / 1280f, h / 720f);
+    @Override protected void onMeasure(int width, int height) {
+        int w = MeasureSpec.getSize(width), h = MeasureSpec.getSize(height);
+        stacked = h > w;
+        // Landscape includes 80 units of artwork bleed on both sides of the game.
+        LayoutParams canvas = (LayoutParams) page.getLayoutParams();
+        canvas.width = stacked ? 720 : 1440;
+        canvas.height = stacked ? 1220 : 720;
+        page.setPadding(stacked ? 10 : 100, 0, stacked ? 10 : 90, 0);
+        LayoutParams block = (LayoutParams) info.getLayoutParams();
+        block.leftMargin = stacked ? 48 : 606;
+        block.topMargin = stacked ? 670 : 150;
+        float scale = Math.min(w / (stacked ? 720f : 1280f), h / (float) canvas.height);
         page.setScaleX(scale);
         page.setScaleY(scale);
+        super.onMeasure(width, height);
     }
 
     private void place(View view, int x, int y, int width, int height) {
         LayoutParams params = new LayoutParams(width, height, Gravity.TOP | Gravity.LEFT);
         params.leftMargin = x;
         params.topMargin = y;
-        page.addView(view, params);
+        info.addView(view, params);
     }
 
     private static CharSequence accent(String prefix, String name, int color, boolean bold) {
@@ -217,7 +230,7 @@ final class About extends FrameLayout {
 
     // Keep the artwork local and resolution-independent. The static page is recorded
     // separately from its buttons, so focus and press changes only redraw the controls.
-    private static void drawBackdrop(Canvas c) {
+    private void drawBackdrop(Canvas c) {
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         Bitmap dots = Bitmap.createBitmap(10, 10, Bitmap.Config.ARGB_8888);
         Canvas tile = new Canvas(dots);
@@ -226,18 +239,19 @@ final class About extends FrameLayout {
         p.setColor(0xff141414);
         tile.drawCircle(7.5f, 7.5f, 2, p);
         p.setShader(new BitmapShader(dots, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT));
-        c.drawRect(0, 0, 1440, 720, p);
+        int width = stacked ? 720 : 1440, height = stacked ? 1220 : 720;
+        c.drawRect(0, 0, width, height, p);
         c.save();
-        c.scale(2, 1);
+        c.scale(width / 720f, height / 720f);
         p.setShader(new RadialGradient(360, 360, 448, new int[]{0, 0xff000000},
                 new float[]{.41f, 1}, Shader.TileMode.CLAMP));
         c.drawRect(0, 0, 720, 720, p);
         c.restore();
         p.setShader(null);
         p.setColor(0xff141414);
-        c.drawRect(80, 0, 1360, 80, p);
+        c.drawRect(stacked ? 0 : 80, 0, stacked ? 720 : 1360, 80, p);
         c.save();
-        c.translate(396, 400);
+        c.translate(stacked ? 360 : 396, stacked ? 384 : 400);
         p.setShader(new RadialGradient(0, 0, 264, 0x38ffc658, 0x00ffc658, Shader.TileMode.CLAMP));
         c.drawCircle(0, 0, 264, p);
         sleeve(c, p, -18, new LinearGradient(-112, -193, 112, 193,

@@ -40,6 +40,7 @@ class CardRuntime:
             "3fe353cae0b87fa76e640cac8bdc261951b630e5375a544f47fffb951120bc99",  # Original
             "5ef96816671c8daa6e903d5d342f763689c821c8c16c5602fffde2066377d654",  # Golden
             "4613b85feaf290b1f4ffbe54449faf82244ba0e10e7ce849c6377619757cf6f7",
+            "6771256e1414cc2eb94ca664abeb8055b9c51b777c4104c504a40a96f8de09bc",
         }:
             raise ValueError("Unexpected DropMix IL2CPP binary")
         self.u = u = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
@@ -412,9 +413,15 @@ class CardTest(unittest.TestCase):
         # the test copy and check that the APK repairs exactly those entries.
         jdk = ROOT / ".cache" / ("java-win" if os.name == "nt" else "java-linux") / "bin"
         with TemporaryDirectory(dir=ROOT / ".cache") as tmp:
-            subprocess.run([jdk / "javac", "-encoding", "UTF-8", "-d", tmp,
-                            ROOT / "launcher/Library.java", ROOT / "tools/TestLibrary.java"], check=True)
-            subprocess.run([jdk / "java", "-cp", tmp, "com.hasbro.dropmix.preservation.TestLibrary",
+            config = Path(tmp) / "BuildConfig.java"
+            config.write_text('package com.hasbro.dropmix.preservation;\n'
+                              'final class BuildConfig { static final String PACK_HASH = "pack-1", RELEASE_TAG = "1"; }\n')
+            stubs = ROOT / "vendor/android-stubs.jar"
+            subprocess.run([jdk / "javac", "-encoding", "UTF-8", "-classpath", stubs, "-d", tmp, config,
+                            ROOT / "launcher/Library.java", ROOT / "launcher/CardStorage.java",
+                            ROOT / "tools/TestLibrary.java", ROOT / "tools/TestStorage.java"], check=True)
+            subprocess.run([jdk / "java", "-cp", tmp + os.pathsep + str(stubs),
+                            "com.hasbro.dropmix.preservation.TestLibrary",
                             LOCAL, tmp], check=True)
 
     def test_audio_cache_and_paths(self):
@@ -443,8 +450,8 @@ class CardTest(unittest.TestCase):
             game.u.hook_add(UC_HOOK_CODE, game.service, begin=pc, end=pc)
         game.put(game.word(0x2C35E30), game.alloc())  # System.IO.Path class
         manager = game.call(0x17A4848, 0)
-        root = "/storage/emulated/0/Android/data/com.hasbro.dropmix/files/CardAssets"
-        game.put(manager + 0x18, game.string(root))
+        roots = ["/storage/" + volume + "/Android/data/com.hasbro.dropmix/files/CardAssets"
+                 for volume in ("emulated/0", "1234-ABCD")]
         base = ROOT / "input/android/data/com.hasbro.dropmix/files/CardAssets/card_audio"
         paths = {p[11:] for p in (ROOT / "builder/cards.txt").read_text().splitlines()
                  if p.startswith("card_audio/")}
@@ -469,8 +476,10 @@ class CardTest(unittest.TestCase):
         for path in indexed:
             if path.endswith(".midisong"):
                 relative = "card_audio/" + path
-                actual = game.call(0x11ABE54, 0, game.string(relative))
-                self.assertEqual(game.text[actual], root + "/" + relative)
+                for root in roots:
+                    game.put(manager + 0x18, game.string(root))
+                    actual = game.call(0x11ABE54, 0, game.string(relative))
+                    self.assertEqual(game.text[actual], root + "/" + relative)
             if path.endswith((".midisong", ".fusion")):
                 refs = re.findall(rb'"([^"\n]*\.(?:mogg|fusion|mid))"', (base / path).read_bytes(), re.I)
                 self.assertTrue(refs, path)
@@ -503,6 +512,26 @@ class CardTest(unittest.TestCase):
             self.assertEqual(cpu.reg_read(pc), site + 4)
             self.assertEqual(seen, [(0, b"G\0\1\0")])
             self.assertEqual(cpu.mem_read(SHARED, 4), b"G\1\1\0")
+
+    def test_storage_switch(self):
+        # Run the actual tap handler. It must hand the request to setup without
+        # entering the legacy file mover or changing collection and UI bytes.
+        with ZipFile(LOCAL) as apk:
+            game = runtime(apk)
+            arm = self.start_arm32(apk.read("lib/armeabi-v7a/libil2cpp.so"))
+        for text in self.tables.values():
+            game.load(text)
+        for cpu, site, lr, pc, mapping, ptr in (
+                (game.u, 0x10EA694, UC_ARM64_REG_LR, UC_ARM64_REG_PC, 0x2D92460, "<Q"),
+                (arm, 0xD926CC, UC_ARM_REG_LR, UC_ARM_REG_PC, 0x2824D08, "<I")):
+            for address in (0, SHARED):
+                cpu.mem_write(mapping, struct.pack(ptr, address))
+                cpu.mem_write(SHARED + 0x40004, b"\1\2\1\0\2\1")
+                cpu.reg_write(lr, RETURN)
+                cpu.emu_start(site, RETURN, count=16)
+                self.assertEqual(cpu.reg_read(pc), RETURN)
+                self.assertEqual(cpu.mem_read(SHARED + 0x40004, 6),
+                                 b"\1\2\1" + bytes([int(bool(address))]) + b"\2\1")
 
     def test_home_header(self):
         # Exercise the real MenuController.Update exit on each architecture.
@@ -776,7 +805,7 @@ class CardTest(unittest.TestCase):
 
     def start_arm32(self, code):
         self.assertEqual(sha256(code).hexdigest(),
-                         "86cc7b19c9d6d4da5b482126aeb30c71295f75367a568bbe2478216cf681eadc")
+                         "06607748432cd30a53dce95709721b0385a11ab98ebc2ff1f534f58167586829")
         u = Uc(UC_ARCH_ARM, UC_MODE_ARM)
         u.mem_map(0x260000, 0x3000000)
         u.mem_write(0x260000, code[0x260000:0x2660000])

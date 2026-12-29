@@ -16,6 +16,7 @@
 !/launcher/
 !/launcher/Prepare.java
 !/launcher/Library.java
+!/launcher/CardStorage.java
 !/launcher/Golden.java
 !/launcher/About.java
 !/launcher/Backups.java
@@ -45,7 +46,9 @@
 !/tools/test_updates.py
 !/tools/TestSwaps.java
 !/tools/TestUpdates.java
+!/tools/TestLayout.java
 !/tools/TestLibrary.java
+!/tools/TestStorage.java
 !/tools/TestBackup.java
 !/tools/README.md
 !/vendor/

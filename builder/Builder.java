@@ -86,10 +86,11 @@ public class Builder {
         Path config = Files.writeString(work.resolve("BuildConfig.java"),
                 "package com.hasbro.dropmix.preservation;\n" +
                 "final class BuildConfig { static final String RELEASE_TAG = \"" + tag + "\"; " +
-                "static final String RELEASE_CERT = \"" + RELEASE_CERT + "\"; }\n", US_ASCII);
+                "static final String RELEASE_CERT = \"" + RELEASE_CERT + "\"; " +
+                "static final String PACK_HASH = \"" + PACK_HASH + "\"; }\n", US_ASCII);
         run(null, "javac", "-encoding", "UTF-8", "--release", "8", "-classpath", stubs,
                 "-d", classes, config.toString(), "launcher/Prepare.java", "launcher/Library.java", "launcher/Swaps.java",
-                "launcher/CardArt.java", "launcher/Golden.java", "launcher/About.java",
+                "launcher/CardArt.java", "launcher/CardStorage.java", "launcher/Golden.java", "launcher/About.java",
                 "launcher/SaveBackup.java", "launcher/Backups.java",
                 "launcher/Release.java", "launcher/Updater.java");
         run(null, "jar", "cf", jar, "-C", classes, ".");

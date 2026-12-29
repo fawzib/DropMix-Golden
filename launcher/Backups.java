@@ -6,6 +6,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.util.TypedValue;
 import android.view.*;
 import android.widget.*;
 import java.io.*;
@@ -33,10 +34,11 @@ public final class Backups extends Activity {
         body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
         body.setGravity(Gravity.CENTER_VERTICAL);
-        int pad = Math.max(dp(24), (getResources().getDisplayMetrics().widthPixels - dp(570)) / 2);
-        body.setPadding(pad, dp(14), pad, dp(14));
+        body.setPadding(dp(20), dp(14), dp(20), dp(14));
         scroll.addView(body, -1, -2);
-        setContentView(scroll);
+        Viewport page = new Viewport(scroll, 610);
+        page.setBackgroundColor(BG);
+        setContentView(page);
 
         LinearLayout title = row();
         HeaderIcon back = new HeaderIcon(this, Icon.BACK, v -> { if (!busy) finish(); });
@@ -69,7 +71,7 @@ public final class Backups extends Activity {
     private TextView label(String s, int size, int color, boolean strong) {
         TextView t = new TextView(this);
         t.setText(s);
-        t.setTextSize(size);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_DIP, size);
         t.setTextColor(color);
         if (strong) t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         return t;
@@ -91,7 +93,8 @@ public final class Backups extends Activity {
         shape.setColor(primary ? MINT : PANEL);
         button.setBackground(shape);
         button.setOnClickListener(v -> { if (!busy) listener.onClick(v); });
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(48), 1);
+        button.setMinHeight(dp(48));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1);
         row.setPadding(0, dp(10), 0, 0);
         if (row.getChildCount() > 0) params.leftMargin = dp(12);
         row.addView(button, params);

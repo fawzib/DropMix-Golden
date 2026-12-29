@@ -23,13 +23,24 @@ The [first-launch screenshots](https://github.com/fawzib/DropMix-Golden/wiki/Ins
 
 | On screen | What the installer does |
 | --- | --- |
-| **Checking game files…** | Checks the expected size of every entry. The first upgrade from the old three-file check verifies existing contents by CRC32. After that, files modified since verification are checked again. Missing and damaged files are restored from the APK. |
+| **Checking game files…** | Checks every entry on the selected volume. A change of release, pack, directory or storage choice triggers a full CRC32 check. Repeat launches recheck changed files and restore missing or damaged entries from the APK. |
 | **Unpacking game data** | Writes the version 21 expansion to the app’s OBB directory. The progress bar counts bytes read from the entire pack. |
 | **Unpacking card art and audio** | Installs 440 art files and 9,497 audio and supporting files in the app’s `CardAssets` directory. Each file, including the expansion, is written to a temporary path and checked for length and CRC32 before being renamed. |
 | **DropMix is ready** | Records completion after all 9,938 files and the pack length pass verification. Starts the game automatically. The ready screen can be brief. |
-| **Setup paused** | Reports the error and offers **Try again**. The next launch keeps files that pass verification and retries the rest. |
+| **Checking duplicate card files** | Compares old copies with the verified library. Only identical files at bundled card paths can be removed. |
+| **Setup paused** | Reports the error and offers **Try again**. If another location is available, **Change storage** lets the player explicitly select it. |
 
 To verify setup, run `adb logcat -d -s DropMixSetup:I` after a clean install and again after reopening the app. Look for `Checked 9938 files, restored 9938 from the APK` on a clean install and `restored 0` on a healthy repeat launch. Repairs give the number of files replaced.
+
+### Card storage in the development build
+
+[CardStorage.java](../launcher/CardStorage.java) imports Unity’s existing `use_external_storage_for_card_cache` setting. Older versions only recorded on or off. The first migration uses the same first mounted removable volume as the game, then remembers its Android app directory. Keep the intended card inserted for that first launch. A missing, read-only or different card pauses setup until the player retries or chooses another location. If Android reports the same path for two cards, the launcher cannot distinguish them by path alone.
+
+**Settings → Card Content → Use SD Card** sends a request through byte `0x40007` in the scan map on both ARM architectures. **Move & close** records the request. The next launch verifies the destination and recovers missing content from the offline pack before committing the choice to Unity. Allow about 600 MB for a new library, plus any space needed to retain local changes. Setup, gameplay and Swaps previews use that same library. The expansion, mixes, swaps, collection and backup state stay in their original locations.
+
+Cleanup compares each old file against the active copy byte for byte and checks its bundled CRC32. It skips unknown paths and differing copies. Setup preserves a conflicting file at an active card path under `CardAssets.recovered` beside the library before repairing it. Interrupted moves and unfinished cleanup can resume on the next launch. With two complete copies, the first check may take several minutes on a slow card.
+
+[TestStorage.java](TestStorage.java) runs with the installer tests. It uses two temporary directories and the actual APK pack to exercise legacy settings, missing or changed media, interrupted setup and cleanup, preference write failures, upgrades, a return to device storage and preservation of unrelated files. For release testing, also update the previous signed APK in place on a disposable emulator with a portable card. Check the selected path, 440 cached cards, Swaps art and player saves before and after a reboot.
 
 ## Header and update checks
 
@@ -110,6 +121,8 @@ uv run --with UnityPy --with unicorn python -m unittest discover -s tools -p "te
 ```
 
 The card tests read `output/DropMix-Golden.apk` by default. Set `GOLDEN_APK` to test another copy. [TestSwaps.java](TestSwaps.java) generates the same live tables used by the menu. It exercises toggling, reloading, removal, reset and 220 simultaneous pairs.
+
+Run `python tools/test_updates.py` to check the launcher layout without an emulator. [TestLayout.java](TestLayout.java) checks the card grid, title space and control sizing at phone and tablet densities. For a visual check, open Swaps with one card selected, resize the window and check that the selection stays visible. Try a long title, compare two cards, then check the set picker, differences and Saved controls.
 
 To exercise [TestUpdates.java](TestUpdates.java), put `adb` on the path and set `GOLDEN_TEST_SERIAL` to a running disposable Android emulator such as `emulator-5592`. Run `python tools/test_updates.py` from the repository root. The test loads a temporary DEX file without installing an APK. It checks the five-second delay, one check per launch, release parsing, download verification, cancellation and reopening after **Later**. It uses local fixtures and leaves the installed game alone.
 

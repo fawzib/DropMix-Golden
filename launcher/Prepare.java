@@ -1,9 +1,11 @@
 package com.hasbro.dropmix.preservation;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.util.Log;
+import android.util.TypedValue;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
@@ -14,11 +16,13 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
 import static com.hasbro.dropmix.preservation.Library.PACK;
 
-public final class Prepare extends Activity implements Library.Listener {
+public final class Prepare extends Activity implements Library.Listener, CardStorage.Volumes {
     private static final String TAG="DropMixSetup";
     private static final ExecutorService QUEUE=Executors.newSingleThreadExecutor();
     private TextView title, subtitle;
-    private Button retry;
+    private Button retry, alternative;
+    private CardStorage storage;
+    private CardStorage.Plan plan;
     private ProgressBar bar;
     private boolean resumed, done;
     private volatile boolean cancelled;
@@ -26,65 +30,123 @@ public final class Prepare extends Activity implements Library.Listener {
     private int dp(int n) { return Math.round(n*getResources().getDisplayMetrics().density); }
     private TextView text(LinearLayout box, int sz, int color, int gap) {
         TextView t=new TextView(this);
-        t.setGravity(Gravity.CENTER); t.setTextSize(sz); t.setTextColor(color);
+        t.setGravity(Gravity.CENTER); t.setTextSize(TypedValue.COMPLEX_UNIT_DIP,sz); t.setTextColor(color);
         t.setPadding(0,dp(gap),0,0); box.addView(t,-1,-2); return t;
     }
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
+        Golden game=(Golden)getApplication();
+        // A launcher tap can reach Prepare while Unity is still alive. Never
+        // change its volume, clean up files or restore player data under it.
+        if(game.running()){
+            finish();
+            return;
+        }
+        storage=new CardStorage(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         LinearLayout box=new LinearLayout(this);
         box.setGravity(Gravity.CENTER); box.setOrientation(LinearLayout.VERTICAL);
         box.setBackgroundColor(0xff111027);
-        box.setPadding(dp(28),dp(8),dp(28),dp(8));
+        box.setPadding(dp(20),dp(8),dp(20),dp(8));
         ImageView icon=new ImageView(this); icon.setImageDrawable(getApplicationInfo().loadIcon(getPackageManager()));
         box.addView(icon,dp(64),dp(64));
         title=text(box,23,0xffffffff,12);
         title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+        bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal){
+            @Override protected void onMeasure(int w,int h){
+                int width=Math.min(dp(340),MeasureSpec.getSize(w));
+                super.onMeasure(MeasureSpec.makeMeasureSpec(width,MeasureSpec.EXACTLY),h);
+            }
+        };
         bar.setProgressTintList(ColorStateList.valueOf(0xff26eadb));
         bar.setProgressBackgroundTintList(ColorStateList.valueOf(0xff39385e));
         bar.setMax(1000);
-        LinearLayout.LayoutParams dim=new LinearLayout.LayoutParams(Math.min(dp(340),getResources().getDisplayMetrics().widthPixels-dp(60)),dp(12));
+        LinearLayout.LayoutParams dim=new LinearLayout.LayoutParams(-1,dp(12));
         dim.topMargin=dp(16); box.addView(bar,dim);
         subtitle=text(box,15,0xffe1e0fd,8);
+        LinearLayout actions=new LinearLayout(this){
+            @Override protected void onMeasure(int w,int h){
+                setOrientation(MeasureSpec.getSize(w)<dp(330)?VERTICAL:HORIZONTAL);
+                super.onMeasure(w,h);
+            }
+        };
+        actions.setGravity(Gravity.CENTER); box.addView(actions,-1,-2);
         retry=new Button(this); retry.setText("Try again");
-        retry.setOnClickListener(v -> begin()); box.addView(retry,-2,-2);
+        retry.setTextSize(TypedValue.COMPLEX_UNIT_DIP,14);
+        retry.setOnClickListener(v -> begin()); actions.addView(retry,-2,-2);
+        alternative=new Button(this);
+        alternative.setTextSize(TypedValue.COMPLEX_UNIT_DIP,14);
+        actions.addView(alternative,-2,-2);
         TextView credit=text(box,14,0xff9feae7,16);
         credit.setText("Packaged by Fawzi");
         credit.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        setContentView(box);
+        ScrollView panel=new ScrollView(this);
+        panel.setFillViewport(true);
+        panel.addView(box,-1,-2);
+        FrameLayout page=new FrameLayout(this);
+        page.setBackgroundColor(0xff111027);
+        FrameLayout.LayoutParams center=new FrameLayout.LayoutParams(-1,-1);
+        center.bottomMargin=dp(30);
+        page.addView(panel,center);
         TextView version=new TextView(this);
         version.setText(BuildConfig.RELEASE_TAG);
         version.setContentDescription("DropMix Golden "+BuildConfig.RELEASE_TAG);
-        version.setTextSize(12);
+        version.setTextSize(TypedValue.COMPLEX_UNIT_DIP,12);
         version.setTextColor(0xffb2bad3);
         FrameLayout.LayoutParams corner=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.RIGHT);
         corner.rightMargin=dp(16);
         corner.bottomMargin=dp(12);
-        addContentView(version,corner);
+        page.addView(version,corner);
+        setContentView(new Golden.Viewport(page));
         screenStarted=SystemClock.uptimeMillis();
         begin();
     }
     private void begin(){
-        retry.setVisibility(View.GONE); bar.setVisibility(View.VISIBLE); bar.setProgress(0);
+        alternative.setVisibility(View.GONE);
+        plan=null;
+        retry.setVisibility(View.GONE); bar.setVisibility(View.VISIBLE); bar.setIndeterminate(false); bar.setProgress(0);
         title.setText("Preparing DropMix"); subtitle.setText("Checking game files…");
         QUEUE.execute(() -> {
             try {
-                install();
-                runOnUiThread(this::ready);
+                if(install())runOnUiThread(this::ready);
             } catch(Exception e){
                 Log.e(TAG,"Setup did not finish",e);
-                runOnUiThread(() -> {
-                    if(cancelled)return;
-                    title.setText("Setup paused"); bar.setVisibility(View.GONE);
-                    subtitle.setText("Check that at least 800 MB is free on this device, then try again.\n"+e.getMessage());
-                    retry.setVisibility(View.VISIBLE);
-                });
+                runOnUiThread(() -> paused(e));
             }
         });
     }
+    private void paused(Exception error){
+        if(cancelled)return;
+        title.setText("Setup paused");
+        bar.setVisibility(View.GONE);
+        boolean sd=storage.wantsSD();
+        subtitle.setText(error.getMessage()+"\nAllow about 600 MB for a new card library.");
+        retry.setVisibility(View.VISIBLE);
+        File card=sd();
+        if(sd || card!=null){
+            alternative.setText("Change storage");
+            alternative.setOnClickListener(v -> {
+                AlertDialog.Builder choice=new AlertDialog.Builder(this,android.R.style.Theme_Material_Dialog_Alert)
+                    .setTitle("Where should DropMix store card content?")
+                    .setMessage("Your saves stay on the device. DropMix will verify the library before removing identical copies.")
+                    .setNegativeButton("Cancel",null);
+                if(sd)choice.setPositiveButton("Use device storage",(d,i) -> choose(null));
+                if(card!=null && (!sd || storage.differentCard(card)))
+                    choice.setNeutralButton("Use this SD card",(d,i) -> choose(card));
+                choice.show();
+            });
+            alternative.setVisibility(View.VISIBLE);
+        }
+    }
+    private void choose(File card){
+        try {
+            storage.request(card);
+            begin();
+        } catch(IOException failure){paused(failure);}
+    }
     private void ready(){
         if(cancelled || isFinishing())return;
+        bar.setIndeterminate(false);
         // A previous Golden install can pass the file checks before the first frame.
         android.content.SharedPreferences prefs=getSharedPreferences("dropmix_setup",MODE_PRIVATE);
         boolean seen=prefs.getBoolean("creditShown",false);
@@ -103,6 +165,9 @@ public final class Prepare extends Activity implements Library.Listener {
     private void proceed(){
         if(!cancelled && resumed && done && !isFinishing()){
             done=false;
+            try {plan.check(primary(),sd());}
+            catch(IOException changed){paused(changed);return;}
+            ((Golden)getApplication()).useCards(plan);
             Intent i=new Intent().setClassName(this,"com.harmonixmusic.dropmix.DropmixActivity");
             i.setAction(Intent.ACTION_MAIN);
             i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
@@ -112,6 +177,18 @@ public final class Prepare extends Activity implements Library.Listener {
         }
     }
     @Override public boolean cancelled(){return cancelled;}
+    @Override public File primary(){return CardStorage.primary(this);}
+    @Override public File sd(){return CardStorage.removable(this);}
+    @Override public void cleaning(int checked){
+        runOnUiThread(() -> {
+            if(cancelled)return;
+            int progress=checked*1000/(Library.FILES-1);
+            subtitle.setText("Checking duplicate card files  ·  "+(progress/10)+"%");
+            bar.setProgress(progress);
+        });
+    }
+    @Override public void cleaned(int count){Log.i(TAG,"Removed "+count+" verified duplicates");}
+    @Override public void cleanupFailed(Exception error){Log.w(TAG,"Deferred duplicate cleanup",error);}
     @Override public void progress(final long pos, final int n, final boolean writing){
         long now=SystemClock.uptimeMillis();
         if(now-tick<150 && pos<PACK)return;
@@ -122,15 +199,16 @@ public final class Prepare extends Activity implements Library.Listener {
             subtitle.setText((!writing?"Checking game files":n==0?"Unpacking game data":"Unpacking card art and audio")+"  ·  "+(pos*100/PACK)+"%");
         });
     }
-    private void install() throws IOException {
-        File ext=getExternalFilesDir(null), obb=getObbDir();
-        if (ext==null || obb==null)throw new IOException("Device storage is unavailable.");
-        File root=new File(ext,"CardAssets");
+    private boolean install() throws IOException {
+        plan=storage.plan(primary(),sd());
+        File obb=getObbDir();
+        if(obb==null)throw new IOException("Device storage is unavailable.");
         try(InputStream pack=getAssets().open("dropmix.pack",android.content.res.AssetManager.ACCESS_RANDOM)){
-            int restored=new Library().install(pack,obb,root,getNoBackupFilesDir(),this);
-            if(restored<0)return;
+            int restored=storage.install(plan,this,pack,obb,getNoBackupFilesDir(),this);
+            if(restored<0)return false;
             ((Golden) getApplication()).restorePending();
             Log.i(TAG,"Checked "+Library.FILES+" files, restored "+restored+" from the APK");
+            return true;
         }
     }
 }
