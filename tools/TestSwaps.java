@@ -38,6 +38,28 @@ public class TestSwaps {
         if (pitched != 326 || dated != 377) throw new AssertionError("Unexpected optional fields");
     }
 
+    static void checkPreview(Swaps.Plan plan, List<Swaps.Card> left, List<Swaps.Card> right) {
+        int pairs = Math.min(left.size(), right.size());
+        for (boolean filtered : new boolean[]{false, true}) {
+            List<Swaps.PreviewRow> rows = plan.preview(filtered);
+            int pos = 0;
+            for (int i = 0; i < pairs; i++) {
+                boolean changed = !plan.left.get(i).warning(plan.right.get(i)).isEmpty();
+                if (filtered && !changed) continue;
+                Swaps.PreviewRow row = rows.get(pos++);
+                if (row.left != plan.left.get(i) || row.right != plan.right.get(i) || row.changed != changed)
+                    throw new AssertionError("Preview differs from the swap");
+            }
+            for (int i = pairs; i < Math.max(left.size(), right.size()); i++) {
+                Swaps.PreviewRow row = rows.get(pos++);
+                if (row.left != (i < left.size() ? left.get(i) : null)
+                        || row.right != (i < right.size() ? right.get(i) : null) || row.changed)
+                    throw new AssertionError("Wrong unpaired card, column or warning at row " + i);
+            }
+            if (pos != rows.size()) throw new AssertionError("Unexpected preview rows");
+        }
+    }
+
     static void setTests(Swaps s) throws IOException {
         int combinations = 0;
         int[] differences = new int[3];
@@ -60,6 +82,7 @@ public class TestSwaps {
                     !new HashSet<>(plan.right).equals(new HashSet<>(to)) ||
                     !plan.skipped.equals(longer.subList(n, longer.size())))
                 throw new AssertionError("Lost or mispaired cards");
+            checkPreview(plan, left.getValue(), right.getValue());
             // Independent upper bound on equal powers, regardless of part or order.
             int equal = 0;
             for (String power : List.of("1", "2", "3")) {
@@ -82,6 +105,7 @@ public class TestSwaps {
             }
             s.add(plan);
             s.restore(s.save());
+            checkPreview(s.plan(plan.id()), left.getValue(), right.getValue());
             Swaps.Plan reverse = s.match(right.getKey(), left.getKey());
             for (int i = 0; i < n; i++)
                 if (s.partner(reverse.left.get(i).cti) != reverse.right.get(i))

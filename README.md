@@ -50,9 +50,9 @@ In [**Saved**](docs/screenshots/saved-swaps.png), tap either card to review the 
 
 ### Swap sets
 
-In **Swaps → Swap sets**, pick two symbols and review the pairs. Golden skips extra cards at the end of the larger set. For example, **Highness** and **Baffler** make 15 pairs and leave Baffler #20 free. One switch in [Saved](https://github.com/fawzib/DropMix-Golden/wiki/Saved-swaps) controls the group.
+In **Swaps → Swap sets**, pick two symbols and review the pairs. Unpaired cards at the end of the larger set keep playing as before. For example, **Highness** and **Baffler** make 15 pairs and leave Baffler #20 free. One switch in [Saved](https://github.com/fawzib/DropMix-Golden/wiki/Saved-swaps) controls the group.
 
-| [Choose sets by symbol](https://github.com/fawzib/DropMix-Golden/wiki/Set-swaps) | [Check which cards are skipped](https://github.com/fawzib/DropMix-Golden/wiki/Set-swaps#when-the-sets-have-different-sizes) |
+| [Choose sets by symbol](https://github.com/fawzib/DropMix-Golden/wiki/Set-swaps) | [Check which cards stay unpaired](https://github.com/fawzib/DropMix-Golden/wiki/Set-swaps#when-the-sets-have-different-sizes) |
 | :---: | :---: |
 | [![Highness selected by its crown beside The Blade’s axe in the set picker](docs/screenshots/set-symbols.png)](docs/screenshots/set-symbols.png) | [![Highness and Baffler comparison showing 15 pairs and Baffler #20 skipped](docs/screenshots/set-baffler.png)](docs/screenshots/set-baffler.png) |
 

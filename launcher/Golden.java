@@ -894,7 +894,11 @@ public final class Golden extends Application implements Application.ActivityLif
             if (dialog != null && dialog.isShowing()) return;
             first = second = null;
             setName = null;
-            dialog = new Dialog(a, android.R.style.Theme_Material_NoActionBar_Fullscreen);
+            dialog = new Dialog(a, android.R.style.Theme_Material_NoActionBar_Fullscreen) {
+                @Override public void onBackPressed() {
+                    if (!goBack()) super.onBackPressed();
+                }
+            };
             LinearLayout root = box(false);
             root.setBackgroundColor(BG);
             root.setPadding(dp(16), dp(8), dp(16), dp(10));
@@ -917,7 +921,7 @@ public final class Golden extends Application implements Application.ActivityLif
             header.setGravity(Gravity.CENTER_VERTICAL);
             grow(header, line("Card swaps", 21, INK, true), 1);
             choose = button("Cards", v -> picker());
-            setTab = button("Swap sets", v -> browseSets(true, null));
+            setTab = button("Swap sets", v -> browseSets(true));
             savedTab = button("", v -> manage());
             header.addView(choose);
             space(header, 6, 0);
@@ -935,14 +939,6 @@ public final class Golden extends Application implements Application.ActivityLif
             pages = new FrameLayout(a);
             pages.addView(root, -1, -1);
             dialog.setContentView(new Viewport(pages));
-            dialog.setOnKeyListener((d, key, event) -> {
-                if (key != KeyEvent.KEYCODE_BACK || setPicker == null && comparison == null) return false;
-                if (event.getAction() == KeyEvent.ACTION_UP) {
-                    if (setPicker != null) setPicker.back();
-                    else closeComparison();
-                }
-                return true;
-            });
             Window w = dialog.getWindow();
             w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
                     | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN);
@@ -965,8 +961,15 @@ public final class Golden extends Application implements Application.ActivityLif
             else picker();
             dialog.show();
         }
+        boolean goBack() {
+            if (setPicker != null) setPicker.back();
+            else if (comparison != null) showComparison(null);
+            else return false;
+            return true;
+        }
         void tab(boolean picking) {
             hideKeyboard();
+            if (setPicker != null) setPicker.close();
             pickingCards = picking;
             comparison = null;
             content.removeAllViews();
@@ -1161,7 +1164,7 @@ public final class Golden extends Application implements Application.ActivityLif
             search.addView(clear);
             grow(filters, search, 1);
             space(filters, 8, 0);
-            setButton = button("", v -> browseSets(false, null));
+            setButton = button("", v -> browseSets(false));
             setButton.setTextColor(MINT);
             size(setButton, 13);
             setButton.setPadding(dp(5), 0, dp(5), 0);
@@ -1401,17 +1404,22 @@ public final class Golden extends Application implements Application.ActivityLif
             symbol.load("@" + front.icon);
             return symbol;
         }
-        void browseSets(boolean whole, Swaps.Card from) {
+        void browseSets(boolean whole) {
+            if (setPicker != null) {
+                setPicker.back();
+                return;
+            }
             hideKeyboard();
-            setPicker = new SetPicker(whole, from);
+            setPicker = new SetPicker(whole);
             pages.getChildAt(0).setVisibility(View.GONE);
             pages.addView(setPicker, -1, -1);
         }
 
-        // Keep the picker and comparison in the same window. Choosing the
-        // first set only changes the heading and the visible tile states.
+        // Keep the grid attached during review so Back restores the filter,
+        // scroll position and first pick, even when opened over another review.
         final class SetPicker extends LinearLayout {
             final boolean whole;
+            final LinearLayout previousComparison = comparison;
             Swaps.Card from;
             int tileHeight;
             final GridView sets = new GridView(a) {
@@ -1425,7 +1433,7 @@ public final class Golden extends Application implements Application.ActivityLif
             final LinearLayout heading = box(true);
             final TextView back = button("Back", v -> back());
 
-            SetPicker(boolean whole, Swaps.Card initial) {
+            SetPicker(boolean whole) {
                 super(a);
                 this.whole = whole;
                 setOrientation(VERTICAL);
@@ -1505,7 +1513,7 @@ public final class Golden extends Application implements Application.ActivityLif
                     chips.addView(chip, -2, -1);
                     space(chips, 6, 0);
                 }
-                selectFirst(initial);
+                selectFirst(null);
                 chips.getChildAt(0).performClick();
             }
 
@@ -1524,14 +1532,14 @@ public final class Golden extends Application implements Application.ActivityLif
             }
             void pick(Swaps.Card card) {
                 if (!whole) filterBy(card.playlist);
+                else if (from == card) selectFirst(null);
                 else if (!swaps.available(card.playlist, from == null ? null : from.playlist)) {
-                    String why = from == card ? "Choose a different set."
-                            : "Remove conflicting swaps in Saved first.";
-                    Toast.makeText(a, why, Toast.LENGTH_SHORT).show();
+                    Toast.makeText(a, "Remove conflicting swaps in Saved first.", Toast.LENGTH_SHORT).show();
                 } else if (from == null) selectFirst(card);
                 else {
                     compareSets(swaps.match(from.playlist, card.playlist), true);
-                    close();
+                    setVisibility(GONE);
+                    pages.getChildAt(0).setVisibility(VISIBLE);
                 }
             }
             void filterBy(String name) {
@@ -1540,7 +1548,11 @@ public final class Golden extends Application implements Application.ActivityLif
                 close();
             }
             void back() {
-                if (from == null) close();
+                if (getVisibility() == GONE) {
+                    showComparison(previousComparison);
+                    pages.getChildAt(0).setVisibility(GONE);
+                    setVisibility(VISIBLE);
+                } else if (from == null) close();
                 else selectFirst(null);
             }
             void close() {
@@ -1773,12 +1785,16 @@ public final class Golden extends Application implements Application.ActivityLif
             return root;
         }
 
-        void beginComparison() {
-            closeComparison();
-            hideKeyboard();
-            for (int i = 0; i < content.getChildCount(); i++) content.getChildAt(i).setVisibility(View.GONE);
-            comparison = box(false);
-            grow(content, comparison, 1);
+        void showComparison(LinearLayout next) {
+            if (comparison != null) content.removeView(comparison);
+            comparison = next;
+            for (int i = 0; i < content.getChildCount(); i++)
+                content.getChildAt(i).setVisibility(next == null ? View.VISIBLE : View.GONE);
+            if (next != null) {
+                hideKeyboard();
+                grow(content, next, 1);
+            }
+            highlight(pickingCards ? choose : savedTab);
         }
         // Artwork always identifies the physical card. The highlighted
         // description previews the replacement in the opposite panel.
@@ -1861,8 +1877,9 @@ public final class Golden extends Application implements Application.ActivityLif
                     apply.setPadding(pad, 0, pad, 0);
                     LayoutParams p = (LayoutParams) hint.getLayoutParams();
                     p.leftMargin = p.rightMargin = narrow ? 0 : dp(136);
-                    p.height = dp(narrow ? 26 : 42);
-                    super.onMeasure(w, MeasureSpec.makeMeasureSpec(dp(narrow ? 68 : 42), MeasureSpec.EXACTLY));
+                    boolean separateHint = narrow && hint.length() > 0;
+                    p.height = dp(separateHint ? 26 : 42);
+                    super.onMeasure(w, MeasureSpec.makeMeasureSpec(dp(separateHint ? 68 : 42), MeasureSpec.EXACTLY));
                 }
             };
             hint.setGravity(Gravity.CENTER);
@@ -1875,7 +1892,7 @@ public final class Golden extends Application implements Application.ActivityLif
         }
 
         void compare(Swaps.Card left, Swaps.Card right, boolean editing) {
-            beginComparison();
+            showComparison(box(false));
             grow(comparison, new Fitted() {
                 @Override View build(int w, int h) {
                     int width = Math.min(dp(1030), w), height = Math.min(dp(680), h);
@@ -1898,12 +1915,12 @@ public final class Golden extends Application implements Application.ActivityLif
                 }
             }, 1);
             space(comparison, 0, 8);
-            TextView back = button(editing ? "Change cards" : "Back to saved", v -> closeComparison());
+            TextView back = button(editing ? "Change cards" : "Back to saved", v -> goBack());
             boolean enabled = swaps.enabled(left.cti);
             TextView hint = label(editing ? "Lift and replace both cards to apply."
                     : enabled ? "On · Cards play as swapped" : "Off · Cards play as printed", 12, MUTED, false);
             TextView apply = button(editing ? "Swap cards" : enabled ? "Turn off" : "Turn on", v -> {
-                closeComparison();
+                showComparison(null);
                 if (editing) {
                     swaps.add(left.cti, right.cti);
                     first = second = null;
@@ -1913,37 +1930,42 @@ public final class Golden extends Application implements Application.ActivityLif
             apply.setMinWidth(dp(122));
             actions(back, hint, apply);
         }
-        void closeComparison() {
-            if (comparison == null) return;
-            content.removeView(comparison);
-            comparison = null;
-            for (int i = 0; i < content.getChildCount(); i++) content.getChildAt(i).setVisibility(View.VISIBLE);
-            highlight(pickingCards ? choose : savedTab);
-        }
 
         // ListView measures rows with an unspecified height. Supply enough
         // height for both entries when they no longer fit side by side.
         View pair(View left, View right, int color, int minWidth, int rowHeight) {
-            TextView arrow = label("⇄", 20, color, true);
+            Space empty = left == null || right == null ? new Space(a) : null;
+            TextView arrow = label(empty == null ? "⇄" : "", 20, color, true);
             arrow.setGravity(Gravity.CENTER);
             LinearLayout row = new LinearLayout(a) {
                 @Override protected void onMeasure(int w, int h) {
                     boolean stack = MeasureSpec.getSize(w) < dp(minWidth);
                     setOrientation(stack ? VERTICAL : HORIZONTAL);
+                    // Reserve the opposite column in landscape, but never a blank row when stacked.
+                    if (empty != null) {
+                        empty.setVisibility(stack ? GONE : INVISIBLE);
+                        arrow.setVisibility(stack ? GONE : INVISIBLE);
+                    }
                     for (int i = 0; i < 3; i++) {
                         LayoutParams p = (LayoutParams) getChildAt(i).getLayoutParams();
                         int size = i == 1 ? dp(stack ? 24 : 34) : 0;
                         p.width = stack ? -1 : size;
-                        p.height = stack ? size : -1;
+                        p.height = stack ? size : empty == null ? -1 : -2;
                     }
                     arrow.setRotation(stack ? 90 : 0);
+                    // A single card measures its own height so its badge can wrap.
                     int height = dp(stack ? 2 * rowHeight + 24 : rowHeight);
-                    super.onMeasure(w, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
+                    super.onMeasure(w, empty == null ? MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY)
+                            : MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED));
                 }
             };
-            grow(row, left, 1);
+            if (empty != null) {
+                row.setMinimumHeight(dp(rowHeight));
+                row.setGravity(Gravity.CENTER_VERTICAL);
+            }
+            grow(row, left == null ? empty : left, 1);
             row.addView(arrow);
-            grow(row, right, 1);
+            grow(row, right == null ? empty : right, 1);
             return row;
         }
         View setSummary(List<Swaps.Card> cards) {
@@ -1978,30 +2000,50 @@ public final class Golden extends Application implements Application.ActivityLif
             return header;
         }
         View matchCard(Swaps.Card card, Swaps.Card partner) {
+            if (card == null) return null;
             LinearLayout row = box(true), text = box(false);
             Cover art = new Cover(a);
             round(art, EDGE, 6);
             art.bind(card);
             row.addView(art, dp(40), dp(40));
             space(row, 8, 0);
-            grow(row, text, 1);
-            text.addView(line("#" + card.number + "  " + card.title, 13, INK, true), -1, dp(19));
+            row.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
+            TextView title = line("#" + card.number + "  " + card.title, 13, INK, true);
+            if (partner == null) {
+                row.setPadding(0, dp(4), 0, dp(4));
+                LinearLayout heading = new LinearLayout(a) {
+                    @Override protected void onMeasure(int w, int h) {
+                        setOrientation(MeasureSpec.getSize(w) < dp(160) ? VERTICAL : HORIZONTAL);
+                        super.onMeasure(w, h);
+                    }
+                };
+                heading.setGravity(Gravity.CENTER_VERTICAL);
+                heading.setBaselineAligned(false);
+                // Only the title may shrink when the label and song name don't fit.
+                heading.addView(title, new LinearLayout.LayoutParams(-2, dp(19), 1));
+                space(heading, 8, 0);
+                TextView badge = line("Unpaired", 11, 0xffc4cbe1, true);
+                badge.setBackground(shape(0xff262d44, 5));
+                badge.setPadding(dp(7), 0, dp(7), 0);
+                heading.addView(badge, -2, dp(18));
+                text.addView(heading, -2, -2);
+            } else text.addView(title, -1, dp(19));
             String caption = card.type + "  ·  Power " + card.power;
             SpannableStringBuilder fields = new SpannableStringBuilder(colorWild(caption));
-            if (!card.type.equals(partner.type))
+            if (partner != null && !card.type.equals(partner.type))
                 fields.setSpan(new UnderlineSpan(), 0, card.type.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            if (card.powerWarning(partner))
+            if (partner != null && card.powerWarning(partner))
                 fields.setSpan(new UnderlineSpan(), caption.indexOf("Power"), caption.length(),
                         Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             TextView part = line("", 12, tint(card), true);
             part.setText(fields);
             text.addView(part, -1, dp(18));
-            row.setContentDescription("Preview " + describe(card));
+            row.setContentDescription("Preview " + describe(card) + (partner == null ? ", unpaired" : ""));
             row.setOnClickListener(v -> preview(card, false));
             return row;
         }
         void compareSets(Swaps.Plan plan, boolean editing) {
-            beginComparison();
+            showComparison(box(false));
             if (editing) highlight(setTab);
             int n = plan.left.size();
             comparison.addView(pair(setSummary(plan.left), setSummary(plan.right), MINT, 468, 55), -1, -2);
@@ -2012,61 +2054,51 @@ public final class Golden extends Application implements Application.ActivityLif
             matches.setDivider(new ColorDrawable(EDGE));
             matches.setDividerHeight(1);
             grow(comparison, matches, 1);
-            ArrayList<Integer> all = new ArrayList<>(), changed = new ArrayList<>();
-            for (int i = 0; i < n; i++) {
-                all.add(i);
-                if (plan.changed(i)) changed.add(i);
-            }
-            String summary = changed.isEmpty() ? (plan.fxPowerChanges == 0
+            List<Swaps.PreviewRow> all = plan.preview(false), changed = plan.preview(true);
+            int changedPairs = changed.size() - plan.skipped.size();
+            String summary = changedPairs == 0 ? (plan.fxPowerChanges == 0
                     ? "All " + n + " pairs match color and power" : "All " + n + " colors match")
                     : plan.colorChanges + " color change" + (plan.colorChanges == 1 ? "" : "s")
                     + (plan.powerChanges == 0 ? "" : "   ·   " + plan.powerChanges + " power change"
                         + (plan.powerChanges == 1 ? "" : "s"));
-            TextView counts = label(changed.isEmpty() ? summary : n + " pairs   ·   " + summary,
-                    12, changed.isEmpty() ? MUTED : GOLD, true);
+            TextView counts = label(changedPairs == 0 ? summary : n + " pairs   ·   " + summary,
+                    12, changedPairs == 0 ? MUTED : GOLD, true);
             status.addView(counts, new LinearLayout.LayoutParams(0, -2, 1));
             CheckBox differences = new CheckBox(a);
             differences.setText("Show differences");
             differences.setButtonTintList(ColorStateList.valueOf(MINT));
             differences.setTextColor(INK);
             size(differences, 12);
-            if (!changed.isEmpty()) status.addView(differences);
+            if (changedPairs > 0) status.addView(differences);
             BaseAdapter adapter = new BaseAdapter() {
-                List<Integer> indices() { return differences.isChecked() ? changed : all; }
-                public int getCount() { return indices().size(); }
-                public Integer getItem(int i) { return indices().get(i); }
+                List<Swaps.PreviewRow> rows() { return differences.isChecked() ? changed : all; }
+                public int getCount() { return rows().size(); }
+                public Swaps.PreviewRow getItem(int i) { return rows().get(i); }
                 public long getItemId(int i) { return i; }
                 public View getView(int i, View old, ViewGroup parent) {
-                    int index = getItem(i);
-                    Swaps.Card left = plan.left.get(index), right = plan.right.get(index);
-                    return pair(matchCard(left, right), matchCard(right, left),
-                            plan.changed(index) ? GOLD : MUTED, 354, 49);
+                    Swaps.PreviewRow row = getItem(i);
+                    return pair(matchCard(row.left, row.right), matchCard(row.right, row.left),
+                            row.changed ? GOLD : MUTED, 354, 49);
                 }
             };
             matches.setAdapter(adapter);
             differences.setOnCheckedChangeListener((v, checked) -> {
-                counts.setText((checked ? "Showing " + changed.size() + " of " + n : n + " pairs") + "   ·   " + summary);
+                counts.setText((checked ? changedPairs + " of " : "") + n + " pairs   ·   " + summary);
                 adapter.notifyDataSetChanged();
                 matches.setSelection(0);
             });
             space(comparison, 0, 6);
-            TextView back = button(editing ? "Change sets" : "Back to saved", v -> {
-                closeComparison();
-                if (editing) browseSets(true, plan.left.get(0));
-            });
+            TextView back = button(editing ? "Change sets" : "Back to saved", v -> goBack());
             boolean enabled = swaps.enabled(plan.id());
-            String note = editing ? (plan.fxPowerChanges > 0 ? "FX use their new powers."
-                    : "Lift and replace cards after changes.")
-                    : enabled ? "On · Sets play as swapped" : "Off · Sets play as printed";
-            if (!plan.skipped.isEmpty()) {
-                Swaps.Card extra = plan.skipped.get(0);
-                note = plan.skipped.size() == 1 ? extra.playlist + " #" + extra.number + " skipped"
-                        : "Last " + plan.skipped.size() + " " + extra.playlist + " cards skipped";
-            }
+            String note;
+            if (!editing) note = enabled ? "On · Sets play as swapped" : "Off · Sets play as printed";
+            else if (!plan.skipped.isEmpty()) note = "";
+            else note = plan.fxPowerChanges > 0 ? "FX use their new powers." : "Lift and replace cards after changes.";
             TextView hint = label(note, 12, MUTED, false);
             TextView apply = button(editing ? "Swap all " + n + " pairs" : enabled ? "Turn off set swap" : "Turn on set swap", v -> {
-                closeComparison();
+                showComparison(null);
                 if (editing) {
+                    setPicker.close();
                     swaps.add(plan);
                     first = second = null;
                 } else swaps.setEnabled(plan.id(), !enabled);

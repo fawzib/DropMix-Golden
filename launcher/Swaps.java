@@ -114,6 +114,18 @@ public final class Swaps {
     private final Map<Integer, Integer> links = new HashMap<>();
     private final Set<Integer> disabled = new HashSet<>();
 
+    /** A missing partner is an empty column in the comparison only. */
+    public static final class PreviewRow {
+        public final Card left, right;
+        public final boolean changed;
+
+        private PreviewRow(Card left, Card right, boolean changed) {
+            this.left = left;
+            this.right = right;
+            this.changed = changed;
+        }
+    }
+
     /** One saved action. Only the paired cards are reserved and published. */
     public static final class Plan {
         public final List<Card> left, right, skipped;
@@ -123,6 +135,20 @@ public final class Swaps {
         public boolean changed(int i) {
             Card a = left.get(i), b = right.get(i);
             return !a.type.equals(b.type) || a.powerWarning(b);
+        }
+        public List<PreviewRow> preview(boolean differencesOnly) {
+            List<PreviewRow> rows = new ArrayList<>();
+            for (int i = 0; i < left.size(); i++) {
+                boolean change = changed(i);
+                if (!differencesOnly || change)
+                    rows.add(new PreviewRow(left.get(i), right.get(i), change));
+            }
+            // Filtering pairs must never hide the cards outside the swap.
+            for (Card card : skipped) {
+                boolean onLeft = card.playlist.equals(left.get(0).playlist);
+                rows.add(new PreviewRow(onLeft ? card : null, onLeft ? null : card, false));
+            }
+            return rows;
         }
         private Plan(List<Card> from, List<Card> to) {
             // Trim in printed order before matching, even when the larger
