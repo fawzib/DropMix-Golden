@@ -13,6 +13,7 @@
 
 - Before finishing a change, check the [live wiki](https://github.com/fawzib/DropMix-Golden/wiki) and README for affected instructions, examples, screenshots and links. Update the pages that need it, including Home and the sidebar when navigation changes.
 - Keep the README short and visual. Show the download, real in-game screenshots, setup steps and update warning. Put detailed guides and reference material in the wiki.
+- Leave version numbers and release history out of README text. Put announcements, bug fixes and performance notes in GitHub Releases. For new features such as backups or automatic update checks, briefly explain how to use them in the relevant README section.
 - Reuse [existing screenshots](docs/screenshots/) in both places. Use relative image paths in the README and raw GitHub URLs pinned to a matching release tag in the wiki. Add descriptive alt text and avoid duplicate image files.
 - The wiki has its own Git repository at `https://github.com/fawzib/DropMix-Golden.wiki.git`. Fetch the latest pages before editing, preserve other contributors’ changes and verify published links and images. A push to `main` does not update the wiki.
 - Keep public instructions aligned with the released APK. After a release, check the version, download links, screenshots and [verification table](https://github.com/fawzib/DropMix-Golden/wiki/Verify-the-APK#check-the-file) against the published GitHub asset.

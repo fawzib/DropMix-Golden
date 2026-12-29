@@ -40,6 +40,7 @@ public final class TestBackup {
         s.add(s.match("Highness", "Dapper"));
         s.setEnabled(s.savedIds().get(0), false);
         s.add(45134, 2084);
+        s.add(s.match("Promo", "Baffler"));
         String pairs = s.save();
         map.put(Swaps.OWNED + 45134, (byte) 2);
         map.put(Swaps.OWNED + 49600, (byte) 2);
@@ -54,9 +55,10 @@ public final class TestBackup {
         empty.install(file, map, s);
         check(s.count() == 0 && !file.exists() && SaveBackup.owned(map, s).isEmpty());
         SaveBackup recovered = SaveBackup.load(backup, s);
-        check(s.count() == 0 && recovered.swapCount == 2);
+        check(s.count() == 0 && recovered.swapCount == 3);
         recovered.install(file, map, s);
-        check(pairs.equals(s.save()) && s.enabledCount() == 1);
+        check(pairs.equals(s.save()) && s.enabledCount() == 2);
+        check(s.reserved("Baffler") == 4 && s.partner(49600).cti == 49784 && !s.used(45835));
         check(Arrays.equals(original, Files.readAllBytes(file.toPath())));
         check(SaveBackup.owned(map, s).equals(Set.of(45134, 49600)));
         byte[] data = Files.readAllBytes(backup.toPath());

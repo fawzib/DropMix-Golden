@@ -21,6 +21,14 @@ public final class TestLayout {
         check(art >= side * .75f - 1 && art <= side + gap, "Distorted cover at " + width);
     }
 
+    private static void sets(int available, int rows, float density) {
+        int height = Math.round(available * density);
+        int tile = Golden.setTileHeight(height, density);
+        int spare = height - tile * rows - (rows - 1) * Math.round(8 * density);
+        check(tile >= Math.round(72 * density), "Set tile too small");
+        check(spare >= 0 && spare < rows, "Partial set row at " + available);
+    }
+
     public static void main(String[] args) {
         check(Golden.Viewport.scale(720, 360, 1) == 1, "Phone baseline");
         check(Golden.Viewport.scale(720, 360, 1.5f) > 1, "Large text");
@@ -32,6 +40,10 @@ public final class TestLayout {
             grid(421, 202, density, 5, 2, 1);
             grid(421, 242, density, 4, 2, 1);
             grid(570, 482, density, 5, 3, 2);
+            sets(180, 2, density);
+            sets(240, 3, density);
+            sets(420, 5, density);
+            sets(480, 6, density);
             Golden.CardSize shortGrid = new Golden.CardSize(Math.round(421 * density),
                     Math.round(180 * density), density);
             check(shortGrid.capacity == 5, "Partly visible second row still needs a scrollbar");

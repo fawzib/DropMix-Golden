@@ -114,9 +114,9 @@ public final class Swaps {
     private final Map<Integer, Integer> links = new HashMap<>();
     private final Set<Integer> disabled = new HashSet<>();
 
-    /** One saved action, either one card pair or a complete two-way set swap. */
+    /** One saved action. Only the paired cards are reserved and published. */
     public static final class Plan {
-        public final List<Card> left, right;
+        public final List<Card> left, right, skipped;
         public final int colorChanges, powerChanges, fxPowerChanges;
         public int id() { return left.get(0).cti; }
         public boolean isSet() { return left.size() > 1; }
@@ -125,23 +125,23 @@ public final class Swaps {
             return !a.type.equals(b.type) || a.powerWarning(b);
         }
         private Plan(List<Card> from, List<Card> to) {
-            left = Collections.unmodifiableList(new ArrayList<>(from));
-            List<Card> matches = new ArrayList<>(Collections.nCopies(from.size(), (Card) null));
-            List<Card> available = new ArrayList<>(to);
-            // Reserve exact matches, then all remaining equal powers. Only
-            // unmatched powers can fall back to part alone (FX in this catalog).
-            // Ties follow the numbers printed within each set.
-            for (int pass = 0; pass < 4; pass++) {
-                for (int i = 0; i < from.size(); i++) {
+            // Trim in printed order before matching, even when the larger
+            // set is chosen first. Baffler's last card is #20, not #16.
+            int count = Math.min(from.size(), to.size());
+            List<Card> longer = from.size() > to.size() ? from : to;
+            skipped = Collections.unmodifiableList(new ArrayList<>(longer.subList(count, longer.size())));
+            left = Collections.unmodifiableList(new ArrayList<>(from.subList(0, count)));
+            List<Card> matches = new ArrayList<>(Collections.nCopies(count, (Card) null));
+            List<Card> available = new ArrayList<>(to.subList(0, count));
+            // Keep FX together where possible. Surplus FX can still pair
+            // with a regular card. Ties follow the printed order.
+            for (int pass = 0; pass < 5; pass++) {
+                for (int i = 0; i < count; i++) {
                     if (matches.get(i) != null) continue;
-                    Card a = from.get(i);
+                    Card a = left.get(i);
                     for (int j = 0; j < available.size(); j++) {
                         Card b = available.get(j);
-                        // Keep both FX slots together for full sets. Individual
-                        // swaps may use any two cards, including a single FX.
-                        if (from.size() > 1 && a.fx() != b.fx()) continue;
-                        int cost = (a.power.equals(b.power) ? 0 : 2) + (a.type.equals(b.type) ? 0 : 1);
-                        if (cost != pass) continue;
+                        if (priority(a, b) != pass) continue;
                         matches.set(i, available.remove(j));
                         break;
                     }
@@ -158,6 +158,14 @@ public final class Swaps {
             colorChanges = colors;
             powerChanges = powers;
             fxPowerChanges = fx;
+        }
+
+        private static int priority(Card a, Card b) {
+            boolean part = a.type.equals(b.type), power = a.power.equals(b.power);
+            if (part && power) return 0;
+            if (a.fx() && b.fx()) return 1;
+            if (power) return 2;
+            return part ? 3 : 4;
         }
     }
 
@@ -245,6 +253,20 @@ public final class Swaps {
         for (Card card : sets.get(name)) if (used(card.cti)) count++;
         return count;
     }
+    // A saved card past the shorter set's end does not participate.
+    public boolean available(String name, String other) {
+        if (other == null) {
+            if (reserved(name) == 0) return true;
+            for (String candidate : sets.keySet())
+                if (available(name, candidate)) return true;
+            return false;
+        }
+        if (name.equals(other)) return false;
+        List<Card> a = sets.get(name), b = sets.get(other);
+        for (int i = 0; i < Math.min(a.size(), b.size()); i++)
+            if (used(a.get(i).cti) || used(b.get(i).cti)) return false;
+        return true;
+    }
     public int count() { return pairs.size(); }
     public int enabledCount() { return count() - disabled.size(); }
     public List<Integer> savedIds() { return new ArrayList<>(pairs.keySet()); }
@@ -264,12 +286,12 @@ public final class Swaps {
     }
     public Plan match(String a, String b) {
         List<Card> from = sets.get(a), to = sets.get(b);
-        if (from == null || to == null || from == to || from.size() != 15 || to.size() != 15)
-            throw new IllegalArgumentException("Choose two different 15-card sets");
+        if (from == null || to == null || from == to || from.isEmpty() || to.isEmpty())
+            throw new IllegalArgumentException("Choose two different sets");
         return new Plan(from, to);
     }
     public void add(Plan plan) {
-        // Validate the entire set before reserving a single card.
+        // Validate every pair before reserving a single card.
         for (int i = 0; i < plan.left.size(); i++) {
             if (used(plan.left.get(i).cti) || used(plan.right.get(i).cti))
                 throw new IllegalArgumentException("Card already saved");

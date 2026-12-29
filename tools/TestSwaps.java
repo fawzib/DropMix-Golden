@@ -42,8 +42,7 @@ public class TestSwaps {
         int combinations = 0;
         int[] differences = new int[3];
         for (var left : s.sets.entrySet()) for (var right : s.sets.entrySet()) {
-            boolean allowed = left.getValue().size() == 15 && right.getValue().size() == 15
-                    && !left.getKey().equals(right.getKey());
+            boolean allowed = !left.getKey().equals(right.getKey());
             Swaps.Plan plan;
             try {
                 plan = s.match(left.getKey(), right.getKey());
@@ -53,42 +52,58 @@ public class TestSwaps {
                 continue;
             }
             combinations++;
-            int colors = left.getValue().get(0).category.equals("Discovery")
-                    == right.getValue().get(0).category.equals("Discovery") ? 0 : 2;
-            if (plan.colorChanges != colors || plan.left.size() != 15 ||
-                    !new HashSet<>(plan.right).equals(new HashSet<>(right.getValue())))
+            int n = Math.min(left.getValue().size(), right.getValue().size());
+            var from = left.getValue().subList(0, n);
+            var to = right.getValue().subList(0, n);
+            var longer = left.getValue().size() > n ? left.getValue() : right.getValue();
+            if (!plan.isSet() || !plan.left.equals(from) || plan.right.size() != n ||
+                    !new HashSet<>(plan.right).equals(new HashSet<>(to)) ||
+                    !plan.skipped.equals(longer.subList(n, longer.size())))
                 throw new AssertionError("Lost or mispaired cards");
             // Independent upper bound on equal powers, regardless of part or order.
             int equal = 0;
             for (String power : List.of("1", "2", "3")) {
-                long a = left.getValue().stream().filter(c -> c.power.equals(power)).count();
-                long b = right.getValue().stream().filter(c -> c.power.equals(power)).count();
+                long a = from.stream().filter(c -> c.power.equals(power)).count();
+                long b = to.stream().filter(c -> c.power.equals(power)).count();
                 long matched = 0;
-                for (int i = 0; i < 15; i++)
+                for (int i = 0; i < n; i++)
                     if (plan.left.get(i).power.equals(power) && plan.right.get(i).power.equals(power)) matched++;
                 if (matched != Math.min(a, b))
                     throw new AssertionError(left.getKey() + " / " + right.getKey() + " missed power " + power);
                 equal += (int) matched;
             }
-            if (plan.powerChanges != 0 || plan.fxPowerChanges != 15 - equal)
+            if (plan.powerChanges + plan.fxPowerChanges != n - equal)
                 throw new AssertionError("Power summary differs");
-            differences[plan.fxPowerChanges]++;
+            if (plan.skipped.isEmpty()) {
+                int colors = from.get(0).category.equals("Discovery") == to.get(0).category.equals("Discovery") ? 0 : 2;
+                if (plan.colorChanges != colors || plan.powerChanges != 0)
+                    throw new AssertionError("Standard set pairing changed");
+                differences[plan.fxPowerChanges]++;
+            }
             s.add(plan);
             s.restore(s.save());
-            for (int i = 0; i < 15; i++) {
+            Swaps.Plan reverse = s.match(right.getKey(), left.getKey());
+            for (int i = 0; i < n; i++)
+                if (s.partner(reverse.left.get(i).cti) != reverse.right.get(i))
+                    throw new AssertionError("Picking sets in reverse changed partners");
+            if (s.reserved(left.getKey()) != n || s.reserved(right.getKey()) != n)
+                throw new AssertionError("Wrong reserved count");
+            for (Swaps.Card extra : plan.skipped)
+                if (s.used(extra.cti)) throw new AssertionError("Reserved skipped card " + extra.id);
+            for (int i = 0; i < n; i++) {
                 Swaps.Card a = plan.left.get(i), b = plan.right.get(i);
                 if (s.partner(a.cti) != b || s.partner(b.cti) != a)
                     throw new AssertionError("Non-reversible set");
-                if (!a.power.equals(b.power) && !("FX".equals(a.type) && "FX".equals(b.type)))
-                    throw new AssertionError("Unexpected power change");
-                if (a.fx() != b.fx() || a.fx() && (plan.changed(i) || !a.warning(b).isEmpty()))
+                if (plan.skipped.isEmpty() && a.fx() != b.fx())
+                    throw new AssertionError("Separated FX cards");
+                if (a.fx() && b.fx() && (plan.changed(i) || !a.warning(b).isEmpty()))
                     throw new AssertionError("FX flagged as a mismatch");
                 if (a.warning(b).isEmpty() == plan.changed(i))
                     throw new AssertionError("Pair warning disagrees with preview");
             }
             s.remove(plan.id());
         }
-        if (combinations != 28 * 27) throw new AssertionError("Incomplete set coverage");
+        if (combinations != 30 * 29) throw new AssertionError("Incomplete set coverage");
         if (!Arrays.equals(differences, new int[]{266, 438, 52}))
             throw new AssertionError("FX distribution changed " + Arrays.toString(differences));
         Swaps.Plan one = s.match("Sweets", "Energy"), two = s.match("Controller", "Dapper");
@@ -120,6 +135,27 @@ public class TestSwaps {
         snapshot(s, "set_undo");
         s.clear();
         snapshot(s, "set_reset");
+
+        Swaps.Plan partial = s.match("Baffler", "Sweets");
+        if (partial.skipped.size() != 1 || partial.skipped.get(0).number != 20)
+            throw new AssertionError("Wrong Baffler card skipped");
+        s.add(45835, 49600); // Baffler #20 can have its own swap.
+        if (!s.available("Baffler", null) || !s.available("Sweets", "Baffler")
+                || s.available("Baffler", "Promo") || s.available("Promo", null))
+            throw new AssertionError("Picker conflicts differ from paired cards");
+        s.add(partial);
+        s.setEnabled(partial.id(), false);
+        s.restore(s.save());
+        if (s.enabled(partial.id()) || s.partner(45835).cti != 49600)
+            throw new AssertionError("Skipped card or set switch lost");
+        s.remove(partial.id());
+        if (s.reserved("Baffler") != 1 || s.partner(45835).cti != 49600)
+            throw new AssertionError("Set removal changed skipped cards");
+        s.clear();
+        s.add(s.match("Promo", "Sweets"));
+        if (!s.save().equals("@49600=58231")) throw new AssertionError("Unexpected Promo match");
+        snapshot(s, "promo_set");
+        s.clear();
     }
 
     public static void main(String[] args) throws Exception {
@@ -204,7 +240,7 @@ public class TestSwaps {
             s.restore(s.save());
             snapshot(s, "full");
             for (String bad : new String[]{"45134=2084,45134=39238", "45134=0", "45134=45134",
-                    "45134=2084,!", "45134=2084,", "!45134=2084,39238=2084", "@49600=58231",
+                    "45134=2084,!", "45134=2084,", "!45134=2084,39238=2084", "@49600=40759",
                     "!@58231=61936,45134=39238", "@40759=61936", "@1=2"}) {
                 try {
                     s.restore(bad);

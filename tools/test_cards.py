@@ -716,12 +716,13 @@ class CardTest(unittest.TestCase):
             controller_dapper = [(f"S01 C{i+46:03}", f"S01 C{j+180:03}") for i, j in
                                  enumerate([1, 3, 4, 5, 2, 6, 7, 8, 11, 9, 10, 12, 13, 14, 15])]
             promo = [("P01 C001", "P01 C004")]
+            promo_set = [(f"P01 C{i:03}", f"S01 C{i:03}") for i in range(1, 5)]
             ids = list(self.original)
             for name, active in (("stock", []), ("bass", [("S01 C013", "S01 C027")]),
                                  ("paired", pairs), ("reopened", pairs),
                                  ("set", sweets_energy), ("two_sets", sweets_energy + controller_dapper + promo),
                                  ("set_off", controller_dapper + promo), ("set_undo", sweets_energy + promo),
-                                 ("set_reset", []),
+                                 ("set_reset", []), ("promo_set", promo_set),
                                  ("off", pairs[1:]), ("off_reopened", pairs[1:]),
                                  ("both_off", []), ("on", pairs[:1]),
                                  ("undo", pairs[1:]), ("reset", []), ("full", list(zip(ids[::2], ids[1::2])))):

@@ -557,6 +557,13 @@ public final class Golden extends Application implements Application.ActivityLif
         }
     }
 
+    // Fit complete rows where possible without shrinking the set symbols.
+    static int setTileHeight(int available, float density) {
+        int gap = Math.round(8 * density), min = Math.round(72 * density);
+        int rows = Math.max(1, (available + gap) / (min + gap));
+        return Math.max(min, Math.min(Math.round(88 * density), (available + gap) / rows - gap));
+    }
+
     private final class Menu {
         final Activity a;
         final float density;
@@ -571,6 +578,8 @@ public final class Golden extends Application implements Application.ActivityLif
         GridView list;
         String setName;
         TextView setButton, step, expandSearch, pickerHint;
+        FrameLayout pages;
+        SetPicker setPicker;
         LinearLayout comparison;
         boolean pickingCards;
         LinearLayout content;
@@ -844,10 +853,15 @@ public final class Golden extends Application implements Application.ActivityLif
             space(root, 0, 8);
             content = box(false);
             grow(root, content, 1);
-            dialog.setContentView(new Viewport(root));
+            pages = new FrameLayout(a);
+            pages.addView(root, -1, -1);
+            dialog.setContentView(new Viewport(pages));
             dialog.setOnKeyListener((d, key, event) -> {
-                if (key != KeyEvent.KEYCODE_BACK || comparison == null) return false;
-                if (event.getAction() == KeyEvent.ACTION_UP) closeComparison();
+                if (key != KeyEvent.KEYCODE_BACK || setPicker == null && comparison == null) return false;
+                if (event.getAction() == KeyEvent.ACTION_UP) {
+                    if (setPicker != null) setPicker.back();
+                    else closeComparison();
+                }
                 return true;
             });
             Window w = dialog.getWindow();
@@ -862,6 +876,8 @@ public final class Golden extends Application implements Application.ActivityLif
                 results = null;
                 list = null;
                 pairs = null;
+                pages = null;
+                setPicker = null;
                 comparison = null;
                 setButton = step = expandSearch = pickerHint = null;
                 savedTab = choose = setTab = commit = null;
@@ -1224,151 +1240,217 @@ public final class Golden extends Application implements Application.ActivityLif
                     dialog.getWindow().getDecorView().getSystemUiVisibility());
             return sheet;
         }
-        Cover symbol(Swaps.Card front) {
+        Cover symbolView(int radius, int inset) {
             Cover symbol = new Cover(a);
-            round(symbol, 0xff000000, 8);
-            symbol.setPadding(dp(4), dp(4), dp(4), dp(4));
+            round(symbol, 0xff000000, radius);
+            int pad = dp(inset);
+            symbol.setPadding(pad, pad, pad, pad);
+            return symbol;
+        }
+        Cover symbol(Swaps.Card front) {
+            Cover symbol = symbolView(8, 4);
             symbol.load("@" + front.icon);
             return symbol;
         }
         void browseSets(boolean whole, Swaps.Card from) {
             hideKeyboard();
-            LinearLayout root = box(false), heading = box(true), buttons = box(true);
-            Dialog sheet = sheet(root);
-            if (from != null) {
-                heading.addView(symbol(from), dp(40), dp(40));
-                space(heading, 10, 0);
-            }
-            String title = !whole ? "Browse sets" : from == null ? "Choose the first set"
-                    : "Swap " + from.playlist + " with…";
-            TextView caption = line(title, 20, INK, true);
-            grow(heading, caption, 1);
-            if (!whole) {
-                TextView all = button("All " + swaps.cards.size() + " cards", v -> {
-                    setName = null;
-                    query.setText("");
-                    sheet.dismiss();
-                });
-                all.setTextColor(MINT);
-                buttons.addView(all);
-            } else if (from != null) {
-                buttons.addView(button("Back", v -> {
-                    sheet.dismiss();
-                    browseSets(true, null);
-                }));
-                sheet.setOnCancelListener(d -> browseSets(true, null));
-            }
-            space(buttons, 10, 0);
-            buttons.addView(button(whole ? "Cancel" : "Back", v -> sheet.dismiss()));
-            LinearLayout header = new LinearLayout(a) {
+            setPicker = new SetPicker(whole, from);
+            pages.getChildAt(0).setVisibility(View.GONE);
+            pages.addView(setPicker, -1, -1);
+        }
+
+        // Keep the picker and comparison in the same window. Choosing the
+        // first set only changes the heading and the visible tile states.
+        final class SetPicker extends LinearLayout {
+            final boolean whole;
+            Swaps.Card from;
+            int tileHeight;
+            final GridView sets = new GridView(a) {
                 @Override protected void onMeasure(int w, int h) {
-                    boolean narrow = MeasureSpec.getSize(w) < dp(430);
-                    boolean stack = narrow && (!whole || from != null);
-                    size(caption, narrow ? 17 : 20);
-                    setOrientation(stack ? VERTICAL : HORIZONTAL);
-                    LayoutParams p = (LayoutParams) heading.getLayoutParams();
-                    p.width = stack ? -1 : 0;
-                    p.weight = stack ? 0 : 1;
+                    tileHeight = setTileHeight(MeasureSpec.getSize(h), density);
                     super.onMeasure(w, h);
                 }
             };
-            header.setGravity(Gravity.RIGHT);
-            header.addView(heading, 0, dp(42));
-            header.addView(buttons, -2, dp(42));
-            root.addView(header, -1, -2);
-            space(root, 0, 8);
-            HorizontalScrollView rail = new HorizontalScrollView(a);
-            LinearLayout chips = box(true);
-            rail.addView(chips, -2, -1);
-            root.addView(rail, -1, dp(38));
-            space(root, 0, 10);
-            GridView sets = new GridView(a);
-            grid(sets);
-            sets.setColumnWidth(dp(222));
-            ArrayList<List<Swaps.Card>> visible = new ArrayList<>();
-            BaseAdapter adapter = new BaseAdapter() {
-                public int getCount() { return visible.size(); }
-                public List<Swaps.Card> getItem(int i) { return visible.get(i); }
-                public long getItemId(int i) { return i; }
-                public View getView(int i, View old, ViewGroup parent) {
-                    List<Swaps.Card> set = getItem(i);
-                    Swaps.Card front = set.get(0);
-                    boolean selected = whole ? front == from : front.playlist.equals(setName);
-                    int used = swaps.reserved(front.playlist);
-                    boolean unavailable = whole && (set.size() != 15 || used > 0);
-                    LinearLayout tile = box(true);
-                    tile.setLayoutParams(new AbsListView.LayoutParams(-1, dp(68)));
-                    tile.setPadding(dp(7), 0, dp(7), 0);
-                    tile.setBackground(shape(selected ? 0xff163d42 : PANEL, 10));
-                    Cover cover = new Cover(a);
-                    round(cover, EDGE, 6);
-                    cover.bind(front);
-                    tile.addView(cover, dp(54), dp(54));
-                    space(tile, 10, 0);
-                    LinearLayout text = box(false);
-                    grow(tile, text, 1);
-                    text.addView(line(front.playlist + (selected ? "  ✓" : ""), 15,
-                            selected ? MINT : INK, true), -1, dp(21));
-                    String series = front.category;
-                    if ("Playlist".equals(series)) series = "Season " + front.season;
-                    String detail = series + "  ·  " + set.size() + " cards";
-                    if (unavailable) detail = set.size() != 15 ? set.size() + " cards · Singles only"
-                            : used + " of 15 in Saved";
-                    text.addView(label(detail, 11, unavailable ? GOLD : MUTED, false), -1, -2);
-                    space(tile, 4, 0);
-                    tile.addView(symbol(front), dp(36), dp(36));
-                    if (unavailable) tile.setAlpha(0.65f);
-                    return tile;
+            final ArrayList<List<Swaps.Card>> visible = new ArrayList<>();
+            final TextView caption = line("", 20, INK, true);
+            final LinearLayout heading = box(true);
+            final TextView back = button("Back", v -> back());
+
+            SetPicker(boolean whole, Swaps.Card initial) {
+                super(a);
+                this.whole = whole;
+                setOrientation(VERTICAL);
+                setBackgroundColor(BG);
+                setPadding(dp(16), dp(10), dp(16), dp(12));
+                grow(heading, caption, 1);
+                LinearLayout buttons = box(true);
+                if (whole) buttons.addView(back);
+                else {
+                    TextView all = button("All " + swaps.cards.size() + " cards", v -> filterBy(null));
+                    all.setTextColor(MINT);
+                    buttons.addView(all);
                 }
-            };
-            sets.setAdapter(adapter);
-            sets.setOnItemClickListener((parent, v, pos, id) -> {
-                List<Swaps.Card> set = visible.get(pos);
-                Swaps.Card front = set.get(0);
-                if (whole && (set.size() != 15 || swaps.reserved(front.playlist) > 0 || from == front)) {
-                    String why = set.size() != 15 ? "Only 15-card sets can swap as a group."
-                            : from == front ? "Choose a different set."
-                            : "Remove this set’s existing swaps in Saved first.";
-                    Toast.makeText(a, why, Toast.LENGTH_SHORT).show();
-                    return;
-                }
-                sheet.dismiss();
-                if (!whole) {
-                    setName = front.playlist;
-                    query.setText("");
-                } else if (from == null) browseSets(true, front);
-                else compareSets(swaps.match(from.playlist, front.playlist), true);
-            });
-            grow(root, sets, 1);
-            for (String group : new String[]{"All sets", "Starter", "Playlist", "Discovery",
-                    "Season 1", "Season 2", "Special"}) {
-                TextView chip = button(group, v -> {
-                    for (int i = 0; i < chips.getChildCount(); i++) {
-                        View child = chips.getChildAt(i);
-                        if (!(child instanceof TextView)) continue;
-                        child.setBackground(shape(child == v ? MINT : PANEL, 18));
-                        ((TextView) child).setTextColor(child == v ? BG : MUTED);
+                space(buttons, 10, 0);
+                buttons.addView(button(whole ? "Cancel" : "Back", v -> close()));
+                LinearLayout header = new LinearLayout(a) {
+                    @Override protected void onMeasure(int w, int h) {
+                        boolean narrow = MeasureSpec.getSize(w) < dp(430);
+                        size(caption, narrow ? 17 : 20);
+                        setOrientation(narrow ? VERTICAL : HORIZONTAL);
+                        LayoutParams p = (LayoutParams) heading.getLayoutParams();
+                        p.width = narrow ? -1 : 0;
+                        p.weight = narrow ? 0 : 1;
+                        super.onMeasure(w, h);
                     }
-                    visible.clear();
-                    for (List<Swaps.Card> set : swaps.sets.values()) {
-                        for (Swaps.Card c : set) {
-                            if (group.equals("All sets") || group.equals("Season " + c.season)
-                                    || group.equals(c.category) || (group.equals("Special") && c.category.equals("Promo"))) {
-                                visible.add(set);
-                                break;
+                };
+                header.setGravity(Gravity.RIGHT);
+                header.addView(heading, 0, dp(42));
+                header.addView(buttons, -2, dp(42));
+                addView(header, -1, -2);
+                space(this, 0, 8);
+                HorizontalScrollView rail = new HorizontalScrollView(a);
+                LinearLayout chips = box(true);
+                rail.addView(chips, -2, -1);
+                addView(rail, -1, dp(38));
+                space(this, 0, 10);
+                grid(sets);
+                sets.setColumnWidth(dp(222));
+                BaseAdapter adapter = new BaseAdapter() {
+                    public int getCount() { return visible.size(); }
+                    public List<Swaps.Card> getItem(int i) { return visible.get(i); }
+                    public long getItemId(int i) { return i; }
+                    public View getView(int i, View old, ViewGroup parent) {
+                        SetTile tile = old == null ? new SetTile() : (SetTile) old;
+                        tile.setLayoutParams(new AbsListView.LayoutParams(-1, tileHeight));
+                        tile.bind(getItem(i));
+                        return tile;
+                    }
+                };
+                sets.setAdapter(adapter);
+                sets.setOnItemClickListener((parent, v, pos, id) -> pick(visible.get(pos).get(0)));
+                grow(this, sets, 1);
+                for (String group : new String[]{"All sets", "Starter", "Playlist", "Discovery",
+                        "Season 1", "Season 2", "Special"}) {
+                    TextView chip = button(group, v -> {
+                        for (int i = 0; i < chips.getChildCount(); i++) {
+                            View child = chips.getChildAt(i);
+                            if (!(child instanceof TextView)) continue;
+                            child.setBackground(shape(child == v ? MINT : PANEL, 18));
+                            ((TextView) child).setTextColor(child == v ? BG : MUTED);
+                        }
+                        visible.clear();
+                        for (List<Swaps.Card> set : swaps.sets.values()) {
+                            for (Swaps.Card c : set) {
+                                if (group.equals("All sets") || group.equals("Season " + c.season)
+                                        || group.equals(c.category) || (group.equals("Special") && c.category.equals("Promo"))) {
+                                    visible.add(set);
+                                    break;
+                                }
                             }
                         }
-                    }
-                    adapter.notifyDataSetChanged();
-                    sets.setSelection(0);
-                });
-                size(chip, 13);
-                chip.setPadding(dp(9), 0, dp(9), 0);
-                chips.addView(chip, -2, -1);
-                space(chips, 6, 0);
+                        adapter.notifyDataSetChanged();
+                        sets.setSelection(0);
+                    });
+                    size(chip, 13);
+                    chip.setPadding(dp(9), 0, dp(9), 0);
+                    chips.addView(chip, -2, -1);
+                    space(chips, 6, 0);
+                }
+                selectFirst(initial);
+                chips.getChildAt(0).performClick();
             }
-            chips.getChildAt(0).performClick();
-            sheet.show();
+
+            void selectFirst(Swaps.Card card) {
+                from = card;
+                back.setVisibility(card == null ? GONE : VISIBLE);
+                caption.setText(!whole ? "Browse sets" : card == null ? "Choose the first set"
+                        : "Swap " + card.playlist + " with…");
+                if (heading.getChildCount() > 1) heading.removeViewAt(0);
+                if (card != null) {
+                    LayoutParams p = new LayoutParams(dp(40), dp(40));
+                    p.rightMargin = dp(10);
+                    heading.addView(symbol(card), 0, p);
+                }
+                for (int i = 0; i < sets.getChildCount(); i++) ((SetTile) sets.getChildAt(i)).update();
+            }
+            void pick(Swaps.Card card) {
+                if (!whole) filterBy(card.playlist);
+                else if (!swaps.available(card.playlist, from == null ? null : from.playlist)) {
+                    String why = from == card ? "Choose a different set."
+                            : "Remove conflicting swaps in Saved first.";
+                    Toast.makeText(a, why, Toast.LENGTH_SHORT).show();
+                } else if (from == null) selectFirst(card);
+                else {
+                    compareSets(swaps.match(from.playlist, card.playlist), true);
+                    close();
+                }
+            }
+            void filterBy(String name) {
+                setName = name;
+                query.setText("");
+                close();
+            }
+            void back() {
+                if (from == null) close();
+                else selectFirst(null);
+            }
+            void close() {
+                pages.removeView(this);
+                pages.getChildAt(0).setVisibility(VISIBLE);
+                setPicker = null;
+            }
+
+            final class SetTile extends LinearLayout {
+                final Cover mark = symbolView(12, 6);
+                final TextView name = line("", 17, INK, true), detail = line("", 12, MUTED, false);
+                final TextView check = line("✓", 15, BG, true);
+                List<Swaps.Card> cards;
+
+                SetTile() {
+                    super(a);
+                    setGravity(Gravity.CENTER_VERTICAL);
+                    setPadding(dp(10), 0, dp(12), 0);
+                    addView(mark, dp(56), dp(56));
+                    space(this, 12, 0);
+                    LinearLayout labels = box(false);
+                    grow(this, labels, 1);
+                    labels.addView(name, -1, dp(24));
+                    labels.addView(detail, -1, dp(20));
+                    check.setGravity(Gravity.CENTER);
+                    check.setBackground(shape(MINT, 11));
+                    addView(check, dp(22), dp(22));
+                }
+                void bind(List<Swaps.Card> set) {
+                    if (cards != set) {
+                        cards = set;
+                        mark.load("@" + set.get(0).icon);
+                        name.setText(set.get(0).playlist);
+                    }
+                    update();
+                }
+                void update() {
+                    Swaps.Card front = cards.get(0);
+                    boolean selected = whole ? front == from : front.playlist.equals(setName);
+                    boolean blocked = whole && !selected &&
+                            !swaps.available(front.playlist, from == null ? null : from.playlist);
+                    GradientDrawable panel = shape(selected ? 0xff163d42 : PANEL, 14);
+                    panel.setStroke(dp(selected ? 2 : 1), selected ? MINT : EDGE);
+                    setBackground(panel);
+                    setAlpha(blocked ? .65f : 1);
+                    check.setVisibility(selected ? VISIBLE : GONE);
+                    name.setTextColor(selected ? MINT : INK);
+                    String series = "Playlist".equals(front.category) ? "Season " + front.season : front.category;
+                    if ("Promo".equals(series)) series = "Special";
+                    String info = series + "  ·  " + cards.size() + " cards";
+                    if (blocked) {
+                        int used = swaps.reserved(front.playlist);
+                        info = used > 0 ? used + " of " + cards.size() + " in Saved" : "Swap conflict";
+                    }
+                    detail.setText(info);
+                    detail.setTextColor(blocked ? GOLD : MUTED);
+                    setContentDescription(front.playlist + ", " + info + (selected ? ", selected" : ""));
+                }
+            }
         }
 
         void enlarge(Swaps.Card card) {
@@ -1560,7 +1642,11 @@ public final class Golden extends Application implements Application.ActivityLif
             grow(row, text, 1);
             if (plan.isSet()) {
                 text.addView(line(card.playlist, 15, INK, true), -1, dp(21));
-                text.addView(line("Full set  ·  15 pairs", 11, MINT, false), -1, dp(18));
+                int count = plan.left.size();
+                int skipped = swaps.sets.get(card.playlist).size() - count;
+                String info = skipped == 0 ? "Full set  ·  " + count + " pairs"
+                        : count + " pairs  ·  " + skipped + " skipped";
+                text.addView(line(info, 11, MINT, false), -1, dp(18));
                 row.setOnClickListener(v -> compareSets(plan, false));
             } else {
                 text.addView(line(card.title, 14, INK, true), -1, dp(19));
@@ -1751,7 +1837,10 @@ public final class Golden extends Application implements Application.ActivityLif
             header.addView(symbol(firstCard), dp(43), dp(43));
             space(header, 8, 0);
             grow(header, text, 1);
-            text.addView(line(firstCard.playlist + "  ·  " + firstCard.category, 14, INK, true), -1, dp(19));
+            int total = swaps.sets.get(firstCard.playlist).size();
+            String detail = cards.size() < total ? cards.size() + " of " + total + " cards"
+                    : firstCard.playlist.equals(firstCard.category) ? total + " cards" : firstCard.category;
+            text.addView(line(firstCard.playlist + "  ·  " + detail, 14, INK, true), -1, dp(19));
             String[] types = {"Lead", "Loop", "Beat", "Bass", "Wild", "FX"};
             String[] names = {"yellow", "red", "blue", "green", "Wild", "FX"};
             for (int i = 0; i < types.length; i += 3) {
@@ -1797,6 +1886,7 @@ public final class Golden extends Application implements Application.ActivityLif
         void compareSets(Swaps.Plan plan, boolean editing) {
             beginComparison();
             if (editing) highlight(setTab);
+            int n = plan.left.size();
             comparison.addView(pair(setSummary(plan.left), setSummary(plan.right), MINT, 468, 55), -1, -2);
             LinearLayout status = box(true);
             status.setMinimumHeight(dp(37));
@@ -1806,16 +1896,16 @@ public final class Golden extends Application implements Application.ActivityLif
             matches.setDividerHeight(1);
             grow(comparison, matches, 1);
             ArrayList<Integer> all = new ArrayList<>(), changed = new ArrayList<>();
-            for (int i = 0; i < plan.left.size(); i++) {
+            for (int i = 0; i < n; i++) {
                 all.add(i);
                 if (plan.changed(i)) changed.add(i);
             }
             String summary = changed.isEmpty() ? (plan.fxPowerChanges == 0
-                    ? "All 15 pairs match color and power" : "All 15 colors match")
+                    ? "All " + n + " pairs match color and power" : "All " + n + " colors match")
                     : plan.colorChanges + " color change" + (plan.colorChanges == 1 ? "" : "s")
                     + (plan.powerChanges == 0 ? "" : "   ·   " + plan.powerChanges + " power change"
                         + (plan.powerChanges == 1 ? "" : "s"));
-            TextView counts = label(changed.isEmpty() ? summary : "15 pairs   ·   " + summary,
+            TextView counts = label(changed.isEmpty() ? summary : n + " pairs   ·   " + summary,
                     12, changed.isEmpty() ? MUTED : GOLD, true);
             status.addView(counts, new LinearLayout.LayoutParams(0, -2, 1));
             CheckBox differences = new CheckBox(a);
@@ -1838,7 +1928,7 @@ public final class Golden extends Application implements Application.ActivityLif
             };
             matches.setAdapter(adapter);
             differences.setOnCheckedChangeListener((v, checked) -> {
-                counts.setText((checked ? "Showing " + changed.size() + " of 15" : "15 pairs") + "   ·   " + summary);
+                counts.setText((checked ? "Showing " + changed.size() + " of " + n : n + " pairs") + "   ·   " + summary);
                 adapter.notifyDataSetChanged();
                 matches.setSelection(0);
             });
@@ -1848,10 +1938,16 @@ public final class Golden extends Application implements Application.ActivityLif
                 if (editing) browseSets(true, plan.left.get(0));
             });
             boolean enabled = swaps.enabled(plan.id());
-            TextView hint = label(editing ? (plan.fxPowerChanges > 0 ? "FX use their new powers."
+            String note = editing ? (plan.fxPowerChanges > 0 ? "FX use their new powers."
                     : "Lift and replace cards after changes.")
-                    : enabled ? "On · Sets play as swapped" : "Off · Sets play as printed", 12, MUTED, false);
-            TextView apply = button(editing ? "Swap all 15 pairs" : enabled ? "Turn off set swap" : "Turn on set swap", v -> {
+                    : enabled ? "On · Sets play as swapped" : "Off · Sets play as printed";
+            if (!plan.skipped.isEmpty()) {
+                Swaps.Card extra = plan.skipped.get(0);
+                note = plan.skipped.size() == 1 ? extra.playlist + " #" + extra.number + " skipped"
+                        : "Last " + plan.skipped.size() + " " + extra.playlist + " cards skipped";
+            }
+            TextView hint = label(note, 12, MUTED, false);
+            TextView apply = button(editing ? "Swap all " + n + " pairs" : enabled ? "Turn off set swap" : "Turn on set swap", v -> {
                 closeComparison();
                 if (editing) {
                     swaps.add(plan);
@@ -1947,7 +2043,8 @@ public final class Golden extends Application implements Application.ActivityLif
                         }
                         new AlertDialog.Builder(a)
                                 .setTitle("Remove " + left.playlist + " ⇄ " + right.playlist + "?")
-                                .setMessage("This deletes all 15 pairs. To keep them for later, switch the set off instead.")
+                                .setMessage("This deletes all " + plan.left.size()
+                                        + " pairs. To keep them for later, switch the set off instead.")
                                 .setNegativeButton("Cancel", null)
                                 .setPositiveButton("Remove", (d, which) -> { swaps.remove(id); save(); }).show();
                     }));

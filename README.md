@@ -11,20 +11,18 @@ Play **DropMix on modern Android**. One APK includes the expansion, artwork and 
 
 [![DropMix Golden card browser with Chandelier selected from the Sweets set](docs/screenshots/first-pick.png)](https://github.com/fawzib/DropMix-Golden/wiki/Card-library)
 
-**New in [1.2.8](https://github.com/fawzib/DropMix-Golden/releases/tag/1.2.8)** · DropMix opens faster by reusing your verified library on the device or [SD card](https://github.com/fawzib/DropMix-Golden/wiki/Install-and-update#sd-card-storage). The Swaps grid keeps your place as artwork loads.
-
 ## Install and play
 
-**Keep DropMix installed when updating** to preserve your mixes, collection and swaps. If you use an SD card, keep it inserted. For a personal or test copy, [check the original signer first](https://github.com/fawzib/DropMix-Golden/wiki/Install-and-update#choose-the-right-update).
+**Keep DropMix installed when updating** to preserve your mixes, collection and swaps. If you [store artwork and audio on an SD card](https://github.com/fawzib/DropMix-Golden/wiki/Install-and-update#sd-card-storage), keep it inserted. For a personal or test copy, [check the original signer first](https://github.com/fawzib/DropMix-Golden/wiki/Install-and-update#choose-the-right-update).
 
 1. Leave **3 GB free**, open `DropMix-Golden.apk` and follow Android’s prompts.
 2. Launch **DropMix** and let [setup](https://github.com/fawzib/DropMix-Golden/wiki/Install-and-update#first-launch) finish. On the home screen, tap the two arrows beside **Help** to open **Swaps** and browse cards without a board.
 
 ### Automatic update checks
 
-Starting with **1.2.3**, Golden checks GitHub once per launch. If a newer release is available, tap the **mint download arrow** to the left of **Swaps** to [review the version and size](https://github.com/fawzib/DropMix-Golden/wiki/Install-and-update#update-from-the-game). Choose **Update** to download it, then confirm in Android. Choose **Later** to keep playing.
+Golden checks for updates when you open the game. If the [download arrow](https://github.com/fawzib/DropMix-Golden/wiki/Install-and-update#update-from-the-game) appears beside **Swaps**, tap it, choose **Update** and confirm in Android.
 
-To update manually from any GitHub release, including **1.2.2 and earlier**, open the [latest APK](https://github.com/fawzib/DropMix-Golden/releases/latest/download/DropMix-Golden.apk) and choose **Update**.
+To update manually, open the [latest APK](https://github.com/fawzib/DropMix-Golden/releases/latest/download/DropMix-Golden.apk) and tap **Update**.
 
 ### Offline collection and backups
 
@@ -34,7 +32,7 @@ Tap **ⓘ → Backup & restore → Back up** to save mixes, collected cards and 
 
 | [Find Backup & restore in About](https://github.com/fawzib/DropMix-Golden/wiki/Install-and-update#check-your-golden-version) | [Move your saves to another device](https://github.com/fawzib/DropMix-Golden/wiki/Collection-and-backups) |
 | :---: | :---: |
-| [![About DropMix Golden 1.2.8 with Backup & restore in the top right](docs/screenshots/about.png)](docs/screenshots/about.png) | [![Backup and restore screen with collected cards, saved swaps and file actions](docs/screenshots/backup-restore.png)](docs/screenshots/backup-restore.png) |
+| [![DropMix Golden About screen with Backup & restore in the top right](docs/screenshots/about.png)](docs/screenshots/about.png) | [![Backup and restore screen with collected cards, saved swaps and file actions](docs/screenshots/backup-restore.png)](docs/screenshots/backup-restore.png) |
 
 ### Board pairing
 
@@ -42,13 +40,15 @@ To play with physical cards, enable Bluetooth and location. Allow location **whi
 
 ## In-game card swaps
 
-Choose two cards in **Swaps → Cards**, check **Plays as** and tap **Swap cards**. Lift and replace the cards to apply the swap. Switch it off in [Saved](https://github.com/fawzib/DropMix-Golden/wiki/Saved-swaps) to play as printed.
+Choose two cards in **Swaps → Cards**, check **Plays as** and tap **Swap cards**. For sets, open **Swap sets**, choose two sets and review the pairs. Any cards marked as skipped stay out of the swap.
+
+Lift and replace the cards to apply the swap. Switch it off in [Saved](https://github.com/fawzib/DropMix-Golden/wiki/Saved-swaps) to play as printed.
 
 | [Preview a card](https://github.com/fawzib/DropMix-Golden/wiki/Card-library#preview-a-card) | [Compare songs and powers](https://github.com/fawzib/DropMix-Golden/wiki/Card-swaps#read-the-comparison) |
 | :---: | :---: |
 | [![24K Magic Wild card with instruments, key and tempo](docs/screenshots/card-preview-wild.png)](docs/screenshots/card-preview-wild.png) | [![Chandelier and La Mordidita trading colors and scoring powers](docs/screenshots/before-after.png)](docs/screenshots/before-after.png) |
-| **[Swap whole sets](https://github.com/fawzib/DropMix-Golden/wiki/Set-swaps)** | **[See what plays](https://github.com/fawzib/DropMix-Golden/wiki/Card-swaps#card-information)** |
-| [![Set picker with covers and symbols for Highness, The Blade and other sets](docs/screenshots/set-symbols.png)](docs/screenshots/set-symbols.png) | [![Card Information showing Scream and Shout after a simulated scan](docs/screenshots/card-information.png)](docs/screenshots/card-information.png) |
+| **[Compare and swap sets](https://github.com/fawzib/DropMix-Golden/wiki/Set-swaps)** | **[See what plays](https://github.com/fawzib/DropMix-Golden/wiki/Card-swaps#card-information)** |
+| [![Set picker showing the Highness crown and The Blade axe](docs/screenshots/set-symbols.png)](docs/screenshots/set-symbols.png) | [![Card Information showing Scream and Shout after a simulated scan](docs/screenshots/card-information.png)](docs/screenshots/card-information.png) |
 
 Screenshots are from an Android emulator. [Card scanning and audio on a physical board](https://github.com/fawzib/DropMix-Golden/wiki/Board-pairing#test-a-swap-in-freestyle) still need confirmation.
 
