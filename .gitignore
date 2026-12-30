@@ -92,6 +92,9 @@
 !/tools/pr03_pipeline.py
 !/tools/pr03_converter.py
 !/tools/test_pr03_pipeline.py
+!/tools/build_layout.ps1
+!/tools/pr03_layout.py
+!/tools/test_pr03_layout.py
 
 # Future variants contain only reviewed, source-level replacements.
 !/firmware/custom/

@@ -51,7 +51,31 @@ Use the names in the [function manifest](../../../tools/pr03_functions.sha256). 
 .\tools\build_firmware.ps1 -Mode Custom -Variant $variant -CheckOnly
 ```
 
-The [pipeline](../../../tools/pr03_pipeline.py) compiles the candidate in a temporary source tree with the same GCC flags, ABI transformations, fixed-address linker, peripheral compilers and XUV conversion. Custom requires a nonempty exact match between the declared and actual changed functions. The five non-program regions must remain byte-identical. The [SDK adapter](../../../tools/pr03_converter.py) regenerates the control tags for the changed data. It checks every address and word against the link and restores the canonical file layout. A future layout change will need a separate review of placement, jump tables and size constraints. This driver supports only the current function boundaries, SDK addresses, 12 switch tables and region sizes.
+The [pipeline](../../../tools/pr03_pipeline.py) compiles the candidate in a temporary source tree with the same GCC flags, ABI transformations, fixed-address linker, peripheral compilers and XUV conversion. Custom requires a nonempty exact match between the declared and actual changed functions. The five non-program regions must remain byte-identical. The [SDK adapter](../../../tools/pr03_converter.py) regenerates the control tags for the changed data. It checks every address and word against the link and restores the canonical file layout. This driver keeps all original function boundaries, SDK addresses, 12 switch tables and region sizes.
+
+## New or larger XAP functions
+
+Use [build_layout.ps1](../../../tools/build_layout.ps1) when a change needs more room than its original XAP function. It runs the locked stock build first and reuses the verified compiler settings, ABI passes, switch checks and SDK packager. It uses the default local toolchain and profile paths listed below. Keep fixed-size edits and 8051 work on `build_firmware.ps1`.
+
+**Stock has zero unassigned XAP words.** The application occupies 16,856 words from `0x02e5` through `0x44bc`. Free space by shortening existing C in the variant. Keep each addition small. The installed EEPROM's spare capacity is unknown. The build keeps all six region boundaries, the 17,589-word program, 38,176-byte transfer and 305,427-byte file fixed. It adds no section for RAM, constants or storage.
+
+1. Copy only the affected `stock_c` files into your variant. Keep existing names and addresses. Declare new functions with ordinary C prototypes and a `custom_` prefix, without an address comment. Define each on a single signature line with the opening brace on the next line. A small helper in a copy of `stock_c/opt_extra.c` uses the locked size optimization. Declare it in the caller too, or share a header.
+2. Run Compare and inspect the printed folder. Review `source.diff` and the `layout` section of `report.json`. Address ranges in that section use XAP words with the end excluded. `function_changes` uses the original physical ranges, including every shortened function whose space was reused.
+3. Put those **stock** names in `changes.json` with the purpose of the change. The review ID separately covers the new functions, placements, source hashes, program, layout scripts and stock lock. Copy it from the inspected report. Repeat Compare after any change to those inputs.
+
+```powershell
+.\tools\build_layout.ps1 -Mode Compare -Variant $variant
+# After reviewing the report and recording the expected stock ranges
+.\tools\build_layout.ps1 -Mode Custom -Variant $variant -Review 'paste-the-reviewed-ID-here' -CheckOnly
+```
+
+Omit `-CheckOnly` to retain a verified experimental image locally. An unreviewed change stops packaging. This workflow has no board operations.
+
+The [linker driver](../../../tools/pr03_layout.py) keeps all original entry addresses. A larger function gets a branch at its old address. Its complete body must fit in one gap. The linker places the largest bodies first and picks the smallest suitable gaps. It measures branch sizes again and requires a strict final link. Unused words become zero padding. Fragmented space may be unusable even when the total looks sufficient.
+
+New helpers must be leaf functions with no stack frame. Changed routines cannot grow their frames or add calls except to those helpers. The checker rejects indirect calls in changed code. It preserves the control routines, switch owners, two sensitive event frames and both 8051 programs. These checks cover placement and ordinary compiler frames. Review pointer bounds, RAM use through existing interfaces, timing and interrupt behavior separately. Hardware recovery remains unproven.
+
+[The offline regression](../../../tools/test_pr03_layout.py) shows an example with two shorter memory fills, a larger timer function and a two-word helper. Its one-tick timer change exists only in temporary test inputs.
 
 ## Read the evidence
 
