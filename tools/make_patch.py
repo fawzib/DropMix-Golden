@@ -40,6 +40,9 @@ def export(reference):
             data = golden.read(name)
             if name == "classes2.dex":
                 source = "launcher"
+            elif name in ("assets/firmware/custom.img", "assets/firmware/custom.sha256"):
+                # Keep the generated board image out of the tracked compatibility patch.
+                source = "firmware"
             elif name in NATIVE:
                 if (Path(tmp) / name).read_bytes() != data:
                     raise ValueError("Native patch mismatch")
@@ -49,7 +52,8 @@ def export(reference):
             else:
                 source = "patch"
                 patch.writestr(ZipInfo(name), data, compress_type=ZIP_DEFLATED)
-            layout.append(f"{source}\t{entry.compress_type}\t{sha256(data).hexdigest()}\t{name}\n")
+            digest = "firmware.sha256" if source == "firmware" else sha256(data).hexdigest()
+            layout.append(f"{source}\t{entry.compress_type}\t{digest}\t{name}\n")
     (BUILD / "layout.tsv").write_text("".join(layout), encoding="utf-8", newline="\n")
     (BUILD / "cards.txt").write_text("\n".join(cards) + "\n", encoding="ascii", newline="\n")
 

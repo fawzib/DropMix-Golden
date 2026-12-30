@@ -41,6 +41,7 @@ class CardRuntime:
             "5ef96816671c8daa6e903d5d342f763689c821c8c16c5602fffde2066377d654",  # Golden
             "4613b85feaf290b1f4ffbe54449faf82244ba0e10e7ce849c6377619757cf6f7",
             "6771256e1414cc2eb94ca664abeb8055b9c51b777c4104c504a40a96f8de09bc",
+            "69015647d7284175ddfa3f4d45e87a90051b8e1322071635db45153d7e6a3379",  # Firmware menu and DG revision support
         }:
             raise ValueError("Unexpected DropMix IL2CPP binary")
         self.u = u = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
@@ -216,6 +217,12 @@ class CardRuntime:
         u.emu_start(site, site + 4, count=100)
         if u.reg_read(UC_ARM64_REG_PC) != site + 4 or self.word(items + 0x20) != cti:
             raise AssertionError("Bluetooth tag must retain its original CTI")
+        return self.play_stack(stack)
+
+    def play_stack(self, stack):
+        """Run an already decoded managed List<CardTag> through the slot-zero fixture."""
+        u = self.u
+        self.put(self.cards + 0x58, stack)
         # SetStackOnlyMode(false) repopulates music slots from the board stack.
         # Run through GameAudio.AddToMix's load of the audio key, before FMOD.
         u.reg_write(UC_ARM64_REG_SP, RETURN - 16)
@@ -810,8 +817,10 @@ class CardTest(unittest.TestCase):
             self.assertEqual(struct.unpack("<I4xQ", arm.mem_read(ptr + offset, 16)), (expected, guid))
 
     def start_arm32(self, code):
-        self.assertEqual(sha256(code).hexdigest(),
-                         "06607748432cd30a53dce95709721b0385a11ab98ebc2ff1f534f58167586829")
+        self.assertIn(sha256(code).hexdigest(), {
+            "06607748432cd30a53dce95709721b0385a11ab98ebc2ff1f534f58167586829",
+            "a864375a1066ec940c280c69438872e693ae6d8b4d6acbfce8d69b23da2d13b8",  # Firmware menu and DG revision support
+        })
         u = Uc(UC_ARCH_ARM, UC_MODE_ARM)
         u.mem_map(0x260000, 0x3000000)
         u.mem_write(0x260000, code[0x260000:0x2660000])

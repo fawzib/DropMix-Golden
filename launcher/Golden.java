@@ -44,6 +44,8 @@ public final class Golden extends Application implements Application.ActivityLif
     private AlertDialog storageDialog;
     private final String prefix = "bin/Data/sharedassets0.assets.split";
     private MappedByteBuffer shared;
+    private Firmware firmware;
+    private boolean loadingFirmware;
     private Swaps swaps;
     private SharedPreferences prefs;
     private String saved;
@@ -82,14 +84,16 @@ public final class Golden extends Application implements Application.ActivityLif
                 prefs.edit().remove("pairs").apply();
             }
             saved = swaps.save();
-            // Preserve the collection across launches. Only the live header
-            // and two swap banks are transient.
+            // Keep the collection. Discard any previous process's update
+            // commands and working copy before Unity can open the map.
             File scanMap = new File(getNoBackupFilesDir(), "scan.map");
             try (RandomAccessFile file = new RandomAccessFile(scanMap, "rw")) {
                 file.setLength(Swaps.SIZE);
-                shared = file.getChannel().map(FileChannel.MapMode.READ_WRITE, 0, Swaps.SIZE);
+                file.setLength(Firmware.MAP_SIZE);
+                shared = file.getChannel().map(FileChannel.MapMode.READ_WRITE, 0, Firmware.MAP_SIZE);
                 shared.order(ByteOrder.LITTLE_ENDIAN);
             }
+            firmware = new Firmware(shared);
             SaveBackup.initialize(shared, swaps);
             swaps.publish(shared);
             Os.setenv("GOLDEN_SCAN_MAP", scanMap.getAbsolutePath(), true);
@@ -209,6 +213,8 @@ public final class Golden extends Application implements Application.ActivityLif
             }
             menu.header.removeCallbacks(menu.checkHeader);
             menu.watchHeader();
+            if (menu.firmwarePanel != null) menu.firmwarePanel.resume();
+            else if (firmware.active() && menu.dialog == null) menu.open();
             updates.resume(a, shared, menu::refreshUpdate);
         });
     }
@@ -230,7 +236,11 @@ public final class Golden extends Application implements Application.ActivityLif
     }
     public void onActivityPaused(Activity a) {
         if (foreground == a) foreground = null;
-        if (menu != null && menu.a == a) menu.hideHeader();
+        if (menu != null && menu.a == a) {
+            if (menu.boardPanel != null) menu.boardPanel.close();
+            if (menu.firmwarePanel != null) menu.firmwarePanel.pause();
+            menu.hideHeader();
+        }
         updates.pause(a);
     }
     public void onActivityStarted(Activity a) {}
@@ -646,10 +656,12 @@ public final class Golden extends Application implements Application.ActivityLif
         final Activity a;
         final float density;
         Dialog dialog, prompt;
+        BoardPanel boardPanel;
         FrameLayout header;
         HeaderIcon about, handle, update;
         final Runnable checkHeader = this::watchHeader;
-        TextView choose, setTab, savedTab, commit;
+        TextView choose, setTab, savedTab, firmwareTab, closeTab, commit;
+        FirmwarePanel firmwarePanel;
         TextView message, later, install;
         ProgressBar progress;
         SavedGrid pairs;
@@ -907,12 +919,13 @@ public final class Golden extends Application implements Application.ActivityLif
             root.setPadding(dp(16), dp(8), dp(16), dp(10));
             LinearLayout header = new LinearLayout(a) {
                 @Override protected void onMeasure(int w, int h) {
-                    boolean narrow = MeasureSpec.getSize(w) < dp(470);
+                    boolean narrow = MeasureSpec.getSize(w) < dp(610);
                     getChildAt(0).setVisibility(narrow ? GONE : VISIBLE);
                     for (int i = 1; i < getChildCount(); i++) {
                         View child = getChildAt(i);
                         if (child instanceof TextView) {
                             int pad = dp(narrow ? 4 : 14);
+                            size((TextView) child, MeasureSpec.getSize(w) < dp(410) ? 12 : 14);
                             child.setPadding(pad, 0, pad, 0);
                             LayoutParams p = (LayoutParams) child.getLayoutParams();
                             p.weight = narrow ? 1 : 0;
@@ -923,18 +936,21 @@ public final class Golden extends Application implements Application.ActivityLif
             };
             header.setGravity(Gravity.CENTER_VERTICAL);
             grow(header, line("Card swaps", 21, INK, true), 1);
-            choose = button("Cards", v -> picker());
-            setTab = button("Swap sets", v -> browseSets(true));
-            savedTab = button("", v -> manage());
+            choose = button("Cards", v -> { if (leaveFirmware()) picker(); });
+            setTab = button("Swap sets", v -> { if (leaveFirmware()) browseSets(true); });
+            savedTab = button("", v -> { if (leaveFirmware()) manage(); });
+            firmwareTab = button("Firmware", v -> showFirmware());
             header.addView(choose);
             space(header, 6, 0);
             header.addView(setTab);
             space(header, 6, 0);
             header.addView(savedTab);
+            space(header, 6, 0);
+            header.addView(firmwareTab);
             space(header, 16, 0);
-            TextView close = button("Close", v -> dialog.dismiss());
-            close.setTextColor(MINT);
-            header.addView(close);
+            closeTab = button("Close", v -> { if (leaveFirmware()) dialog.dismiss(); });
+            closeTab.setTextColor(MINT);
+            header.addView(closeTab);
             root.addView(header, -1, dp(44));
             space(root, 0, 8);
             content = box(false);
@@ -953,6 +969,9 @@ public final class Golden extends Application implements Application.ActivityLif
             w.getDecorView().setSystemUiVisibility(a.getWindow().getDecorView().getSystemUiVisibility());
             dialog.setOnDismissListener(d -> {
                 hideConflicts();
+                if (boardPanel != null) boardPanel.close();
+                if (firmwarePanel != null) firmwarePanel.pause();
+                firmwarePanel = null;
                 dialog = null;
                 compatible = null;
                 query = null;
@@ -965,14 +984,19 @@ public final class Golden extends Application implements Application.ActivityLif
                 setPicker = null;
                 comparison = null;
                 setButton = step = expandSearch = pickerHint = null;
-                savedTab = choose = setTab = commit = null;
+                savedTab = choose = setTab = firmwareTab = closeTab = commit = null;
             });
             if (swaps.count() > 0) manage();
             else picker();
+            if (firmware.active()) showFirmware();
             dialog.show();
         }
         boolean goBack() {
-            if (conflictDetails != null) hideConflicts();
+            if (firmwarePanel != null) {
+                if (firmware.phase == Firmware.ANYWAY || firmware.phase == Firmware.PROMPT)
+                    firmwarePanel.send(Firmware.CANCEL);
+                else leaveFirmware();
+            } else if (conflictDetails != null) hideConflicts();
             else if (setPicker != null) setPicker.back();
             else if (comparison != null) showComparison(null);
             else return false;
@@ -990,12 +1014,186 @@ public final class Golden extends Application implements Application.ActivityLif
             highlight(picking ? choose : savedTab);
         }
         void highlight(TextView current) {
-            for (TextView v : new TextView[]{choose, setTab, savedTab}) {
+            for (TextView v : new TextView[]{choose, setTab, savedTab, firmwareTab}) {
                 boolean selected = v == current;
                 v.setBackground(shape(selected ? 0xff163d42 : PANEL, 12));
                 v.setTextColor(selected ? MINT : MUTED);
             }
         }
+        void showFirmware() {
+            if (firmwarePanel != null || boardPanel != null) return;
+            hideKeyboard();
+            content.setVisibility(View.GONE);
+            highlight(firmwareTab);
+            firmwarePanel = new FirmwarePanel();
+            grow((LinearLayout) content.getParent(), firmwarePanel, 1);
+            firmwarePanel.resume();
+            if (loadingFirmware || firmware.customReady) return;
+            loadingFirmware = true;
+            decoder.execute(() -> {
+                byte[] checked = null;
+                try (InputStream in = getAssets().open(Firmware.ASSET);
+                     InputStream manifest = getAssets().open(Firmware.MANIFEST)) {
+                    checked = firmware.readCustom(in, manifest);
+                } catch (IOException error) {
+                    Log.w(TAG, "Custom firmware unavailable", error);
+                }
+                byte[] bytes = checked;
+                main.post(() -> {
+                    firmware.prepared(bytes);
+                    loadingFirmware = false;
+                });
+            });
+        }
+
+        boolean leaveFirmware() {
+            if (firmwarePanel == null) return true;
+            if (firmware.locked()) return false;
+            firmwarePanel.pause();
+            ((LinearLayout) content.getParent()).removeView(firmwarePanel);
+            firmwarePanel = null;
+            content.setVisibility(View.VISIBLE);
+            highlight(pickingCards ? choose : savedTab);
+            return true;
+        }
+
+        final class FirmwarePanel extends ScrollView implements Runnable {
+            final LinearLayout body = box(false);
+            final ProgressBar bar = new ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal);
+            String previous;
+
+            FirmwarePanel() {
+                super(a);
+                body.setPadding(0, dp(4), 0, dp(6));
+                addView(body, -1, -2);
+                bar.setProgressTintList(ColorStateList.valueOf(MINT));
+            }
+
+            void resume() {
+                firmware.listen(true, SystemClock.elapsedRealtime());
+                run();
+            }
+
+            void pause() {
+                main.removeCallbacks(this);
+                // Keep receiving the result across Activity recreation. Closing an
+                // idle screen or a prompt must instead revoke any pending consent.
+                if (foreground == a || (firmware.phase != Firmware.TRANSFER && firmware.phase != Firmware.VERIFY))
+                    firmware.listen(false, 0);
+                setKeepScreenOn(false);
+            }
+
+            void send(int command) {
+                if (foreground == a && firmwarePanel == this && firmware.request(command)) run();
+            }
+
+            public void run() {
+                main.removeCallbacks(this);
+                if (firmwarePanel != this || foreground != a) return;
+                Firmware f = firmware;
+                f.refresh(SystemClock.elapsedRealtime());
+                boolean busy = f.locked();
+                setKeepScreenOn(busy);
+                dialog.setCancelable(!busy);
+                for (TextView tab : new TextView[]{choose, setTab, savedTab, closeTab}) {
+                    tab.setEnabled(!busy);
+                    tab.setAlpha(busy ? .5f : 1f);
+                }
+                String key = f.phase + "/" + f.state + "/" + f.version + "/" + f.selected + "/" +
+                        f.customReady + "/" + f.customFailed + "/" + f.ready() + "/" + f.stale +
+                        "/" + f.pending + "/" + f.waiting + "/" + f.acknowledged;
+                if (!key.equals(previous)) {
+                    previous = key;
+                    render(f);
+                }
+                if (f.state == 14 && f.total > 0) {
+                    bar.setMax(f.total);
+                    bar.setProgress(f.sent);
+                    bar.setContentDescription(f.sent + " of " + f.total + " blocks");
+                }
+                main.postDelayed(this, 100);
+            }
+
+            TextView action(String text, int cmd, boolean enabled) {
+                TextView v = button(text, x -> send(cmd));
+                boolean secondary = cmd == Firmware.CANCEL;
+                v.setBackground(shape(enabled && !secondary ? MINT : EDGE, 10));
+                v.setTextColor(!enabled ? MUTED : secondary ? INK : BG);
+                v.setEnabled(enabled);
+                return v;
+            }
+
+            LinearLayout section(boolean horizontal) {
+                LinearLayout panel = box(horizontal);
+                panel.setPadding(dp(14), dp(10), dp(14), dp(10));
+                panel.setBackground(shape(PANEL, 14));
+                space(body, 0, 8);
+                body.addView(panel, -1, -2);
+                return panel;
+            }
+
+            void choice(String name, String version, String detail, int cmd, boolean enabled) {
+                LinearLayout row = section(true), labels = box(false);
+                labels.addView(label(name + "  ·  " + version, 17, INK, true));
+                labels.addView(label(detail, 13, MUTED, false));
+                row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
+                space(row, 8, 0);
+                row.addView(action("Install " + name, cmd, enabled), -2, dp(44));
+            }
+
+            void render(Firmware f) {
+                body.removeAllViews();
+                scrollTo(0, 0);
+                if (bar.getParent() != null) ((ViewGroup) bar.getParent()).removeView(bar);
+                boolean running = f.phase == Firmware.TRANSFER || f.phase == Firmware.VERIFY;
+                boolean known = !f.stale && !running && !f.version.isEmpty();
+                String title = known ? "Installed  ·  " + f.revision() : "Board firmware";
+                String subtitle = known ? f.match() : "Connect a board to check its version.";
+                if (f.stale) subtitle = f.active() ? "Update status unavailable. Keep the board on."
+                        : "Waiting for the game’s board reader…";
+                else if (running) subtitle = "Keep the board on and your device nearby.";
+                else if (f.pending) subtitle = "Waiting for the board…";
+                else if (known && f.phase == Firmware.IDLE && !f.ready() && f.recognized())
+                    subtitle = "Waiting for the board to be ready…";
+                body.addView(label(title, 20, INK, true));
+                body.addView(label(subtitle, 14, MUTED, false));
+                if (f.phase == Firmware.IDLE) {
+                    String detail = f.customFailed ? "File missing or damaged" :
+                            f.customReady ? "Adds additional features" : "Checking file…";
+                    choice("Custom", f.customVersion, detail, Firmware.CUSTOM, f.ready() && f.customReady);
+                    choice("Stock", Firmware.STOCK_VERSION, "Original DropMix firmware", Firmware.STOCK, f.ready());
+                    return;
+                }
+                LinearLayout panel = section(false);
+                panel.addView(label(f.choice(), 14, MINT, true));
+                boolean enable = !f.pending && !f.stale;
+                if (f.phase == Firmware.ANYWAY || f.phase == Firmware.PROMPT) {
+                    boolean extra = f.phase == Firmware.ANYWAY;
+                    panel.addView(label(extra ? "Update anyway?" : "Install " + f.choice() + "?", 19, INK, true));
+                    panel.addView(label(extra ? "The selected firmware is not newer than the installed version."
+                            : "Keep the board on and the app open until the update finishes.", 14, MUTED, false));
+                    space(panel, 0, 12);
+                    LinearLayout buttons = box(true);
+                    grow(buttons, action("Cancel", Firmware.CANCEL, enable), 1);
+                    space(buttons, 8, 0);
+                    grow(buttons, action(extra ? "Continue" : "Confirm",
+                            extra ? Firmware.ACCEPT : Firmware.CONFIRM, enable), 1);
+                    panel.addView(buttons, -1, dp(44));
+                } else if (running && !(f.waiting && f.state == 1)) {
+                    String status = f.phase == Firmware.TRANSFER ? f.progress() :
+                            f.state == 15 && !f.acknowledged ? "Waiting for final response…" :
+                            "Reconnecting and checking firmware…";
+                    if (f.waiting) status = "Installation unconfirmed. Waiting for the board to reconnect.";
+                    panel.addView(label(f.stale ? "Installation unconfirmed" : status, 18, INK, true));
+                    if (f.state == 14) panel.addView(bar, -1, dp(20));
+                } else {
+                    panel.addView(label(f.result(), 17, INK, true));
+                    space(panel, 0, 10);
+                    panel.addView(action("Back to firmware", Firmware.RESET, enable), -1, dp(44));
+                }
+            }
+        }
+
         void hideKeyboard() {
             if (query == null) return;
             query.clearFocus();
@@ -1416,7 +1614,9 @@ public final class Golden extends Application implements Application.ActivityLif
         }
 
         Dialog sheet(View root) {
-            Dialog sheet = new Dialog(a, android.R.style.Theme_Material_NoActionBar_Fullscreen);
+            return sheet(root, new Dialog(a, android.R.style.Theme_Material_NoActionBar_Fullscreen));
+        }
+        Dialog sheet(View root, Dialog sheet) {
             root.setBackgroundColor(BG);
             root.setPadding(dp(16), dp(10), dp(16), dp(12));
             sheet.setContentView(new Viewport(root));
@@ -1658,7 +1858,7 @@ public final class Golden extends Application implements Application.ActivityLif
             zoom.show();
         }
 
-        View cardFace(Swaps.Card card, boolean compact, boolean large) {
+        View cardFace(Swaps.Card card, boolean compact, boolean large, boolean zoomable) {
             FrameLayout display = new FrameLayout(a);
             display.setBackgroundColor(PANEL);
             if (Build.VERSION.SDK_INT >= 31) {
@@ -1687,9 +1887,10 @@ public final class Golden extends Application implements Application.ActivityLif
             cardFrame(face, card, 15);
             face.setRotation(-3);
             face.setElevation(dp(9));
-            face.setContentDescription(describe(card) + ", number " + card.number + ", enlarge artwork");
-            face.setOnClickListener(v -> enlarge(card));
-            face.setFocusable(true);
+            face.setContentDescription(describe(card) + ", number " + card.number
+                    + (zoomable ? ", enlarge artwork" : ""));
+            if (zoomable) face.setOnClickListener(v -> enlarge(card));
+            face.setFocusable(zoomable);
             overlay(display, face, Gravity.CENTER, -2, -2, 0);
 
             LinearLayout strip = box(true);
@@ -1744,6 +1945,158 @@ public final class Golden extends Application implements Application.ActivityLif
             body.addView(row, new LinearLayout.LayoutParams(-1, -2, 1));
         }
 
+        // Separate from Choose card. A saved swap never changes which print is written.
+        final class BoardPanel implements BoardWriter.Screen {
+            final Swaps.Card card;
+            final Dialog page;
+            BoardCheck boardCheck;
+            BoardWriter boardWriter;
+            BoardWriter.Step phase = BoardWriter.Step.READY;
+            String note = "Connect a board running Golden firmware. Place one card or sticker in the center slot "
+                    + "and clear the other slots. Press the DropMix button when prompted.";
+            int old;
+            LinearLayout actions;
+
+            BoardPanel(Swaps.Card card) {
+                this.card = card;
+                FrameLayout root = new FrameLayout(a);
+                page = sheet(root, new Dialog(a, android.R.style.Theme_Material_NoActionBar_Fullscreen) {
+                    @Override public void dismiss() {
+                        // Android can deliver OnDismissListener after a queued write.
+                        stopBoardSession();
+                        super.dismiss();
+                    }
+                    @Override protected void onStop() {
+                        stopBoardSession();
+                        super.onStop();
+                    }
+                });
+                root.setPadding(0, 0, 0, 0);
+                root.addView(new Fitted() {
+                    @Override View build(int w, int h) {
+                        boolean portrait = w < dp(500) || h > w;
+                        boolean small = w < dp(620) || h < dp(360);
+                        LinearLayout panes = box(!portrait);
+                        grow(panes, cardFace(card, small, w >= dp(760) && h >= dp(480), false), 42);
+                        ScrollView scroll = new ScrollView(a);
+                        actions = box(false);
+                        int inset = dp(small ? 14 : 22);
+                        actions.setPadding(inset, inset, inset, inset);
+                        scroll.addView(actions, -1, -2);
+                        grow(panes, scroll, 58);
+                        render();
+                        return panes;
+                    }
+                }, -1, -1);
+                page.setOnCancelListener(d -> stopBoardSession());
+                page.setOnDismissListener(d -> {
+                    Log.i("GoldenBoard", "close print=" + card.cti + " phase=" + phase);
+                    stopBoardSession();
+                    if (phase == BoardWriter.Step.WRITE || phase == BoardWriter.Step.VERIFY)
+                        Toast.makeText(a, "Verification was not confirmed. Check the card before reuse.", Toast.LENGTH_LONG).show();
+                    if (boardPanel == this) boardPanel = null;
+                });
+            }
+
+            void stopBoardSession() {
+                if (boardCheck != null) boardCheck.close();
+                if (boardWriter != null) boardWriter.close();
+            }
+
+            void close() {
+                stopBoardSession();
+                page.dismiss();
+            }
+
+            public void show(BoardWriter.Step next, String text, int previous) {
+                if (boardPanel != this || !page.isShowing()) { stopBoardSession(); return; }
+                // Log only the public print number and the UI status. Omit tag identifiers,
+                // radio packets, Bluetooth addresses and any previous tag contents.
+                if (next != phase || !text.equals(note))
+                    Log.i("GoldenBoard", (boardCheck == null ? "writer" : "check") + " print=" + card.cti
+                            + " phase=" + next + " " + text.replace('\n', ' '));
+                phase = next;
+                note = text;
+                old = previous;
+                render();
+                ((ScrollView)actions.getParent()).scrollTo(0, 0);
+            }
+
+            String print(Swaps.Card c) {
+                return c.playlist + " #" + c.number + "   ·   " + c.type + "   ·   Power " + c.power
+                        + "   ·   " + c.id;
+            }
+
+            void render() {
+                actions.removeAllViews();
+                boolean ask = phase == BoardWriter.Step.CONFIRM;
+                boolean start = phase == BoardWriter.Step.READY;
+                boolean retry = phase == BoardWriter.Step.RETRY;
+                boolean error = phase == BoardWriter.Step.ERROR;
+                boolean success = phase == BoardWriter.Step.DONE;
+                int color = error || retry ? 0xffff8a8a : ask ? GOLD : MINT;
+                boolean info = phase == BoardWriter.Step.INFO;
+                String heading = boardCheck != null ? "Board check · Read only"
+                        : start ? "Board NFC" : ask ? "Overwrite card?" : retry ? "Copy stopped" : error ? "Session stopped"
+                        : success ? "Verified" : phase == BoardWriter.Step.SCAN ? "Checking board"
+                        : phase == BoardWriter.Step.WAIT ? "Center slot"
+                        : phase == BoardWriter.Step.VERIFY ? "Verifying"
+                        : phase == BoardWriter.Step.WRITE ? "Writing" : "Preparing board";
+                actions.addView(label(heading + "   ·   Test mode", 15, color, true));
+                space(actions, 0, 8);
+                actions.addView(label(card.title, 23, INK, true));
+                actions.addView(label(card.performer, 15, MUTED, false));
+                space(actions, 0, 4);
+                actions.addView(label(print(card), 14, INK, true));
+                if (ask) {
+                    Swaps.Card earlier = swaps.cards.get(old);
+                    space(actions, 0, 12);
+                    actions.addView(label(earlier == null ? "Existing data · Unknown card"
+                            : "On target  ·  " + earlier.title + "\n" + print(earlier), 14, GOLD, true));
+                }
+                space(actions, 0, 14);
+                TextView status = label(note, 15, INK, false);
+                status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+                actions.addView(status);
+                if (start) {
+                    space(actions, 0, 6);
+                    actions.addView(label("Factory PR03 has no Golden writer. Compatibility is unverified.",
+                            14, GOLD, false));
+                }
+                if (start || ask || retry) {
+                    space(actions, 0, 14);
+                    TextView go = button(retry ? "Retry" : ask ? "Confirm overwrite" : "Write with board", v -> {
+                        if (boardPanel != this || !page.isShowing() || boardCheck != null) return;
+                        if (retry) {
+                            if (phase == BoardWriter.Step.RETRY && boardWriter != null) boardWriter.retry();
+                        } else if (ask) {
+                            if (phase == BoardWriter.Step.CONFIRM && boardWriter != null)
+                                boardWriter.confirmOverwrite();
+                        } else if (phase == BoardWriter.Step.READY && boardWriter == null) {
+                            boardWriter = new BoardWriter(card.cti, this);
+                            boardWriter.start(a);
+                        }
+                    });
+                    go.setTextColor(BG);
+                    go.setBackground(shape(color, 10));
+                    actions.addView(go, -1, dp(48));
+                }
+                if (start || (boardCheck != null && (info || error))) {
+                    space(actions, 0, 8);
+                    actions.addView(button(start ? "Check board · Read only" : "Check board again", v -> {
+                        if (boardPanel != this || !page.isShowing() || boardWriter != null) return;
+                        if (phase != BoardWriter.Step.READY && phase != BoardWriter.Step.INFO
+                                && phase != BoardWriter.Step.ERROR) return;
+                        if (boardCheck != null) boardCheck.close();
+                        boardCheck = new BoardCheck(this);
+                        boardCheck.start(a);
+                    }), -1, dp(48));
+                }
+                space(actions, 0, 8);
+                actions.addView(button(retry ? "Exit" : success || error || info ? "Close" : "Cancel", v -> close()), -1, dp(46));
+            }
+        }
+
         void preview(Swaps.Card card, boolean picking) {
             hideKeyboard();
             FrameLayout root = new FrameLayout(a);
@@ -1766,7 +2119,7 @@ public final class Golden extends Application implements Application.ActivityLif
             int pad = dp(compact ? 12 : large ? 28 : 18);
             int size = compact ? 13 : large ? 18 : 15;
             int artShare = !stack ? 42 : height < dp(610) ? 55 : 48;
-            grow(root, cardFace(card, compact, large), artShare);
+            grow(root, cardFace(card, compact, large, true), artShare);
             grow(root, details, 100 - artShare);
             details.setPadding(pad + dp(4), pad, pad, pad);
             ScrollView scroll = new ScrollView(a);
@@ -1796,6 +2149,18 @@ public final class Golden extends Application implements Application.ActivityLif
                     card.genre + (card.year.isEmpty() ? "" : "  ·  " + card.year), MUTED, size);
             fact(body, "Series", "Series", card.series(), MUTED, size);
             fact(body, "Illustrator", "Illustrator", card.illustrator, MUTED, size);
+            space(details, 0, compact ? 7 : 12);
+            LinearLayout options = box(true);
+            details.addView(options, -1, dp(large ? 54 : 48));
+            TextView write = button("Board NFC", v -> {
+                if (boardPanel != null || foreground != a) return;
+                boardPanel = new BoardPanel(card);
+                boardPanel.page.show();
+                Log.i("GoldenBoard", "open print=" + card.cti);
+            });
+            write.setTextColor(MINT);
+            write.setPadding(dp(4), 0, dp(4), 0);
+            grow(options, write, 1);
             if (picking) {
                 boolean chosen = card == first || card == second;
                 TextView pick = button(chosen ? "Remove from pair" : "Choose card", v -> {
@@ -1805,8 +2170,9 @@ public final class Golden extends Application implements Application.ActivityLif
                 pick.setTextColor(BG);
                 pick.setBackground(shape(MINT, 10));
                 size(pick, size + 1);
-                space(details, 0, compact ? 7 : 12);
-                details.addView(pick, -1, dp(large ? 52 : 44));
+                pick.setPadding(dp(4), 0, dp(4), 0);
+                space(options, 8, 0);
+                grow(options, pick, 1.25f);
             }
             return root;
         }

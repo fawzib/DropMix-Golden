@@ -13,6 +13,7 @@ from zipfile import ZipFile
 from keystone import Ks, KS_ARCH_ARM, KS_ARCH_ARM64, KS_MODE_ARM
 
 import collection
+import firmware_menu
 from make_patch import APK, BUILD, patch_native
 from tempfile import TemporaryDirectory
 
@@ -45,8 +46,7 @@ open_file:
     mov w20, w0
     mov w4, w0
     mov x0, #0
-    mov x1, #0x50000
-    add x1, x1, #8
+    mov x1, #0xb0000
     mov w2, #3
     mov w3, #1
     mov x5, #0
@@ -132,8 +132,7 @@ open_file:
     mov r1, #0
     push {r0, r1}
     mov r0, #0
-    mov r1, #0x50000
-    add r1, r1, #8
+    mov r1, #0xb0000
     mov r2, #3
     mov r3, #1
     relative ip 26fa2c
@@ -389,7 +388,7 @@ class Edits:
             get = assemble(True, start + 320, collection.PRINT64 + lookup64(21, "b #0x16b1d3c"))
             reverse = (0x16b73d0, 0x16b781c)
             item = 0xcbbf44
-            self.add(64 + 56 + 40, 8, 8)  # RW memsz
+            self.add(64 + 56 + 40, 8 + 256, 8)  # map pointer and firmware session
         else:
             start, call, lookup = 0x2651c28, 0x149010c, 0x148a36c
             routine = arm32(start, INIT32)
@@ -397,7 +396,7 @@ class Edits:
             get = arm32(start + 320, collection.PRINT32 + lookup32(9, "b #0x148a370"))
             reverse = (0x1491934, 0x1491e70)
             item = 0x8dcb88
-            self.add(52 + 2 * 32 + 20, 4)
+            self.add(52 + 2 * 32 + 20, 4 + 256)
         # Native translation on x86 Android can have a separate environment.
         routine += b"GOLDEN_SCAN_MAP\0/data/data/com.hasbro.dropmix/no_backup/scan.map\0"
         assert len(routine) <= 320
@@ -513,6 +512,17 @@ class Edits:
                 strbne r2, [r1, #7]
                 bx lr
             """)
+        poll = start + len(code)
+        code += firmware_menu.compile_method(is64, "firmware_menu.c", "poll_menu")
+        firmware_menu.install(is64, hook, poll)
+
+        # FirmwareImage.IsLatestFirmwareVersionNewer delegates the two strings
+        # here after checking the asset. Keep the original manual prompts.
+        site, before = ((0x1a55f64, "stp x20,x19,[sp,#-0x20]!") if is64 else
+                        (0x18dbe24, "push {r4,r5,r6,sl,fp,lr}"))
+        patch(site, before, f"b #{start + len(code)}")
+        code += firmware_menu.compile_method(is64, "firmware_versions.c", "firmware_newer")
+        assert start + len(code) <= (0x29f2070 if is64 else 0x2660000)
         assert not any(self.data[start:start + len(code)])
         for offset in ((96, 104) if is64 else (100, 104)):  # RX filesz, memsz
             self.add(offset, len(code) + (4 if is64 else 0), 8 if is64 else 4)

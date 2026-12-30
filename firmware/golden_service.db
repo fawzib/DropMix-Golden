@@ -1,0 +1,19 @@
+/* Append at the end of the application database. Never add to the loader. */
+primary_service {
+    uuid : 0xDFA1E1DC9D5E4D9784618D0C00C53410,
+    name : "GOLDEN_NFC",
+    characteristic {
+        uuid : 0x7A820320C88E4776A2908D29CC367711,
+        name : "GOLDEN_INVENTORY",
+        flags : [ FLAG_IRQ, FLAG_DYNLEN ],
+        properties : [ read ],
+        value : 0x00
+    },
+    characteristic {
+        uuid : 0x01A2C08D2E297DA6AD8FA55EBC367212,
+        name : "GOLDEN_WRITER",
+        flags : [ FLAG_IRQ, FLAG_DYNLEN ],
+        properties : [ read, write ],
+        value : 0x00
+    }
+}

@@ -24,17 +24,10 @@ Omit `-CheckOnly` to save a fresh stock image. The original [standalone command]
 ## Make a variant
 
 1. Leave [the XAP source](../../probe/stock_c/README.md), [peripheral source](../../probe/stock_8051/README.md), [original routines](../../probe/pr03_control.c), lock and reference image unchanged. Keep existing GD01 patch experiments separate.
-2. In a new folder under `firmware/custom`, copy only the C or header files you intend to change. Mirror their paths relative to `firmware/probe`. Valid paths are `stock_c/<file>`, `stock_8051/<file>` and `pr03_control.c`. Unspecified files come from the verified originals. Other than `README.md` and `changes.json`, unknown files stop the build.
-3. Compare your edits, review the source diff and check every affected function. The following example creates an unchanged copy to start from. Edit that copy before the comparison.
+2. Edit only the affected files in [the active custom folder](../../custom/README.md). Keep their paths relative to `firmware/probe`. Valid replacements are `stock_c/<file>`, `stock_8051/<file>` and `pr03_control.c`. Unspecified files come from the verified originals.
+3. Follow the [source staging steps](../../custom/README.md#rebuild-offline) to exclude the saved image. Use the temporary source folder as `$variant`. For the current DG01 layout use [the layout workflow](#new-or-larger-xap-functions). For fixed-size edits to the stock layout, compare with `./tools/build_firmware.ps1 -Mode Compare -Variant $variant`. Review the source diff and each affected function.
 
-```powershell
-$variant = '.\firmware\custom\my-change'
-New-Item -ItemType Directory -Path "$variant\stock_c"
-Copy-Item .\firmware\probe\stock_c\reader.c "$variant\stock_c\reader.c"
-.\tools\build_firmware.ps1 -Mode Compare -Variant $variant
-```
-
-4. Record the actual purpose and expected set of changed functions in `changes.json` inside the variant folder. For example, an isolated timer regression test used the following declaration.
+4. Record the actual purpose and expected set of changed functions in `firmware/custom/changes.json`. Refresh the temporary copy before packaging. For example, an isolated timer regression test used the following declaration.
 
 ```json
 {

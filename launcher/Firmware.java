@@ -1,0 +1,201 @@
+package com.hasbro.dropmix.preservation;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.concurrent.atomic.AtomicInteger;
+
+/** UI side of the v21 Unity update session. Only Unity owns the board connection. */
+final class Firmware {
+    static final String STOCK_VERSION = "PR03";
+    static final String ASSET = "firmware/custom.img";
+    static final int IMAGE_SIZE = 305427;
+    static final String MANIFEST = "firmware/custom.sha256";
+    // The scan banks and ownership region keep their existing sizes and offsets.
+    static final int MAIL = Swaps.SIZE, IMAGE = 0x50100, MAP_SIZE = 0xb0000;
+    static final int IDLE = 0, ANYWAY = 1, PROMPT = 2, TRANSFER = 3, VERIFY = 4,
+            COMPLETE = 5, UNCERTAIN = 6, FAILED = 7;
+    static final int STOCK = 1, CUSTOM = 2, ACCEPT = 3, CONFIRM = 4, CANCEL = 5, RESET = 6;
+    private static final String PREFIX = "C3410_CSR_GTR_";
+    private final ByteBuffer map;
+    // A volatile read-modify-write separates direct buffer accesses on ARM,
+    // including Android versions without VarHandle support.
+    private final AtomicInteger fence = new AtomicInteger();
+    private int sequence, reply, link, session;
+    private long lastFrame, checkingSince;
+    private boolean connected, listening;
+    int phase, state, sent, total, selected;
+    boolean acknowledged, stale, pending, waiting, customReady, customFailed;
+    String version = "";
+    volatile String customVersion = "";
+
+    Firmware(ByteBuffer buffer) {
+        map = buffer.duplicate().order(ByteOrder.LITTLE_ENDIAN);
+        // A process restart must never replay a request from a previous run.
+        for (int p = MAIL; p < IMAGE; p += 4) map.putInt(p, 0);
+    }
+
+    /** Worker thread. A failed or partial read must not fall back to Stock. */
+    byte[] readCustom(InputStream in, InputStream manifest) throws IOException {
+        BufferedReader reader = new BufferedReader(new InputStreamReader(manifest, "US-ASCII"));
+        String line = reader.readLine();
+        if (line == null || !line.matches("[0-9a-f]{64}  C3410_CSR_DG[0-9]{2}_update[.]img")
+                || reader.readLine() != null) throw new IOException("Invalid firmware checksum file");
+        byte[] data = new byte[IMAGE_SIZE];
+        for (int n = 0; n < data.length; ) {
+            int r = in.read(data, n, data.length - n);
+            if (r <= 0) throw new IOException("Incomplete firmware");
+            n += r;
+        }
+        if (in.read() != -1) throw new IOException("Unexpected firmware size");
+        try {
+            byte[] hash = MessageDigest.getInstance("SHA-256").digest(data);
+            for (int i = 0; i < hash.length; ++i)
+                if ((hash[i] & 255) != Integer.parseInt(line.substring(2*i, 2*i+2), 16))
+                    throw new IOException("Firmware checksum mismatch");
+        } catch (NoSuchAlgorithmException e) {
+            throw new IOException(e);
+        }
+        int at = line.indexOf("DG");
+        customVersion = line.substring(at, at + 4);
+        return data;
+    }
+
+    void prepared(byte[] data) {
+        customReady = data != null && data.length == IMAGE_SIZE && customVersion.length() == 4;
+        customFailed = !customReady;
+        if (customReady) {
+            map.position(IMAGE);
+            map.put(data);
+            for (int i = 0; i < 4; i++) map.put(MAIL + 112 + i, (byte) customVersion.charAt(i));
+            map.putInt(MAIL + 20, data.length);
+        }
+    }
+
+    void listen(boolean on, long now) {
+        listening = on;
+        if (on) {
+            lastFrame = now;
+            sequence = map.getInt(MAIL + 24);
+            connected = stale = false;
+        }
+        map.putInt(MAIL, on ? 1 : 0);
+    }
+
+    boolean active() { return phase != IDLE || pending; }
+    boolean locked() { return active() && phase < COMPLETE && !stale && !waiting; }
+
+    boolean recognized() { return version.matches("(?i)" + PREFIX + "(DG[0-9]{2}|PR[0-9]+)"); }
+
+    boolean ready() {
+        return listening && !pending && !stale && connected && phase == IDLE && recognized();
+    }
+
+    boolean request(int action) {
+        if (!listening || pending || stale) return false;
+        switch (action) {
+            case CUSTOM: if (!customReady) return false; // fall through
+            case STOCK:
+                if (!ready()) return false;
+                selected = action;
+                break;
+            case ACCEPT: if (phase != ANYWAY) return false; break;
+            case CONFIRM: if (phase != PROMPT) return false; break;
+            case CANCEL: if (phase != ANYWAY && phase != PROMPT) return false; break;
+            case RESET: if (phase < COMPLETE && !(waiting && state == 1)) return false; break;
+            default: return false;
+        }
+        map.putInt(MAIL + 8, action);
+        map.putInt(MAIL + 12, link);
+        map.putInt(MAIL + 16, session);
+        fence.incrementAndGet();
+        map.putInt(MAIL + 4, reply + 1);
+        pending = true;
+        return true;
+    }
+
+    /** Accept complete publications only. Never infer success from a full progress bar. */
+    void refresh(long now) {
+        int seq = map.getInt(MAIL + 24);
+        stale = now - lastFrame > 3500;
+        waiting = phase == VERIFY && now - checkingSince >= 30000;
+        if (!listening || seq == sequence || (seq & 1) != 0) return;
+        fence.incrementAndGet();
+        int response = map.getInt(MAIL + 28), next = map.getInt(MAIL + 32);
+        int board = map.getInt(MAIL + 36), attempt = map.getInt(MAIL + 40);
+        int step = map.getInt(MAIL + 44), ok = map.getInt(MAIL + 48);
+        int count = map.getInt(MAIL + 52), chunks = map.getInt(MAIL + 56);
+        int ack = map.getInt(MAIL + 60);
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < 48; i++) {
+            int c = map.get(MAIL + 64 + i) & 255;
+            if (c == 0) break;
+            text.append((char)c);
+        }
+        fence.incrementAndGet();
+        if (map.getInt(MAIL + 24) != seq) return;
+        lastFrame = now;
+        stale = false;
+        sequence = seq;
+        reply = response;
+        pending = reply != map.getInt(MAIL + 4);
+        link = board;
+        session = attempt;
+        state = step;
+        sent = count;
+        total = chunks;
+        connected = ok == 1;
+        acknowledged = ack == 1;
+        version = text.toString();
+        if (next == VERIFY && phase != VERIFY) checkingSince = now;
+        phase = next;
+        waiting = phase == VERIFY && now - checkingSince >= 30000;
+        if (phase == IDLE && !pending) selected = 0;
+    }
+
+    String revision() {
+        return version.regionMatches(true, 0, PREFIX, 0, PREFIX.length()) ? version.substring(PREFIX.length()) : version;
+    }
+
+    String match() {
+        boolean stock = version.equalsIgnoreCase(PREFIX + STOCK_VERSION);
+        boolean custom = customReady && version.equalsIgnoreCase(PREFIX + customVersion);
+        if (stock && custom) return "Matches Stock and Custom";
+        if (stock) return "Matches Stock";
+        if (custom) return "Matches Custom";
+        // A recognized family does not imply a match with either bundled file.
+        if (version.matches("(?i)" + PREFIX + "DG[0-9]{2}")) return "Golden firmware (DG series)";
+        if (version.matches("(?i)" + PREFIX + "PR[0-9]+")) return "DropMix firmware (PR series)";
+        return "Unrecognized firmware";
+    }
+
+    String choice() { return selected == CUSTOM ? "Custom " + customVersion : "Stock " + STOCK_VERSION; }
+
+    String result() {
+        if (phase == FAILED) return "Update failed. Check the board connection before trying again.";
+        if (stale || phase != COMPLETE || !acknowledged || version.isEmpty())
+            return "Installation unconfirmed. Reconnect to check the running version.";
+        String target = selected == CUSTOM ? customVersion : STOCK_VERSION;
+        if (!version.equalsIgnoreCase(PREFIX + target))
+            return "Expected " + target + ". Board reports " + revision() + ".";
+        return "Transfer complete. Board reports " + revision() + ".";
+    }
+
+    String progress() {
+        switch (state) {
+            case 4: return "Preparing board…";
+            case 5: case 6: return "Checking board compatibility…";
+            case 7: case 8: case 9: return "Connecting to the firmware loader…";
+            case 10: case 11: return "Checking firmware loader…";
+            case 12: case 13: return "Preparing board settings…";
+            case 14: return "Transferring firmware";
+            case 15: return "Waiting for final response…";
+            default: return "Updating board…";
+        }
+    }
+}

@@ -30,6 +30,15 @@ def compile_launcher(folder, test):
     return classes, tag
 
 
+class FirmwareTest(unittest.TestCase):
+    def test_firmware_screen(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            classes, _ = compile_launcher(Path(tmp), "TestFirmware.java")
+            subprocess.run([JDK / "java", "-cp", f"{classes}{os.pathsep}{STUBS}",
+                            "com.hasbro.dropmix.preservation.TestFirmware",
+                            ROOT / "firmware/custom/C3410_CSR_DG01_update.img"], check=True)
+
+
 class LayoutTest(unittest.TestCase):
     def test_phone_and_tablet_sizes(self):
         with tempfile.TemporaryDirectory() as tmp:

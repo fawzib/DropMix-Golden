@@ -1,12 +1,22 @@
 # DropMix Golden
 
+Keep every change tiny and focused. Reuse existing code, touch only what the request requires and skip unrelated cleanup, new abstractions and speculative features.
+
+## Custom firmware
+
+Use `git worktree list` to find `DropMix-Golden-NFC` on `feature/nfc-stage2`. **Edit firmware only in `firmware/custom/` in that checkout.** Use this one folder for every DG revision. Read its `README.md` and `changes.json` first. Check for local changes. The GD01 writer experiment is separate.
+
+- Make the smallest necessary change. For a missing source file, copy only that file from `firmware/probe/`, preserving its relative path. Keep stock, tools and Android code read-only for firmware work.
+- Keep the checks below. Record the purpose and affected functions in `changes.json` and the current version, review, tests and handoff in `README.md`.
+- Keep only the latest verified image here. Name it `C3410_CSR_DGxx_update.img` using the two-digit Bluetooth revision. The current builder input is `firmware/custom/C3410_CSR_DG01_update.img`. Update the builder path and tests together on revision changes. Keep the APK asset path `assets/firmware/custom.img` fixed. Never patch it, commit it or create version folders. Use a temporary source-only copy for `-Variant` as described in the README. Keep run history under `%LOCALAPPDATA%/DropMix-Golden/firmware-builds/`.
+
 ## Board firmware and NFC work
 
-For the experimental NFC writer, read `NFC-ENGINEERING.local.md` when present. Locate `feature/nfc-stage2` with `git worktree list`. In that checkout read `firmware/HANDOFF.md` and the newest `firmware/ENGINEERING.md` entries before editing. Check for uncommitted and untracked work. Keep gameplay and release behavior intact. Record changes and tests in the log, distinguish hardware evidence from simulations and update the handoff when decisions or commands change.
+For separate NFC writer work, read `NFC-ENGINEERING.local.md` when present. Locate `feature/nfc-stage2` with `git worktree list`. In that checkout read `firmware/HANDOFF.md` and the newest `firmware/ENGINEERING.md` entries before editing. Check for uncommitted and untracked work. Keep gameplay and release behavior intact. Record changes and tests in the log, distinguish hardware evidence from simulations and update the handoff when decisions or commands change.
 
 Keep the verified C3410 PR03 build fixed. In the NFC checkout, read `firmware/baselines/PR03/README.md` and run `./tools/build_firmware.ps1 -Mode Stock -CheckOnly` before firmware changes. The original C, compiler settings, SDK files, assembly generation, image packager, function digests and factory image are pinned. Never regenerate the lock or relax a stock check to accept custom code. Keep the private Windows profile, device data, proprietary toolchain and candidate images out of Git.
 
-For a new firmware variant, edit only replacement sources under `firmware/custom/<name>/`. Run the same script with `-Mode Compare -Variant <folder>`, inspect the source diff, functions and transfer bytes, and record the intended function names and purpose in `changes.json`. Use `-Mode Custom -Variant <folder>` to package only those changes. Require the full PR03 comparison, the unchanged data regions and a fresh SDK conversion. Keep the GD01 patch work separate. Record drift, the report location, simulation evidence and outstanding hardware tests in the engineering log. Building an image does not authorize a board transfer.
+For fixed-size changes that retain the original PR03 layout, run the same script with `-Mode Compare -Variant <folder>`, inspect the source diff, functions and transfer bytes, and record the intended function names and purpose in `changes.json`. Use `-Mode Custom -Variant <folder>` to package only those changes. Require the full PR03 comparison, the unchanged data regions and a fresh SDK conversion. Keep the GD01 patch work separate. Record drift, the report location, simulation evidence and outstanding hardware tests in the variant README. Building an image does not authorize a board transfer.
 
 For new or larger XAP functions, use `./tools/build_layout.ps1` in the NFC checkout. Follow [the layout guide](firmware/baselines/PR03/README.md#new-or-larger-xap-functions). Keep additions small and reuse space freed by shorter C routines. Never assume spare EEPROM or RAM. Inspect the Compare report, including branch destinations, helper bodies, stack frames and padding. List all changed stock ranges in `changes.json` and pass the reviewed ID with `-Mode Custom -Review <id> -CheckOnly`. Keep the board on PR03.
 

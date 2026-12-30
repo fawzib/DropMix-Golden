@@ -101,6 +101,8 @@ public class Builder {
                 "-d", classes, config.toString(), "launcher/Prepare.java", "launcher/Library.java", "launcher/Swaps.java",
                 "launcher/CardArt.java", "launcher/CardStorage.java", "launcher/Golden.java", "launcher/About.java",
                 "launcher/SaveBackup.java", "launcher/Backups.java",
+                "launcher/BoardCheck.java", "launcher/BoardReport.java", "launcher/BoardWriter.java",
+                "launcher/Firmware.java",
                 "launcher/Release.java", "launcher/Updater.java");
         run(null, "jar", "cf", jar, "-C", classes, ".");
         run(null, "java", "-Xmx512m", "-cp", "vendor/d8.jar", "com.android.tools.r8.D8",
@@ -263,6 +265,13 @@ public class Builder {
 
     Path assemble(Path launcher, Mode mode) throws Exception {
         System.out.println("[2/5] Applying compatibility changes and aligning Android resources...");
+        Path folder = Path.of("firmware/custom");
+        String version = Files.readString(folder.resolve("VERSION"), US_ASCII).strip();
+        if (!version.matches("DG[0-9]{2}")) throw new IOException("Invalid firmware/custom/VERSION");
+        String file = "C3410_CSR_" + version + "_update.img";
+        String sum = Files.readString(folder.resolve("firmware.sha256"), US_ASCII).strip();
+        if (!sum.matches("[0-9a-f]{64}  " + java.util.regex.Pattern.quote(file)))
+            throw new IOException("Rebuild and verify custom firmware for " + version);
         Path unsigned = work.resolve("unsigned.apk");
         long payloadEnd;
         try (ZipFile base = new ZipFile(APK.toFile());
@@ -278,6 +287,19 @@ public class Builder {
                     case "patch" -> read(patch, name);
                     case "native" -> patchNative(read(base, name), name);
                     case "launcher" -> Files.readAllBytes(launcher);
+                    // The factory TextAsset remains in Unity. Source the independent
+                    // Custom entry from a reviewed C build, preserving its CRLF bytes.
+                    case "firmware" -> {
+                        if (name.equals("assets/firmware/custom.img")) {
+                            fields[2] = sum.substring(0, 64);
+                            yield Files.readAllBytes(folder.resolve(file));
+                        }
+                        if (!name.equals("assets/firmware/custom.sha256"))
+                            throw new IOException("Unexpected firmware entry " + name);
+                        byte[] manifest = (sum + "\n").getBytes(US_ASCII);
+                        fields[2] = HEX.formatHex(digest().digest(manifest));
+                        yield manifest;
+                    }
                     default -> throw new IOException("Unexpected source for " + name);
                 };
                 check(name, HEX.formatHex(digest().digest(data)), fields[2]);
@@ -289,7 +311,9 @@ public class Builder {
                 zip.write(data);
                 zip.closeEntry();
             }
-            if (expected.size() != 381) throw new IOException("Incomplete APK layout.");
+            if (expected.size() != 383 || !expected.containsKey("assets/firmware/custom.img")
+                    || !expected.containsKey("assets/firmware/custom.sha256"))
+                throw new IOException("Incomplete APK layout.");
             addContent(zip, position.n);
             payloadEnd = position.n;
         }

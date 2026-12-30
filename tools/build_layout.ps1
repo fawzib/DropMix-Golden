@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [ValidateSet('Compare','Custom')][string]$Mode = 'Compare',
-    [Parameter(Mandatory)][string]$Variant,
+    [string]$Variant = (Join-Path $PSScriptRoot '../firmware/custom'),
     [string]$Review,
     [switch]$CheckOnly
 )

@@ -1,0 +1,4 @@
+{
+  "purpose": "Report the DG revision from VERSION at Bluetooth registration. Combine three adjacent card clears to fit the new getter without increasing the PR03 footprint.",
+  "functions": ["xap.get_database", "xap.clear_counts"]
+}

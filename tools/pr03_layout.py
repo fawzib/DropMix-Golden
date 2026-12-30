@@ -9,6 +9,7 @@ import subprocess
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -229,7 +230,62 @@ class Layout:
         return audit(plan, linked, moved, self.helpers, ref.code, self.report)
 
 
+def revision(folder):
+    path = folder / "VERSION"
+    if not path.exists() and folder.resolve() != pipeline.ROOT / "firmware/custom":
+        return None  # Existing standalone layout variants are source-only.
+    value = path.read_text(encoding="ascii").strip()
+    need(re.fullmatch(r"DG[0-9]{2}", value), f"Expected DG and two digits in {path}")
+    return value
+
+
+def stage_custom(folder, stage, version):
+    """Keep generated files out of the locked source-only compiler input."""
+    for path in folder.rglob("*"):
+        need(not path.is_symlink() and not path.is_junction(), "Use regular variant files")
+        rel = path.relative_to(folder)
+        if path.is_dir() or str(rel) in ("VERSION", "firmware.sha256"):
+            continue
+        if re.fullmatch(r"C3410_CSR_DG[0-9]{2}_update\.img", str(rel)):
+            continue
+        data = path.read_bytes()
+        if rel == Path("stock_c/link.c"):
+            for token, pair in ((b"DG_FAMILY", version[:2]), (b"DG_DIGITS", version[2:])):
+                need(data.count(token) == 1, f"Missing or duplicate {token.decode()} in {rel}")
+                data = data.replace(token, ("0x" + pair.encode().hex()).encode())
+        dest = stage / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(data)
+    need((stage / "stock_c/link.c").is_file(), "Missing custom Bluetooth revision source")
+
+
+def publish(folder, version, image, checksum):
+    """Archive only a previously verified image, never an unrelated file."""
+    need(revision(folder) == version, "VERSION changed during the build")
+    manifest = folder / "firmware.sha256"
+    target = folder / image.name
+    old = None
+    if manifest.exists():
+        previous = manifest.read_text(encoding="ascii").strip()
+        need(re.fullmatch(r"[0-9a-f]{64}  C3410_CSR_DG[0-9]{2}_update\.img", previous),
+             "Invalid firmware.sha256")
+        digest, name = previous.split()
+        old = folder / name
+        if old.exists():
+            need(pipeline.digest(old.read_bytes()) == digest, "Previous image was modified")
+    data = image.read_bytes()
+    if target != old and target.exists():
+        need(target.read_bytes() == data, "Refusing to replace an unrecognized image")
+    target.write_bytes(data)
+    need(pipeline.digest(target.read_bytes()) == checksum, "Custom image copy failed")
+    if old and old != target and old.exists():
+        old.rename(image.parent / old.name)
+    manifest.write_text(f"{checksum}  {image.name}\n", encoding="ascii", newline="\n")
+    print("Verified", target, checksum)
+
+
 def build(args, report, output):
+    version = revision(args.variant)
     pipeline.run(
         SimpleNamespace(**(vars(args) | {"mode": "stock", "variant": None, "check_only": True})),
         report,
@@ -252,9 +308,15 @@ def build(args, report, output):
         )
         return pr03_converter.convert(tools / "gennvsimage.sdk", directory)
 
-    result = pipeline.variant_build(
-        args, lock, opts, Layout(report, opts.reference), convert, report, output
-    )
+    with TemporaryDirectory() as tmp:
+        variant = args
+        if version:
+            report["firmware_version"] = version
+            stage_custom(args.variant, Path(tmp), version)
+            variant = argparse.Namespace(**(vars(args) | {"variant": Path(tmp)}))
+        result = pipeline.variant_build(
+            variant, lock, opts, Layout(report, opts.reference), convert, report, output
+        )
     pipeline.verify_lock(lock, tools)
     usage = report["layout"]
     print(
@@ -263,10 +325,12 @@ def build(args, report, output):
     report["review"] = review_id(report)
     print("Review ID", report["review"])
     if result is not None and not args.check_only:
-        dest = output / "C3410_CUSTOM_experimental.img"
+        dest = output / (f"C3410_CSR_{version}_update.img" if version else "C3410_CUSTOM_experimental.img")
         with dest.open("xb") as f:
             f.write(result)
         need(dest.read_bytes() == result, "Candidate disk verification failed")
+        if version:
+            publish(args.variant, version, dest, report["package"]["image_sha256"])
 
 
 def review_id(report):
