@@ -79,3 +79,27 @@
 !/.github/workflows/
 !/.github/workflows/check.yml
 !/.github/workflows/sign.yml
+
+# The only firmware image in Git is the byte-identical PR03 factory control.
+!/firmware/
+!/firmware/baselines/
+!/firmware/baselines/PR03/
+!/firmware/baselines/PR03/README.md
+!/firmware/baselines/PR03/build.lock.json
+!/firmware/baselines/PR03/build.lock.sha256
+!/firmware/baselines/PR03/C3410_CSR_PR03_update.img
+!/tools/build_firmware.ps1
+!/tools/pr03_pipeline.py
+!/tools/pr03_converter.py
+!/tools/test_pr03_pipeline.py
+
+# Future variants contain only reviewed, source-level replacements.
+!/firmware/custom/
+!/firmware/custom/*/
+!/firmware/custom/*/changes.json
+!/firmware/custom/*/README.md
+!/firmware/custom/*/pr03_control.c
+!/firmware/custom/*/stock_c/
+!/firmware/custom/*/stock_c/*.[ch]
+!/firmware/custom/*/stock_8051/
+!/firmware/custom/*/stock_8051/*.[ch]

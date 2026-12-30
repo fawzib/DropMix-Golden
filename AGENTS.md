@@ -1,5 +1,13 @@
 # DropMix Golden
 
+## Board firmware and NFC work
+
+For the experimental NFC writer, read `NFC-ENGINEERING.local.md` when present. Locate `feature/nfc-stage2` with `git worktree list`. In that checkout read `firmware/HANDOFF.md` and the newest `firmware/ENGINEERING.md` entries before editing. Check for uncommitted and untracked work. Keep gameplay and release behavior intact. Record changes and tests in the log, distinguish hardware evidence from simulations and update the handoff when decisions or commands change.
+
+Keep the verified C3410 PR03 build fixed. In the NFC checkout, read `firmware/baselines/PR03/README.md` and run `./tools/build_firmware.ps1 -Mode Stock -CheckOnly` before firmware changes. The original C, compiler settings, SDK files, assembly generation, image packager, function digests and factory image are pinned. Never regenerate the lock or relax a stock check to accept custom code. Keep the private Windows profile, device data, proprietary toolchain and candidate images out of Git.
+
+For a new firmware variant, edit only replacement sources under `firmware/custom/<name>/`. Run the same script with `-Mode Compare -Variant <folder>`, inspect the source diff, functions and transfer bytes, and record the intended function names and purpose in `changes.json`. Use `-Mode Custom -Variant <folder>` to package only those changes. Require the full PR03 comparison, the unchanged data regions and a fresh SDK conversion. A failed layout check needs a reviewed layout change. Keep the GD01 patch work separate. Record drift, the report location, simulation evidence and outstanding hardware tests in the engineering log. Building an image does not authorize a board transfer.
+
 ## Release rules
 
 - For installs, previews and updates, supply the release-signed `DropMix-Golden.apk`. Never hand out a personal APK as an update to a GitHub installation. Identify the installed build before providing an update for a legacy test copy.

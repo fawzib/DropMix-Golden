@@ -9,3 +9,4 @@ builder/release-tail.bin binary
 vendor/Android-NOTICE.txt binary linguist-vendored
 builder/cards.txt linguist-generated
 builder/layout.tsv linguist-generated
+firmware/baselines/PR03/C3410_CSR_PR03_update.img binary
