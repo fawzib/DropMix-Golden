@@ -22,7 +22,7 @@ final class BoardWriter extends BluetoothGattCallback {
     private static final UUID LIGHTS = UUID.fromString("0006cfd4-2730-4bb8-b160-502596e4c2fe");
     private static final int READ_WRITE=BluetoothGattCharacteristic.PROPERTY_READ|BluetoothGattCharacteristic.PROPERTY_WRITE;
     private static final int COMMIT=5;
-    private boolean dg, extended, automatic, reviewing, detected;
+    private boolean dg, automatic, reviewing, detected;
     private int initialProbesLeft=3;
     private BluetoothGattCharacteristic lights;
     private int cue;
@@ -37,15 +37,17 @@ final class BoardWriter extends BluetoothGattCallback {
     private static final int SLOT=2; // Center, zero based.
     private static final int READ=-1, BEGIN=1, CONTACT=2, PREVIEW=3, EXIT=4;
     private static final int PLAY=0, PLACE=1, REVIEW=2, ARMED=3, WRITING=4, VERIFY=5, RESULT=6, COPY_FAILED=7;
-    private static final String LOST="Board communication failed. Check the card before reuse.";
-    private static final String UNSUPPORTED="Board NFC needs custom firmware with NFC support. Check Board Firmware Update in Settings.";
-    private static final String INVALID="Unexpected board response. Check the card before reuse.";
+    private static final String LOST="Bluetooth contact lost. Reconnect the board in Golden, then reopen Board NFC.";
+    private static final String UNSUPPORTED="This board has no Golden NFC reader. Connect a board running the custom firmware in Swaps → Firmware.";
+    private static final String INVALID="The board returned an invalid Mode 3 report. Reconnect and check the bundled custom firmware.";
     private final Screen screen;
     private final int printed;
     private final Handler main=new Handler(Looper.getMainLooper());
     private BluetoothGatt link;
     private BluetoothGattCharacteristic control;
-    private int pending, previous, profile, caps, phase=PLAY;
+    private int pending, previous, caps, phase=PLAY;
+    int profile, pc=-1, scanState;
+    String modelCode="", epcHex="", epcText="";
     private long session, lastContact, started;
     private boolean discovering, opened, preview, accepted, blank, closing, closed;
     private boolean retrying;
@@ -79,7 +81,7 @@ final class BoardWriter extends BluetoothGattCallback {
 
     void start(Activity a) {
         if (closing || link!=null) return;
-        screen.show(Step.SCAN,checkOnly ? "Checking the center tag." : "Checking the connected board for a Golden writer.",0);
+        screen.show(Step.SCAN,"Checking the board connection and reader.",0);
         if (closing) return;
         try {
             BluetoothDevice device=BoardCheck.connectedBoard(a);
@@ -180,9 +182,10 @@ final class BoardWriter extends BluetoothGattCallback {
                 .putInt((int)session).putShort((short)value).put((byte)option).array();
         if (dg) {
             if (checkOnly && op!=BEGIN && op!=EXIT) { stop(INVALID); return; }
-            int action=op==BEGIN ? 1 : op==PREVIEW ? 2 : op==COMMIT ? 3 : op==EXIT ? 4 : 0;
+            // Action 6 approves this review. Older boards ignore it and stay in REVIEW.
+            int action=op==BEGIN ? 5 : op==PREVIEW ? 6 : op==COMMIT ? 3 : op==EXIT ? 4 : 0;
             if (action==0) { stop(INVALID); return; }
-            bytes=ByteBuffer.allocate(8).put((byte)(extended ? 0xd8 : 0xd7)).put((byte)action)
+            bytes=ByteBuffer.allocate(8).put((byte)0xd8).put((byte)action)
                     .putShort((short)printed).putInt((int)session).array();
         }
         watch(op);
@@ -279,7 +282,6 @@ final class BoardWriter extends BluetoothGattCallback {
                             (lamp.getProperties()&BluetoothGattCharacteristic.PROPERTY_WRITE)!=0) lights=lamp;
                 }
                 dg=true;
-                extended=true;
                 startProbe();
                 return;
             }
@@ -303,43 +305,87 @@ final class BoardWriter extends BluetoothGattCallback {
         send(BEGIN);
     }
 
+    // Ignore the four subversion bits only. Keep the original code for display.
+    private static int chipFamily(byte[] data) {
+        switch (ByteBuffer.wrap(data).getInt(11)&0xfffff87f) {
+            case 0xe2006802: return 3;
+            case 0xe2006803: return 4;
+            default: return 2;
+        }
+    }
+
+    // The optional preview ends before the serial. Never log tag contents.
+    private void report(int kind,int state,byte[] data) {
+        profile=kind;
+        scanState=state;
+        pc=-1;
+        modelCode=epcHex=epcText="";
+        if (data!=null && data.length>=15) {
+            ByteBuffer b=ByteBuffer.wrap(data);
+            pc=b.getShort(9)&65535;
+            if ((data[11]&255)==0xe2)
+                modelCode=String.format(java.util.Locale.ROOT,"%08X",b.getInt(11));
+            if (data.length==19) {
+                int count=Math.min(4,(pc>>11)*2);
+                boolean printable=true;
+                for (int i=0;i<count;i++) {
+                    int v=data[15+i]&255;
+                    epcHex+=(i==0 ? "" : " ")+String.format(java.util.Locale.ROOT,"%02X",v);
+                    if (v<32 || v>126) printable=false;
+                }
+                if (printable) epcText=new String(data,15,count,java.nio.charset.StandardCharsets.US_ASCII);
+            }
+        }
+    }
+
     private boolean dgStatus(byte[] data) {
         if (!opened) return false;
-        if (data.length!=(extended ? 9 : 8) || (data[0]&255)!=(extended ? 0xd8 : 0xd7) ||
+        boolean extended=data.length==15 || data.length==19;
+        if ((data.length!=9 && !extended) || (data[0]&255)!=0xd8 ||
                 (ByteBuffer.wrap(data).getInt(4)&0xffffffffL)!=session) {
-            if (data.length!=1 && data.length!=8 && data.length!=9) return false;
-            // A DG label can span builds. Try the older NFC-V probe only during
-            // discovery. Once a token matches, keep that protocol for the session.
+            if (data.length!=1 && data.length!=8 && data.length!=9 && !extended) return false;
+            if (phase==PLAY) report(0,0,null);
+            // Older builds can echo commands. Never fall back to a different radio mode.
             if (phase==PLAY && initialProbesLeft>0) {
                 if (--initialProbesLeft==0) {
                     opened=false;
-                    stop("No Board NFC reply. Clear the slots and try again. For an older build, reinstall Custom in Settings using Update anyway.");
+                    stop("No Board NFC reply. Clear all slots and reconnect. Older DG01 builds need the bundled update in Swaps → Firmware → Reflash custom.");
                     return true;
                 }
-                if (initialProbesLeft==1) extended=false;
                 if (!automatic) { startProbe(); return true; }
             }
             if (!automatic) return false;
             if (phase==PLAY) return scanResult(false,"Board busy. Waiting for the next center scan.",0);
+            boolean beforeWrite=phase==REVIEW;
             phase=COPY_FAILED;
-            screen.show(Step.RETRY,"Board session interrupted. Check the tag before trying again.",previous);
+            screen.show(Step.RETRY,beforeWrite
+                    ? "The board lost the reviewed scan before writing. No write was sent. Leave one tag in the center and scan again."
+                    : "Board session interrupted during writing or verification. The identifier may be partially written. Scan again to check it.",previous);
             return true;
         }
         initialProbesLeft=0;
         int state=data[1]&255;
         lastContact=SystemClock.elapsedRealtime();
         if (state==1) return phase==PLAY || phase==WRITING || phase==VERIFY;
-        int kind=extended ? data[8]&255 : 1;
-        if (kind>4) return false;
-        if (phase==PLAY) profile=kind;
+        int kind=data[8]&255;
+        if (kind>4 || kind==1 || (kind>=2)!=extended) return false;
+        if (kind>=3 && chipFamily(data)!=kind) return false;
+        // A stopped write carries diagnostics in place of the print and EPC prefix.
+        if (state==17 && (phase!=WRITING || checkOnly || kind<3 || data.length!=19)) return false;
+        if (phase==PLAY) report(kind,state,data);
         else if (kind!=profile) return false;
         String type=tagType(kind);
-        if (automatic && phase==PLAY && state!=10 && cue!=BLUE && light(BLUE)) return true;
+        if (automatic && phase==PLAY && cue!=BLUE && light(BLUE)) return true;
+        if (phase==REVIEW && accepted && (state==2 || state==3)) {
+            phase=COPY_FAILED;
+            screen.show(Step.RETRY,"The board did not accept on-screen confirmation. No write was sent. Use Swaps → Firmware → Reflash custom to update the board.",previous);
+            return true;
+        }
         if (state==2) {
             if (phase!=PLAY && phase!=REVIEW) return false;
-            if (kind!=1 && kind!=3 && kind!=4) return false;
+            if (kind!=3 && kind!=4) return false;
             previous=ByteBuffer.wrap(data).getShort(2)&65535;
-            if (automatic && phase==PLAY) return scanResult(true,type+"\n"+compatibility(),previous);
+            if (automatic && phase==PLAY) return scanResult(true,compatibility(),previous);
             if (checkOnly) {
                 close();
                 screen.show(Step.INFO,type+"\n"+compatibility(),previous);
@@ -348,55 +394,87 @@ final class BoardWriter extends BluetoothGattCallback {
             }
             return true;
         }
-        if (state==3 || state==4) {
-            if (checkOnly || !accepted || (phase!=REVIEW && phase!=ARMED)) return false;
-            if (phase!=ARMED) screen.show(Step.WAIT,type+"\nKeep only this tag in the center. Press the DropMix button once to write.",previous);
-            phase=ARMED;
-            if (state==4) {
-                phase=WRITING;
-                screen.show(Step.WRITE,type+"\nWriting. Keep the tag still.",previous);
-                if (!closing) send(COMMIT);
-            }
+        if (state==4) {
+            if (checkOnly || !accepted || phase!=REVIEW) return false;
+            phase=WRITING;
+            screen.show(Step.WRITE,"Keep the tag still until verification finishes.",previous);
+            if (!closing) send(COMMIT);
             return true;
         }
         if (state==15) {
             if (checkOnly || phase!=WRITING || kind<3) return false;
             phase=VERIFY;
-            screen.show(Step.VERIFY,type+"\nReading the identifier again. Keep the tag still.",previous);
+            screen.show(Step.VERIFY,"Reading the identifier again. Keep the tag still.",previous);
             if (!closing) send(COMMIT); // In READBACK the board can only check, never write again.
             return true;
         }
         if (state==5) {
-            if (checkOnly || phase!=(kind==1 ? WRITING : VERIFY)) return false;
+            if (checkOnly || phase!=VERIFY) return false;
             close();
-            screen.show(Step.DONE,type+(kind==1
-                    ? "\nBlock 1 verified. This experimental tag cannot play in the game."
-                    : "\nIdentifier verified. Remove the tag and try it in the game to check playback."),previous);
+            screen.show(Step.DONE,"Identifier verified. Remove the tag and try it in the game to check playback.",previous);
             return true;
         }
         String reason;
         switch (state) {
-            case 6: reason="No supported tag detected. Place one tag in the center slot."; break;
-            case 7: reason=kind==1 ? "Could not read a four-byte block with lock status." : "The board could not complete the scan."; break;
+            case 6: reason="Place one DropMix card in the center slot. Leave the other slots empty."; break;
             case 8: reason="The tag or its contents changed. No write was sent."; break;
-            case 9: reason="Write unverified. The tag may have changed. Check it before reuse."; break;
-            case 10: reason="Could not restore the reader. Check the tag and restart the board."; break;
-            case 12: reason="NFC-V block 1 is locked. No write was sent."; break;
-            case 13: reason="Unsupported chip or identifier length. Writing disabled."; break;
-            case 14: reason="Incomplete reply or multiple tags. Keep just one in the center."; break;
+            case 9: reason="Write unverified. This board did not report the cause. The tag may be partly written. Scan again to check it."; break;
+            case 17:
+                reason=writeFailure(data);
+                if (reason==null) return false;
+                break;
+            case 13: reason=extended && chipFamily(data)>=3
+                    ? "This board firmware does not recognize this chip revision. Use Swaps → Firmware → Reflash custom. No write was sent."
+                    : "The chip model is outside the supported ILT and ILT-M writer profiles. No write was sent."; break;
+            case 14: reason="Incomplete reply or multiple tags. Center a single card and remove any stack."; break;
+            case 16: reason=phase==PLAY ? "The board detected the tag but could not read its chip model. Keep the card centered to retry."
+                    : "The board could not confirm the chip again. No write was sent."; break;
             default: return false;
         }
-        if (phase==VERIFY) reason="Write unverified. The tag may have changed. Check it before reuse.";
-        if (kind!=0) reason=type+"\n"+reason;
-        if (checkOnly || state==10) stop(reason);
-        else if (automatic && phase==PLAY) return scanResult(false,reason,0);
+        if (phase==VERIFY) reason="Write unverified. The board could not confirm the saved identifier on the same tag. Scan again before reuse.";
+        if (kind!=0 && !automatic) reason=type+"\n"+reason;
+        if (checkOnly) stop(reason);
+        else if (automatic && phase==PLAY) return scanResult(false,reason,
+                extended && (state==13 || state==16) ? ByteBuffer.wrap(data).getShort(2)&65535 : 0);
         else { phase=COPY_FAILED; screen.show(Step.RETRY,reason,previous); }
         return true;
     }
 
-    private String tagType(int kind) {
+    private static String writeFailure(byte[] data) {
+        int word=data[2]&255, step=data[3]&255;
+        if (word<1 || word>6) return null;
+        String why;
+        switch (step) {
+            case 0: why="The reader timed out before confirming transmission."; break;
+            case 1: why="The board could not prepare the reader. This word was not sent."; break;
+            case 2: why="The board could not confirm that the reader started."; break;
+            case 3: why="The board lost contact with the reader while checking its reply."; break;
+            case 4: why="The reader transmitted but timed out waiting for the tag."; break;
+            case 5: why=(data[16]!=0 ? "The reader reported a radio error." : "The reader received an incomplete or unexpected reply."); break;
+            case 6: why="The board could not read the complete reply from the reader."; break;
+            case 7: why="The reply header or tag handle did not match."; break;
+            case 8:
+                // GS1 HF Annex I. Only a complete error frame with the matching handle reaches here.
+                if ((data[15]&30)!=28 || data[17]!=6 || (data[18]&0x77)!=1) return null;
+                switch (data[16]&255) {
+                    case 3: why="The tag rejected the memory address or identifier length."; break;
+                    case 4: why="The tag reported that this memory is locked."; break;
+                    case 11: why="The tag reported insufficient power to write."; break;
+                    default: why="The tag rejected the write without a specific reason."; break;
+                }
+                why+=" Tag code "+(data[16]&255)+".";
+                break;
+            default: return null;
+        }
+        if (step>=5 && step<=7)
+            why+=String.format(java.util.Locale.ROOT,"\nReader IRQ %02X · error %02X · %d bytes · last bits %d",
+                    data[15]&255,data[16]&255,data[17]&255,data[18]&7);
+        return "Stopped at word "+(7-word)+" of 6 (EPC "+word+"). "+why+
+                (word==6 && step==1 ? " No write was sent." : "\nA partial write is possible. Scan again to check the card.");
+    }
+
+    String tagType(int kind) {
         switch (kind) {
-            case 1: return "NFC-V · ISO 15693";
             case 2: return "Mode 3 · Unknown model";
             case 3: return "Mode 3 · NXP ICODE ILT";
             case 4: return "Mode 3 · NXP ICODE ILT-M";
@@ -405,9 +483,8 @@ final class BoardWriter extends BluetoothGattCallback {
     }
 
     private String compatibility() {
-        return profile==1 ? "Experimental data only. This tag cannot play in the game."
-                : profile==3 ? "Identifier write only. ILT lacks the extra memory for card details."
-                : "Candidate for play. Playback and stacking are unverified.";
+        return profile==3 ? "Identifier write only. ILT lacks the extra memory for card details."
+                : "The board can try to replace the identifier. Playback and stacking are unverified.";
     }
 
     private boolean scanResult(boolean available,String message,int old) {
@@ -423,13 +500,13 @@ final class BoardWriter extends BluetoothGattCallback {
     void review() {
         if (closing || phase!=PLAY || !opened) return;
         if (pending!=0 || (automatic && !detected)) { reviewing=true; return; }
+        if (scanState!=2 || (profile!=3 && profile!=4)) return;
         main.removeCallbacks(refresh);
         reviewing=false;
         phase=REVIEW;
-        String warning=profile==1 ? "Replace four bytes in block 1? This may damage other data on the tag."
-                : "Replace the tag’s identifier? A partial write can make this card unusable.";
-        screen.show(Step.CONFIRM,tagType(profile)+"\n"+compatibility()+"\n"+warning+
-                " Use one expendable tag. You’ll press the board button next.",previous);
+        String warning="Replace the current identifier, including any unrelated data in those 12 bytes? A partial write can make this tag unusable.";
+        screen.show(Step.CONFIRM,(automatic ? "" : tagType(profile)+"\n")+compatibility()+"\n"+warning+
+                " Confirm overwrite starts writing immediately. Keep the tag still.",previous);
     }
 
     private static int pair(int kind) {
@@ -537,11 +614,11 @@ final class BoardWriter extends BluetoothGattCallback {
         return true;
     }
 
-    // The UI can acknowledge a warning, never simulate the physical press.
+    // DG sends a single approval only after the explicit overwrite prompt.
     void confirmOverwrite() {
         if (closing || phase!=REVIEW || blank || preview) return;
         preview=true;
-        screen.show(Step.CHECK,"Waiting for the board to arm the physical button.",previous);
+        screen.show(Step.CHECK,"Confirming the reviewed tag. Keep it still.",previous);
         pump();
     }
 

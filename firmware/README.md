@@ -48,7 +48,11 @@ The stock count does not reveal whether the radio detected a rejected sticker, w
 
 ## Board controls in Swaps
 
-In the development build, open a card preview and choose **Board NFC**. The card face, title, performer, part, power, set and number stay visible. The board receives the selected printed card number even if it belongs to a saved swap.
+In the [current DG01 build](custom/README.md#dg01-board-nfc), open a card preview and choose **Board NFC**. The board scans the center slot automatically in Mode 3. The screen separates the selected print from the physical card, even if a swap is active. Compare the two prints under **Review write**. **Confirm overwrite** starts the attempt immediately, without a button press on the board. A successful readback verifies the identifier only.
+
+### Earlier service prototype
+
+The following controls and shared sticker format belong to the separate prototype.
 
 - **Check board · Read only** requests a [five-slot report](probe/README.md#five-slot-board-report) over Bluetooth.
 - **Write with board** starts the [board session](WRITER.md#choose-a-card). Only the board communicates with the sticker. Confirm any overwrite in the app, then press the physical DropMix button when prompted. A blank sticker still needs the button press.

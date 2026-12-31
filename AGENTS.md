@@ -6,6 +6,7 @@ Keep every change tiny and focused. Reuse existing code, touch only what the req
 
 Use `git worktree list` to find `DropMix-Golden-NFC` on `feature/nfc-stage2`. **Edit firmware only in `firmware/custom/` in that checkout.** Use this one folder for every DG revision. Read its `README.md` and `changes.json` first. Check for local changes. The GD01 writer experiment is separate.
 
+- Before editing a DG routine, compare it and its callers with the original PR03 code in `firmware/stock_c/` and the last working DG build. Reuse the stock flow where possible. Check that new work stays out of normal gameplay and explain any added calls or memory use.
 - Make the smallest necessary change. Edit the existing custom file in place. If it is missing, copy just that file from `firmware/stock_c/` directly into `firmware/custom/` under the same name. Keep both folders flat. Unchanged files come from stock. Keep stock, tools and Android code read-only for firmware work.
 - Change the custom revision **only** in `firmware/custom/VERSION`. Use `DG` followed by two digits. The root `VERSION` is the app release tag. Keep PR03 fixed.
 - Follow `firmware/custom/README.md`. Keep `changes.json` accurate. Compare, review the diff and layout, then run Custom with the reviewed ID and `-CheckOnly` before saving. Never skip the stock checks.

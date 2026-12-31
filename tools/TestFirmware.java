@@ -127,8 +127,23 @@ public final class TestFirmware {
                 "Can leave after a missing reconnect without interrupting the updater");
         publish(f, Firmware.VERIFY, 1, false, "", 31000);
         require(f.waiting && !f.request(Firmware.RESET), "Reconnect timeout must not abandon the image");
+        require(f.progress().contains("automatically"), "Keep checking after timeout");
         publish(f, Firmware.UNCERTAIN, 1, false, PR03, 31001);
         require(f.result().contains("unconfirmed"), "Missing final reply");
+        map.putInt(m + 52, 1909);
+        map.putInt(m + 56, 1909);
+        publish(f, Firmware.UNCERTAIN, 1, false, custom, 31003);
+        require(f.result().contains("Running " + version) && f.result().contains("could not be verified")
+                && !f.result().contains("Transfer complete") && !f.result().contains("Reconnect to check")
+                && !f.acknowledged && map.getInt(m + 4) == serial, "Recovered version without final reply");
+        map.putInt(m + 116, 1);
+        publish(f, Firmware.UNCERTAIN, 1, false, custom, 31004);
+        require(f.result().contains("unconfirmed"), "Ignore a different board");
+        map.putInt(m + 116, 0);
+        publish(f, Firmware.UNCERTAIN, 1, false, PR03, 31005);
+        require(f.result().equals("Expected " + version + ". Board reports PR03."), "Missing reply and mismatch");
+        map.putInt(m + 52, 0);
+        map.putInt(m + 56, 0);
         publish(f, Firmware.COMPLETE, 1, true, PR03.replace("03", "02"), 31002);
         require(f.result().contains("PR02") && !f.result().contains("complete"), "Mismatch");
         publish(f, Firmware.COMPLETE, 1, true, PR03, 31003);

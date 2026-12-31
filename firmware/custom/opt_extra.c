@@ -641,24 +641,22 @@ void ota_write(Access *event)
     }
 }
 
-/* Only a Board NFC request can use the center slot for NFC-V. The private
- * mask is wider than the single byte accepted from normal game commands. */
-enum { SAVED = 51, TUNE = 65, UID = 79, BLOCK = 87, CARD = 91,
-       PREVIEW = 95, REQUEST = 107, RESPONSE = 115, TARGET = CARD+2, TYPE = RESPONSE+8,
-       OLD_COUNT, OLD_MASK, OLD_CMD, TID, EPC = TID+12, ORIGINAL = EPC+12, IMAGE = ORIGINAL+12 };
-enum { PROBE = 1, ARM, COMMIT, CANCEL };
-enum { BUSY = 1, REVIEW, ARMED, PRESSED, WRITTEN, NO_TAG, BAD_READ,
-       CHANGED, UNVERIFIED, RESTORE_ERROR, LOCKED = 12, UNSUPPORTED, MULTIPLE, READBACK };
-/* Board NFC only opens with at most five native records. Keep the first
- * 50 words untouched, including during preview and radio restoration. */
+/* Board NFC uses only Mode 3. The private mask is wider than a game
+ * command byte. Reserve the first 50 center words for five game records. */
+enum { TARGET = 93, REQUEST = 103, RESPONSE = REQUEST+8, TYPE = RESPONSE+8,
+       OLD_COUNT = TYPE+11, OLD_MASK, OLD_CMD, TID, EPC = TID+12, ORIGINAL = EPC+12, IMAGE = ORIGINAL+12 };
+enum { PROBE = 1, ARM, COMMIT, CANCEL, NATIVE_PROBE, APPROVE };
+enum { BUSY = 1, REVIEW, ARMED, AUTHORIZED, WRITTEN, NO_TAG, CHANGED = 8, UNVERIFIED,
+       UNSUPPORTED = 13, MULTIPLE, READBACK, MODEL_UNREAD, WRITE_STOPPED };
 #define CENTER scan_buffer.slots[2]
 #define PANEL 0x104
 #define SESSION (scan_context.options[0] == 0xd702)
 #define status_code CENTER[RESPONSE+1]
 #define family CENTER[TYPE]
+#define native_probe (CENTER[REQUEST+3] == NATIVE_PROBE)
 #define panel_busy (scan_context.mask == PANEL)
-/* Only live while native inventory is idle. */
-#define want_v CENTER[50]
+/* Panel inventory length or expected BlockWrite reply length. */
+#define reply_size CENTER[50]
 
 #include "game.h"
 
@@ -720,7 +718,7 @@ void get_command(Access *event)
     word size = 1;
     if (SESSION) {
         response = CENTER+RESPONSE;
-        size = 9;
+        size = native_probe && family >= 2 ? 19 : 9;
     }
     rom_GattAccessRsp(event->connection, 0x1f, 0, size, response);
 }
@@ -872,47 +870,24 @@ void report_command(Access *event)
 
 #include "link.h"
 
-/* Preserve PR03's drive and antenna trims. Only 2Ch..39h change.
- * These are the high-rate, single subcarrier ISO 15693 receive settings. */
-void custom_tune(word *p);
-void custom_tune(register word *p)
-{
-    p[TUNE] = p[TUNE+1] = 0x7b;
-    p[TUNE+2] = 8;
-    p[TUNE+3] = p[TUNE+4] = p[TUNE+8] = 0;
-    p[TUNE+5] = 0x88;
-    p[TUNE+6] = 0xa9;
-}
-
-void custom_receive(word *p);
-void custom_receive(register word *p)
-{
-    p[TUNE+7] = 15;
-    p[TUNE+9] = 2;
-    p[TUNE+10] = 0x9c;
-    p[TUNE+11] = 0x74;
-    p[TUNE+12] = 0x12;
-    p[TUNE+13] = 7;
-}
-
-/* The FIFO is never sourced from a raw Bluetooth packet. The only write
- * is addressed to the UID that answered the most recent inventory. */
 void custom_copy(word *out, word *in, word n);
 void custom_copy(register word *out, register word *in, word n)
 {
     while (n--) *out++ = *in++;
 }
 
-/* Read a whole reply or reject it. Polling is bounded even when a sticker
- * leaves the field. The same command path loads the two radio presets. */
+/* Only the panel uses tx[4] for the failed step. GS1 HF tables 6.49/I.1
+ * specify 33 bits for success, 41 for an error with an extra code byte. */
+enum { NO_TX, SETUP_FAILED, START_FAILED, READ_FAILED, NO_REPLY, BAD_FRAME,
+       FIFO_FAILED, BAD_ACK, TAG_ERROR };
+#define write_step tx[4]
 word custom_valid(register word *r);
 word custom_valid(register word *r)
 {
-    if ((r[0] & 18) != 16 || r[2] != want_v)
-        return 0;
-    if (!want_v) return !(r[1] & 0xe8);
-    if (want_v == 5) r[3] ^= 1;
-    return !(((r[0] & 12) ^ 12) | r[1] | (r[3] & 0x77));
+    write_step = BAD_FRAME;
+    if ((r[0] & 30) != 28 || r[1] || (r[3] & 0x77) != 1) return 0;
+    reply_size = r[2];
+    return reply_size == 5 || reply_size == 6;
 }
 
 
@@ -923,6 +898,7 @@ word custom_wait(void)
         if (!read_reg(6, tx)) return 0;
         if (tx[0] & 18) return 1;
     }
+    write_step = (tx[0] & 8) ? NO_REPLY : NO_TX;
     return 0;
 }
 
@@ -936,7 +912,8 @@ word custom_reply(void)
 word custom_rx(void);
 word custom_rx(void)
 {
-    for (tx[5] = 0; tx[5] < want_v; tx[5]++)
+    write_step = FIFO_FAILED;
+    for (tx[5] = 0; tx[5] < reply_size; tx[5]++)
         if (!read_reg(5, fifo+tx[5])) return 0;
     return 1;
 }
@@ -953,6 +930,7 @@ word custom_flush(void)
 word custom_idle(void);
 word custom_idle(void)
 {
+    write_step = SETUP_FAILED;
     if (!custom_flush()) return 0;
     reg = 127;
     if (!write_reg(6, &reg)) return 0;
@@ -962,65 +940,20 @@ word custom_idle(void)
 word custom_fifo(void);
 word custom_fifo(void)
 {
-    for (tx[5] = 0; tx[5] < tx[4]; tx[5]++)
+    for (tx[5] = 0; tx[5] < 8; tx[5]++)
         if (!write_reg(5, fifo+tx[5])) return 0;
     return 1;
 }
 
-word custom_send(word size, word expected);
-word custom_send(word size, word expected)
+word custom_send(void);
+word custom_send(void)
 {
-    want_v = expected;
-    tx[4] = size;
     if (!custom_idle() || !custom_fifo()) return 0;
-    reg = want_v ? 7 : 13;
-    return write_reg(0, &reg) && custom_wait() && custom_reply() && custom_valid(tx) && custom_rx();
-}
-
-word custom_mode(word *settings, word protocol);
-word custom_mode(word *settings, word protocol)
-{
-    register word i;
-    fifo[0] = fifo[1] = protocol;
-    if (!custom_send(2, 0)) return 0;
-    for (i = 0x2c; i < 0x3a; i++) {
-        if (!write_reg(i, settings) || !read_reg(i, &reg) ||
-            reg != *settings++) return 0;
-    }
-    return 1;
-}
-
-word custom_inventory(void);
-word custom_inventory(void)
-{
-    fifo[0] = 0x26;
-    fifo[1] = 1;
-    fifo[2] = 0;
-    if (!custom_send(3, 10) || fifo[0] || fifo[9] != 0xe0)
-        return 0;
-    custom_copy(CENTER+UID, fifo+2, 8);
-    return 1;
-}
-
-/* ISO 15693 addressed high-rate Read Single Block with Option (lock status).
- * The user's first four bytes and all blocks past block 1 are untouched. */
-void custom_address(void);
-void custom_address(void)
-{
-    custom_copy(fifo+2, CENTER+UID, 8);
-    fifo[10] = 1;
-    fifo[0] = 0x62;
-    fifo[1] = 0x20;
-}
-
-word custom_read(void);
-word custom_read(void)
-{
-    custom_address();
-    if (!custom_send(11, 6) || fifo[0]) return BAD_READ;
-    for (inventory.index = 0; inventory.index < 4; inventory.index++)
-        CENTER[BLOCK+inventory.index] = fifo[2+inventory.index];
-    return fifo[1] ? LOCKED : 0;
+    write_step = START_FAILED;
+    reg = 7;
+    if (!write_reg(0, &reg)) return 0;
+    write_step = READ_FAILED;
+    return custom_wait() && custom_reply() && custom_valid(tx) && custom_rx();
 }
 
 word custom_equal(word *a, word *b, word size);
@@ -1031,80 +964,26 @@ word custom_equal(word *a, word *b, word size)
     return 1;
 }
 
-/* Compare the full UID and old block before sending a single addressed
- * write. A lost acknowledgment or failed verification must never retry. */
-word custom_write(void);
-word custom_write(void)
-{
-    if (!custom_equal(CENTER+UID, CENTER+PREVIEW, 12)) return CHANGED;
-    custom_address();
-    CENTER[CARD] = 'D';
-    CENTER[CARD+1] = 'G';
-    custom_copy(fifo+11, CENTER+CARD, 4);
-    fifo[0] = 0x22;
-    fifo[1] = 0x21;
-    if (!custom_send(15, 1) || fifo[0] || custom_read() ||
-        !custom_equal(CENTER+BLOCK, CENTER+CARD, 4))
-        return UNVERIFIED;
-    return WRITTEN;
-}
-
-word custom_preview(word *p);
-word custom_preview(word *p)
-{
-    custom_copy(p+PREVIEW, p+UID, 12);
-    if (p[BLOCK] == 'D' && p[BLOCK+1] == 'G') {
-        p[RESPONSE+2] = p[BLOCK+2];
-        p[RESPONSE+3] = p[BLOCK+3];
-    }
-    return REVIEW;
-}
-
-word custom_card(void);
-word custom_card(void)
-{
-    word result;
-    if (!custom_inventory()) return NO_TAG;
-    if (CENTER[REQUEST+2] != PROBE && family != 1) return CHANGED;
-    family = 1;
-    result = custom_read();
-    if (result) return result;
-    if (CENTER[REQUEST+2] != PROBE) return custom_write();
-    return custom_preview(CENTER);
-}
-
-word custom_save(void);
-word custom_save(void)
-{
-    word i;
-    for (i = 0; i < 14; i++)
-        if (!read_reg(0x2c+i, CENTER+SAVED+i)) return 0;
-    custom_tune(CENTER);
-    custom_receive(CENTER);
-    return 1;
-}
-
+/* Silence is normal while waiting. No protocol switch or reader reset. */
 void custom_scan(void);
 void custom_scan(void)
 {
-    status_code = BAD_READ;
-    if (!custom_save()) return;
-    if (custom_mode(CENTER+TUNE, 0))
-        status_code = custom_card();
-    if (!custom_mode(CENTER+SAVED, 7))
-        status_code = RESTORE_ERROR;
-    if (!custom_idle())
-        status_code = RESTORE_ERROR;
+    status_code = CENTER[REQUEST+2] == PROBE ? NO_TAG : CHANGED;
 }
 
 /* GAME command D8 is available only with a normal, ready connection.
- * Keep the nine-byte reply in the unused part of the center slot.
+ * Native probes can append the PC and four public model bytes.
  * An A6 request overwrites options, revoking the session. */
-void custom_begin(word *b, word *p);
-void custom_begin(register word *b, register word *p)
+word custom_begin(word *b, word *p);
+word custom_begin(register word *b, register word *p)
 {
     word i;
+    /* FE is a non-game header, not 254 records. */
+    if (scan_timer_id || (scan_buffer.count[2] > 5 && scan_buffer.count[2] != 0xfe)) return 0;
+    p[REQUEST] = 0xa3;
     p[REQUEST+1] = PANEL;
+    p[REQUEST+2] = PROBE;
+    p[REQUEST+3] = b[1];
     p[RESPONSE] = 0xd8;
     p[TYPE] = 0;
     p[RESPONSE+2] = p[RESPONSE+3] = 0;
@@ -1112,11 +991,15 @@ void custom_begin(register word *b, register word *p)
     p[TARGET+1] = b[3];
     for (i = 4; i < 8; i++)
         p[RESPONSE+i] = b[i];
+    return 1;
 }
 
 word custom_token(word *b);
 word custom_token(register word *b)
 {
+    /* Only an explicit screen approval for this reviewed print can skip ARM. */
+    if (b[1] == APPROVE && (!native_probe || b[2] != CENTER[TARGET] ||
+                            b[3] != CENTER[TARGET+1])) return 0;
     return b[4] == CENTER[RESPONSE+4] && b[5] == CENTER[RESPONSE+5] &&
            b[6] == CENTER[RESPONSE+6] && b[7] == CENTER[RESPONSE+7] ? b[1] : 0;
 }
@@ -1124,7 +1007,6 @@ word custom_token(register word *b)
 void custom_snapshot(word *p);
 void custom_snapshot(register word *p)
 {
-    p[REQUEST] = 0xa3;
     p[OLD_COUNT] = scan_buffer.count[2];
     p[OLD_MASK] = scan_context.mask;
     p[OLD_CMD] = scan_context.command;
@@ -1139,11 +1021,8 @@ void incoming(Access *event)
         return;
     }
     if (event->length != 8) return;
-    if (b[1] == PROBE) {
-        /* Keep the first five native records intact. A zero target is read-only. */
-        if (scan_buffer.count[2] > 5 || scan_timer_id) return;
-        custom_begin(b, CENTER);
-        CENTER[REQUEST+2] = PROBE;
+    if (b[1] == PROBE || b[1] == NATIVE_PROBE) {
+        if (!custom_begin(b, CENTER)) return;
         scan_context.options[0] = 0xd702;
 
     } else {
@@ -1154,13 +1033,13 @@ void incoming(Access *event)
             scan_context.options[0] = 0;
             return;
         }
-        if (action == ARM && status_code == REVIEW) {
+        if ((action == ARM || action == APPROVE) && status_code == REVIEW) {
             if (!(CENTER[TARGET] | CENTER[TARGET+1])) return;
-            status_code = ARMED;
+            status_code = action == ARM ? ARMED : AUTHORIZED;
             return;
         }
         if (action != COMMIT || scan_timer_id) return;
-        if (status_code != PRESSED && status_code != READBACK) return;
+        if (status_code != AUTHORIZED && status_code != READBACK) return;
         CENTER[REQUEST+2] = status_code;
 
     }
@@ -1174,7 +1053,7 @@ word custom_press(word press);
 word custom_press(word press)
 {
     if (press == 1 && status_code == ARMED) {
-        status_code = PRESSED;
+        status_code = AUTHORIZED;
         return 1;
     }
     return 0;
@@ -1301,33 +1180,65 @@ word custom_ready(void)
     return 1;
 }
 
-word custom_restore(word *p);
-word custom_restore(register word *p)
+word custom_restore(void);
+word custom_restore(void)
 {
+    register word *p = CENTER;
     scan_context.mask = p[OLD_MASK];
     scan_context.command = p[OLD_CMD];
     last_command = 0;
-    return p[OLD_COUNT];
+    scan_buffer.count[2] = p[OLD_COUNT];
+    return scan_buffer.status[2];
 }
 
-/* Mode 3 inventory supplies the PC word and the first ten EPC bytes.
- * Use the six-word TID locally for a swap check. Report only the model. */
+/* The inventory FIFO holds the same two print bytes as combine_prints
+ * even without chip details. Never publish the tag serial or a stale TID. */
+void custom_print(word *p);
+void custom_print(register word *p)
+{
+    if (fifo[0] == 0x28) {
+        p[RESPONSE+2-TYPE] = fifo[4];
+        p[RESPONSE+3-TYPE] = fifo[5];
+    }
+}
+
+/* NXP ILT / ILT-M. Ignore only the four subversion bits (model bits 10..7). */
 word custom_model(word *tid);
 word custom_model(register word *tid)
 {
-    if (tid[0] == 0xe2 && !tid[1] && tid[2] == 0x68 && (tid[3] == 2 || tid[3] == 3))
-        return tid[3]+1;
+    if (tid[0] == 0xe2 && !tid[1] && (tid[2] & 0xf8) == 0x68 && (tid[3] & 0x7e) == 2)
+        return (tid[3] & 1)+3;
     return 2;
 }
 
 
+/* Report the public model and at most four EPC bytes, before the serial.
+ * On short records the FIFO may contain CRC bytes after the declared EPC. */
+void custom_public(word *p, word valid);
+void custom_public(register word *p, word valid)
+{
+    word i;
+    for (i = 0; i < 4; ++i) {
+        p[3] = valid ? p[TID-TYPE] : 0;
+        p[7] = (fifo[0] >> 3) > (i >> 1) ? fifo[2+i] : 0;
+        ++p;
+    }
+}
+
+/* p points at TYPE. Keep the print independent of chip support. Compare
+ * the old contents on commit even when they contain no game number. */
 word custom_header(word *p);
 word custom_header(register word *p)
 {
-    p[RESPONSE-TID+2] = p[EPC-TID+4];
-    p[RESPONSE-TID+3] = p[EPC-TID+5];
-    if (p[EPC-TID] != 0x28 && p[EPC-TID] != 0x30)
-        return UNSUPPORTED;
+    p[1] = fifo[0];
+    p[2] = fifo[1];
+    custom_print(p);
+    custom_public(p, p[REQUEST+4-TYPE] && p[TID-TYPE] == 0xe2);
+    *p = 2;
+    if (!CENTER[REQUEST+4]) return native_probe ? MODEL_UNREAD : MULTIPLE;
+    *p = custom_model(p+(TID-TYPE));
+    if (*p < 3) return UNSUPPORTED;
+    custom_copy(p+(ORIGINAL-TYPE), p+(TID-TYPE), 24);
     return REVIEW;
 }
 
@@ -1351,8 +1262,32 @@ void custom_tail(register word h)
 word custom_ack(word *f);
 word custom_ack(register word *f)
 {
-    if (f[0] >= 128) return 0;
+    write_step = BAD_ACK;
+    if ((f[0] >> 7) != reply_size - 5) return 0;
+    f += reply_size - 5;
     return ((f[0] << 9) | (f[1] << 1) | (f[2] >> 7)) == inventory.handle;
+}
+
+word custom_success(void);
+word custom_success(void)
+{
+    if (!custom_ack(fifo)) return 0;
+    if (reply_size == 5) return 1;
+    tx[1] = ((fifo[0] << 1) | (fifo[1] >> 7)) & 255;
+    write_step = TAG_ERROR;
+    return 0;
+}
+
+/* Status 17 replaces the print with word/step and the EPC prefix with
+ * IRQ0, reader error (or validated tag code), FIFO length and RxBitCtrl. */
+word custom_fault(void);
+word custom_fault(void)
+{
+    if (!native_probe) return UNVERIFIED;
+    CENTER[RESPONSE+2] = inventory.index;
+    CENTER[RESPONSE+3] = write_step;
+    if (write_step >= BAD_FRAME) custom_copy(CENTER+TYPE+7, tx, 4);
+    return WRITE_STOPPED;
 }
 
 word custom_program(void);
@@ -1364,7 +1299,7 @@ word custom_program(void)
         fifo[2] = inventory.index << 4;
         custom_payload(CENTER+IMAGE + 2*inventory.index - 2, fifo);
         custom_tail(inventory.handle);
-        if (!custom_send(8, 5) || !custom_ack(fifo)) return UNVERIFIED;
+        if (!custom_send() || !custom_success()) return custom_fault();
     }
     return READBACK;
 }
@@ -1379,17 +1314,38 @@ void custom_image(register word *p)
     custom_copy(p+(IMAGE-TID+6),p+6,6);
 }
 
-word custom_native(void);
-word custom_native(void)
+/* Panel only. Cap the existing burst read at the 12 bytes we compare. */
+word custom_size(word n);
+word custom_size(word n)
 {
+    reply_size = n;
+    return n > 12 ? 12 : n;
+}
+
+void custom_pad(word n);
+void custom_pad(register word n)
+{
+    while (n < 12) fifo[n++] = 0;
+}
+
+/* The advertised EPC must fit in this reply, including the two PC bytes. */
+word custom_short(word n);
+word custom_short(word n)
+{
+    return n < 2 + (fifo[0] >> 3) * 2;
+}
+
+word custom_native(word details);
+word custom_native(word details)
+{
+    /* Preserve the optional model result across the bounded FIFO copy. */
+    CENTER[REQUEST+4] = details;
+    if (custom_short(reply_size)) return MULTIPLE;
+    custom_pad(reply_size);
     custom_copy(CENTER+EPC, fifo, 12);
-    if (CENTER[REQUEST+2] == PROBE) {
-        CENTER[TYPE] = custom_model(CENTER+TID);
-        if (family < 3) return UNSUPPORTED;
-        custom_copy(CENTER+ORIGINAL, CENTER+TID, 24);
-        return custom_header(CENTER+TID);
-    }
-    if (family == 1 || !custom_equal(CENTER+TID, CENTER+ORIGINAL, 24)) return CHANGED;
+    if (CENTER[REQUEST+2] == PROBE) return custom_header(CENTER+TYPE);
+    if (!CENTER[REQUEST+4]) return native_probe ? MODEL_UNREAD : MULTIPLE;
+    if (family < 3 || !custom_equal(CENTER+TID, CENTER+ORIGINAL, 24)) return CHANGED;
     if (CENTER[REQUEST+2] == READBACK) return WRITTEN;
     custom_image(CENTER+TID);
     return custom_program();
@@ -1424,9 +1380,6 @@ word scan_slot(word *mask, word *count, word *data, word *options, word detailed
         inventory.rounds = 0;
     clear_irq();
     if (inventory.rounds) {
-        /* A native center stack can reclaim the session's scratch space. */
-        if (SESSION && antenna_index == 2)
-            scan_context.options[0] = 0;
         inventory_round(inventory.rounds);
         for (inventory.index = 0; inventory.index < inventory.rounds; inventory.index++) {
             if (irq == 1) {
@@ -1438,12 +1391,15 @@ reply:
                     inventory.handle = reply_handle();
                     wait_pin(900);
                     if (irq == 1) {
-                        if (*read_fifo_length() > 11) {
+                        if (*mask == PANEL) {
+                            read_fifo(fifo, custom_size(*read_fifo_length()));
+                            status_code = custom_native(detail_if_selected(CENTER+TID, &inventory.handle, fifo, 0));
+                        } else if (*read_fifo_length() > 11) {
+                            /* The first record fits below the panel workspace. A second
+                             * response in the same slot invalidates a one-card review. */
+                            if (inventory.count && SESSION) scan_context.options[0] = 0;
                             read_fifo(fifo, 12);
-                            if (*mask == PANEL) {
-                                if (detail_if_selected(CENTER+TID, &inventory.handle, fifo, 0))
-                                    status_code = custom_native();
-                            } else if (detailed == 1) {
+                            if (detailed == 1) {
                                 if (detail_if_selected(data, &inventory.handle, fifo + 6, options) == 1) {
                                     inventory.count = 1;
                                     result = 0xa007;
@@ -1484,8 +1440,7 @@ reply:
     *count = inventory.count;
     return result;
 finish:
-    *count = custom_restore(CENTER);
-    return scan_buffer.status[2];
+    return custom_restore();
 }
 
 #include "link.h"

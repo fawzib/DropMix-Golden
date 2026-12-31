@@ -32,8 +32,8 @@ final class Firmware {
     // including Android versions without VarHandle support.
     private final AtomicInteger fence = new AtomicInteger();
     private int sequence, reply, link, session;
-    private int confirmedLink, confirmedSession;
-    private BluetoothGatt gameGatt, loaderGatt;
+    private int previousLink, confirmedSession;
+    private BluetoothGatt previousGatt, discoveryGatt;
     private long discoveryAt;
     private long lastFrame, checkingSince, searchingSince = -1;
     private boolean connected, listening;
@@ -125,10 +125,8 @@ final class Firmware {
             case ACCEPT: if (phase != ANYWAY) return false; break;
             case CONFIRM:
                 if (phase != PROMPT) return false;
-                confirmedLink = link;
                 confirmedSession = session;
-                gameGatt = unityGatt();
-                loaderGatt = null;
+                watchHandoff();
                 break;
             case CANCEL: if (phase != ANYWAY && phase != PROMPT) return false; break;
             case RESET: if (phase < COMPLETE) return false; break;
@@ -186,8 +184,12 @@ final class Firmware {
         recovery = recoveryStep;
         acknowledged = ack == 1;
         version = text.toString();
+        // The loader is about to reboot. Observe its return just as we observe
+        // the initial handoff. Never start a new connection or repeat a write.
+        if (phase == TRANSFER && next == VERIFY && state == 15 &&
+                session == confirmedSession && !wrongPeer) watchHandoff();
         phase = next;
-        if (gameGatt != null && !pending && !waitingForServices(now)) gameGatt = loaderGatt = null;
+        if (previousGatt != null && !pending && !waitingForServices(now)) previousGatt = discoveryGatt = null;
         if (!checking) checkingSince = now;
         waiting = (phase == VERIFY || loaderGap()) && now - checkingSince >= 30000;
         if (phase == IDLE && !pending) selected = 0;
@@ -208,26 +210,38 @@ final class Firmware {
         return null;
     }
 
+    private void watchHandoff() {
+        previousLink = link;
+        previousGatt = unityGatt();
+        discoveryGatt = null;
+    }
+
     private boolean waitingForServices(long now) {
-        if (phase != TRANSFER || session != confirmedSession || wrongPeer) return false;
-        if (link == confirmedLink) return state >= 4 && state <= 9;
-        // State 9 is ReconnectToBootloader. Android can report success with an
-        // empty service list while refreshing the cache on this connection.
-        if (state != 9 || link != confirmedLink + 1) return false;
+        if (session != confirmedSession || wrongPeer) return false;
+        boolean returning = phase == VERIFY && total > 0 && sent == total && version.isEmpty();
+        if (link == previousLink)
+            return returning || (phase == TRANSFER && state >= 4 && state <= 9);
+        // A successful Android discovery callback can have an empty service list.
+        if (link != previousLink + 1) return false;
+        if (returning) {
+            if (state == 15) return true;
+            if (state != 1) return false;
+        } else if (phase != TRANSFER || state != 9) return false;
         try {
-            if (loaderGatt == null) {
-                loaderGatt = unityGatt();
+            if (discoveryGatt == null) {
+                discoveryGatt = unityGatt();
                 discoveryAt = now + 3000;
-                return loaderGatt != null && loaderGatt != gameGatt &&
-                        gameGatt.getDevice().equals(loaderGatt.getDevice());
+                return discoveryGatt != null && discoveryGatt != previousGatt &&
+                        previousGatt.getDevice().equals(discoveryGatt.getDevice());
             }
             if (now < discoveryAt) return true;
-            if (unityGatt() == loaderGatt && loaderGatt.getServices().isEmpty()) {
-                boolean started = loaderGatt.discoverServices();
-                Log.i("GoldenFirmware", "Empty loader services. Discovery retry accepted=" + started);
+            if (unityGatt() == discoveryGatt && discoveryGatt.getServices().isEmpty()) {
+                boolean started = discoveryGatt.discoverServices();
+                Log.i("GoldenFirmware", (returning ? "Empty application" : "Empty loader")
+                        + " services. Discovery retry accepted=" + started);
             }
         } catch (RuntimeException disconnected) {
-            Log.w("GoldenFirmware", "Loader unavailable during service discovery retry");
+            Log.w("GoldenFirmware", "Board unavailable during service discovery retry");
         }
         return false;
     }
@@ -268,15 +282,22 @@ final class Firmware {
 
     String result() {
         if (phase == FAILED) return "Update failed. Check the board connection before trying again.";
-        if (!stale && phase == UNCERTAIN && !version.isEmpty()) {
+        String target = selected == CUSTOM ? customVersion : STOCK_VERSION;
+        if (!stale && !wrongPeer && phase == UNCERTAIN && !version.isEmpty()) {
             if (recovery == CHECK_ONLY)
                 return "No firmware was sent. Board reports " + revision() + ".";
             if (recovery == RETRY_FAILED)
                 return "Retry stopped. Board reports " + revision() + ". Choose firmware to try again.";
+            // After DownloadComplete, Unity only publishes UNCERTAIN with a fresh
+            // revision from the same board on a new link if the final reply was lost.
+            if (state == 1 && total > 0 && sent == total && recognized()) {
+                if (!installed(target)) return "Expected " + target + ". Board reports " + revision() + ".";
+                return "Board reconnected. Running " + revision() + ".\n"
+                        + "The final acknowledgement was missing, so the exact build could not be verified.";
+            }
         }
-        if (stale || phase != COMPLETE || !acknowledged || version.isEmpty())
+        if (stale || wrongPeer || phase != COMPLETE || !acknowledged || version.isEmpty())
             return "Installation unconfirmed. Reconnect to check the running version.";
-        String target = selected == CUSTOM ? customVersion : STOCK_VERSION;
         if (!version.equalsIgnoreCase(PREFIX + target))
             return "Expected " + target + ". Board reports " + revision() + ".";
         return "Transfer complete. Board reports " + revision() + ".";
@@ -301,7 +322,7 @@ final class Firmware {
             }
             if (searching) return connectionHint();
             if (reading) return "Reading the version from the board…";
-            if (waiting) return "Installation unconfirmed. Waiting for the board to reconnect.";
+            if (waiting) return "Still waiting for the board. The version will be checked automatically.";
             return "Reconnecting and checking firmware…";
         }
         if (loaderGap()) return "Still waiting for the firmware loader. Keep the board on.";

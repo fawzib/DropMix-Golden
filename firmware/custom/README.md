@@ -8,52 +8,76 @@ Edit DG firmware directly in this folder. For a file that is missing, copy it fr
 
 ## DG01 Board NFC
 
-**Private preview, tested offline only.** Use the matching Golden APK. In Swaps, hold any print and choose **Board NFC**. The artwork and number identify the selected print even when a saved swap exists. Clear the other slots. Place one expendable tag in the center. Blue marks scanning. Choose **Review write**, check the old card if known and confirm the overwrite. Wait for amber and the on-screen prompt before pressing the physical DropMix button. Keep the tag still until the result. Retry starts a new scan. Exit or closing the panel cancels the session. An uncertain or partial write can leave the tag unusable.
+**Private Golden 2.0 preview.** Use the matching APK and custom image below. Identical DG01 labels can refer to different builds. The current reader uses **ISO/IEC 18000-3 Mode 3 only**.
 
-| What Golden displays | Write attempt | Gameplay |
+In Swaps, hold a print and choose **Board NFC**. The selected print is what Golden will write. The center slot shows the physical card. Saved playback swaps affect neither. Place one card in the center and leave the other slots empty. Blue marks scanning. The panel shows the print and its catalog details independently of the chip model. It shows the inventory header, declared EPC size and public model code when available. A catalog match identifies the printed number. It cannot prove that a card is genuine.
+
+| Board reading | Writing | Playback |
 | --- | --- | --- |
-| Mode 3 · [NXP ICODE ILT-M](https://www.nxp.com/docs/en/data-sheet/SL2S1412_SL2S1512_SL2S1612.pdf#page=14) | Replaces the public identifier on supported writable media | Candidate only. The chip has the separate User bank but the writer leaves it intact. |
-| Mode 3 · [NXP ICODE ILT](https://www.nxp.com/docs/en/data-sheet/SL2S1402_SL2S1502_SL2S1602.pdf#page=14) | Same identifier operation | No User bank for the 32-byte detail request. |
-| Mode 3 · Unknown model | Disabled | No inference from an incomplete read. |
-| NFC-V · ISO 15693 | Experimental replacement of block 1 on a four-byte-block tag with addressed reads and lock status. May damage existing data. | Data only. No native playback. |
-| No supported tag detected | Disabled | Empty and unsupported can look identical. The [reader limits](../TAGS.md) exclude Classic 1K and NTAG213/215/216. |
+| [NXP ICODE ILT-M](https://www.nxp.com/docs/en/data-sheet/SL2S1412_SL2S1512_SL2S1612.pdf#page=13) | Can attempt a 12-byte identifier write | Candidate only. The separate User bank remains intact. |
+| [NXP ICODE ILT](https://www.nxp.com/docs/en/data-sheet/SL2S1402_SL2S1502_SL2S1602.pdf#page=13) | Same identifier operation | No User bank for the 32-byte detail request. |
+| Unknown Mode 3 chip or missing model reply | Disabled even if the physical print is known | An original can still play. |
+| Waiting or incomplete reply | Disabled. Remove any stack and center one tag. | An empty slot and an unsupported tag can look alike. [NFC-V, MIFARE Classic and NTAG21x](../TAGS.md) are outside this build. |
+
+The firmware and Golden recognize ILT and ILT-M silicon versions across subversions. The tested original (`E2006883`) reached ILT-M review. [Two later attempts with diagnostics](../ENGINEERING.md#dg01-confirmed-lock-reply) returned tag code 4 on EPC word 6. The card reported locked memory. The full code remains visible and the same-tag check still compares the full TID. A tag without a matching print shows up to four identifier bytes in hex and printable ASCII. These are the first declared EPC bytes. The display is not a text record decoder or a memory dump.
+
+**Writing is separate from lock status.** The Mode 3 scan has no lock flag. An unavailable writer or a missing acknowledgement cannot establish that the tag is locked. Existing or unrelated data is allowed. The board can only overwrite the identifier field on a recognized chip that accepts the write. There is no erase, unlock or change to the chip serial.
+
+Use a single expendable tag. Select **Review write** and compare the two prints. **Confirm overwrite** starts the attempt immediately. No board button press is needed. Keep the tag still through the amber cue and verification. A partial write can make a tag unusable. A failure leaves the panel open. **Scan again** starts a fresh scan and requires a new confirmation to write. **Exit** closes the session. Neither action rolls back a partial write.
+
+After installing this APK, use **Swaps → Firmware → Reflash custom** to load the bundled DG01. The prior on-screen confirmation build can write but reports only a generic failure. Earlier versions ignore on-screen approval. Golden stops before sending the write if the board does not accept the confirmation.
 
 ### Board and app contract
 
-* [Golden](../../launcher/Golden.java) uses [BoardWriter](../../launcher/BoardWriter.java) only inside the panel. All numbered DG revisions can attempt detection with the normal updater present. Golden first probes D8. If two replies do not match, it tries the older D7 NFC-V protocol once. Only a reply with the expected format and current token selects the protocol. Older builds without a writer cannot arm a write. No phone radio or extra gameplay poll is needed.
-* A request on GAME 2 contains D8, action, big-endian print and a four-byte token. The reply contains D8, status, old print, token and family (0 none, 1 NFC-V, 2 Mode 3, 3 ILT, 4 ILT-M). The board keeps tag serial numbers local. Action 1 probes with a fresh token one second after the previous result. The client discards stale replies and stops automatic checks during review. Action 2 arms the button. Only a fresh button event allows action 3. Action 4 exits. A lost connection or new session invalidates the attempt.
-* [The firmware](opt_extra.c) reserves center words 50–174 while idle, leaving room for five native records. A pending game scan or a larger stack prevents admission. A game request can take over a queued panel timer. The private mask 0x104 cannot come from an ordinary byte mask. Preserve the old count, statuses, command and mask. Read the Mode 3 TID only in the panel. Fall back to the experimental NFC-V scan only there. A normal center inventory with cards can reclaim the scratch area.
-* For a recognized Mode 3 model with initial PC high byte 28h or 30h, compare all 12 TID bytes and the original PC plus ten EPC bytes before writing. Use [BlockWrite](https://www.gs1.org/sites/default/files/docs/epc/epcglobal_hf_2_0_3-standard-20110905r3.pdf#page=82) on EPC words 6 down to 1, one word per command. Write the length last. The inferred image is PC 2800h, two zero bytes, the chosen print and six bytes from this tag's serial. This preserves physical identity. It does not duplicate an original's unique serial or User data. No lock changes.
-* Status 15 requests a fresh field cycle. The next action 3 can only verify the TID and full expected PC plus 10 bytes. Status 5 means data matched. The game must still validate the card. On NFC-V the board compares UID and block and verifies the four-byte DG record in the same attempt. Failure never triggers a second write. A radio restoration error ends the session and asks for a manual restart. Do not reuse an unverified tag without checking it.
+* [Golden](../../launcher/Golden.java) opens [BoardWriter](../../launcher/BoardWriter.java) only in the panel. Any numbered DG revision may answer. Discovery uses D8 action 5 with a fresh token. An older build that only echoes it cannot arm. There is no D7 fallback or phone scan.
+* A GAME 2 request has D8, action, big-endian print and four token bytes. A reply has D8, status, old print, token and family (0 none, 2 Mode 3, 3 ILT, 4 ILT-M). Action 5 appends two PC bytes, four public model bytes and a four-byte EPC prefix for families 2–4. Missing bytes are zeroed. Golden accepts both the previous 15-byte response and this 19-byte response. Status 13 means unsupported model, 16 means model read failed, 14 means incomplete or ambiguous, and 6 means no reply. For older clients, action 1 returns nine bytes and stays in Mode 3.
+* [Firmware](opt_extra.c) reserves center words 50–180 while idle. The first five native records stay intact. A pending game scan or larger stack prevents admission. A game request can reclaim the timer and scratch. Only mask 0x104 enters panel handling. The normal single-byte masks retain their existing calls. See PR03 [inventory](../stock_c/inventory.c) and [print reporting](../stock_c/reports.c). Game-format PC high byte 28h selects FIFO bytes 4 and 5 even when the TID read fails.
+* Automatic panel checks pause during review. Native single-card game polls retain the session. A second record in a slot revokes review. FE indicates a non-game header and does not count as a large stack.
+* **Confirm overwrite** sends action 6 with the reviewed nonzero print and token. Only an active action 5 review with both fields matching can reach status 4 this way. Action 2 still arms the physical button for old clients. Golden never falls back to that path. Only status 4 after approval lets Golden send the first action 3.
+* Action 3 compares all 12 TID bytes plus the previous PC and up to 10 EPC bytes. Short records are padded for comparison. A different prior length, missing catalog match or nonzero content alone never blocks a supported chip. [BlockWrite](https://www.gs1.org/sites/default/files/docs/epc/epcglobal_hf_2_0_3-standard-20110905r3.pdf#page=82) addresses EPC words 6 down to 1, one word per command, length last. The new field contains PC 2800h, two zero bytes, the selected print and six bytes from this tag's serial.
+* Status 15 requests another field cycle. The second action 3 only verifies the expected TID and identifier. Status 5 confirms the readback. RF playback, details, stacking and collection remain separate hardware tests. Action 4 exits. No automatic rewrite, radio switch or reboot.
+
+* Status 17 is a stopped action 5 write. Bytes 2 and 3 replace the old print with the failing EPC word (6 down to 1) and failure step. For steps 5–8 bytes 15–18 replace the preview with IRQ0, Error or a validated tag code, FIFO length and RxBitCtrl. Ignore those four bytes for earlier steps. Action 1 keeps status 9. Older firmware also returns 9 without a cause. Both stop without an automatic retry.
+
+| Step | Evidence |
+| --- | --- |
+| 0 or 4 | Wait expired. Step 0 lacks transmission confirmation. Step 4 saw TxIRQ. Neither proves the tag is locked. |
+| 1 or 2 | Reader setup or command start failed. Only a setup failure on the very first word rules out any transmission in this attempt. |
+| 3 or 6 | Status register or reply FIFO read failed. |
+| 5 or 7 | Reader error or bad frame, or a header or handle mismatch. Reject the reply. |
+| 8 | Matching [GS1 HF Annex I](https://www.gs1.org/sites/default/files/docs/epc/epcglobal_hf_2_0_3-standard-20110905r3.pdf#page=116) error. Decimal 3 indicates memory address or size, 4 reports locked memory and 11 indicates insufficient power. Other codes do not establish a lock. |
 
 ### DG01 NFC offline runs
 
-The NFC build reuses the DG01 label. Its Bluetooth revision differs from the previous DG04 experiment by a single program byte in `get_database`. The other four changed transfer bytes are in the image header. The [change list](changes.json), 161 stock ranges, entry addresses, branches, padding and all 76 helper paths match the DG04 review. PR03 stays fixed. The separate Golden 2.0 build uses the same DG01 firmware bytes.
+Current Mode 3 build under `%LOCALAPPDATA%/DropMix-Golden/firmware-builds/`
 
-* Review ID `0586522525d334a4e9f775e5e4f2ca48325d97a4711937c2efdc2fcd5842a5bc`
-* Image SHA-256 `823fbb7b8bcbea10bf330c8307fee26bd7302587ae59253f00e53c7815e858f2`
-* Stock check `20261231T043314.215789Z-stock`
-* Compare `20261231T043413.562798Z-layout-compare`
-* Custom check `20261231T043550.566360Z-layout-custom`
-* Saved image and previous DG04 archive `20261231T043735.067740Z-layout-custom`
+* Stock check `20261231T075817.854359Z-stock`
+* Compare `20261231T080208.068414Z-layout-compare` with review `e86886111bae986c28f82b7c91325632e9511328e3660fbf9f6be4a054fee402`
+* Custom check `20261231T080353.651290Z-layout-custom`
+* Saved image and previous DG01 archive `20261231T080552.705053Z-layout-custom`
+* DG01 SHA-256 `c0e3d507fcf54364a6a4ca93d031b23ddd36caa4196769b1d4294ef18f899278`
 
-The following private replays use the saved image, simulated radio and Android callbacks. The controller test covers both protocols, seven DG labels, a build that echoes only the command and the PR03 refusal. The original game replay uses synthetic tag records.
+The 161 declared PR03 ranges include relocated code. The new logic is confined to the panel writer. All stock-named routine bodies match the preceding DG01, including the native scanner. No new gameplay calls. The 29 helper paths stay within their stock limits. Program use is 16,112 words with 744 fragmented padding words. Recheck placement for every build.
 
 ```powershell
 $base = "$env:LOCALAPPDATA/DropMix-Golden/firmware-builds"
-$run = "$base/20261231T043358.732320Z-dg01-nfc"
-$saved = "$base/20261231T043735.067740Z-layout-custom"
+$run = "$base/20261231T0759Z-ack"
+$saved = "$base/20261231T080552.705053Z-layout-custom"
 $image = "$saved/C3410_CSR_DG01_update.img"
-uv run --offline --python 3.14.6 python -B "$run/native.py" $saved
-foreach ($name in 'trace','timing','replay','m3','more','legacy') {
+$old = "$base/20261231T073026.959427Z-layout-custom"
+uv run --offline --python 3.14.6 --with pycparser==3.0 --with unicorn==2.1.4 python -B "$run/android_old.py" $old "$old/C3410_CSR_DG01_update.img"
+if ($LASTEXITCODE) { throw 'Previous firmware' }
+uv run --offline --python 3.14.6 --with pycparser==3.0 --with unicorn==2.1.4 python -B "$run/last_tested.py" $old "$old/C3410_CSR_DG01_update.img" old
+if ($LASTEXITCODE) { throw 'Previous reader replay' }
+foreach ($name in 'screen_confirm','faults','air','android_faults','interleaved_write','android_interleaved','subversion','native_details','nfc_negative','m3','trace','timing','android_mode3','stack_check','scan_cases') {
     uv run --offline --python 3.14.6 --with pycparser==3.0 --with unicorn==2.1.4 python -B "$run/$name.py" $saved $image
     if ($LASTEXITCODE) { throw $name }
 }
 uv run --offline --python 3.14.6 --with unitypy==1.25.4 --with unicorn==2.1.4 python -B "$run/stock_play_check.py" $saved $image
 uv run --offline --python 3.14.6 --with unitypy==1.25.4 --with unicorn==2.1.4 python -B "$run/preview_check.py" $saved $image
-uv run --offline --python 3.14.6 --with unicorn==2.1.4 python -B "$run/lights.py"
-uv run --offline python -B "$run/verify_apk.py" output/Firmware-DG01-nfc-1.3.1/DropMix-Golden.apk
 ```
+
+The previous NFC-V preview is archived under `20261231T043735.067740Z-layout-custom`. Its protocol and replay instructions are historical. See the [engineering log](../ENGINEERING.md) for physical observations and pending tests.
 
 ### DG04 offline runs
 

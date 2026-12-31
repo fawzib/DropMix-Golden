@@ -1,5 +1,5 @@
 {
-  "purpose": "Isolate automatic Board NFC checks from game scans. Report the confirmed tag family and ILT model, support confirmed Mode 3 EPC writes with fresh readback, and retain experimental NFC-V data writes. Keep original reports, game button and update paths.",
+  "purpose": "Board NFC only. Validate Mode 3 BlockWrite success and tag error replies separately. Report the stopped word and cause without retrying. Preserve Golden confirmation, same-tag checks, ILT and ILT-M review and native play.",
   "functions": [
     "xap.AppProcessSystemEvent",
     "xap.acceptable_interval",

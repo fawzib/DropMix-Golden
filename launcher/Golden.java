@@ -1267,6 +1267,8 @@ public final class Golden extends Application implements Application.ActivityLif
                         panel.addView(bar, -1, dp(20));
                     }
                 } else {
+                    Log.i("GoldenFirmware", "Update result phase=" + f.phase + " acknowledged=" + f.acknowledged
+                            + " running=" + (f.recognized() && !f.stale && !f.wrongPeer ? f.revision() : "unknown"));
                     panel.addView(label(f.result(), 17, INK, true));
                     space(panel, 0, 10);
                     panel.addView(action("Back to firmware", Firmware.RESET, enable), -1, dp(44));
@@ -2031,7 +2033,8 @@ public final class Golden extends Application implements Application.ActivityLif
             final Dialog page;
             final BoardWriter boardWriter;
             BoardWriter.Step phase = BoardWriter.Step.SCAN;
-            String note = "Clear the other slots and place one tag in the center.";
+            String note = "Checking the board connection and reader.";
+            String lastReport = "";
             int old;
             LinearLayout actions;
 
@@ -2056,13 +2059,31 @@ public final class Golden extends Application implements Application.ActivityLif
                         boolean portrait = w < dp(500) || h > w;
                         boolean small = w < dp(620) || h < dp(360);
                         LinearLayout panes = box(!portrait);
-                        grow(panes, cardFace(card, small, w >= dp(760) && h >= dp(480), false), 42);
+                        LinearLayout selected = box(false);
+                        selected.setBackgroundColor(PANEL);
+                        TextView name = line("Selected to write   ·   Print " + card.cti, 14, MINT, true);
+                        name.setGravity(Gravity.CENTER);
+                        selected.addView(name, -1, dp(32));
+                        grow(selected, cardFace(card, small, w >= dp(760) && h >= dp(480), false), 1);
+                        TextView title = label(card.title + "   ·   " + card.performer, 15, INK, true);
+                        title.setGravity(Gravity.CENTER);
+                        title.setPadding(dp(12), dp(4), dp(12), dp(10));
+                        title.setMaxLines(2);
+                        title.setEllipsize(TextUtils.TruncateAt.END);
+                        selected.addView(title, -1, -2);
+                        grow(panes, selected, portrait ? 34 : 40);
+                        LinearLayout body = box(false), header = box(true);
                         ScrollView scroll = new ScrollView(a);
                         actions = box(false);
                         int inset = dp(small ? 14 : 22);
-                        actions.setPadding(inset, inset, inset, inset);
+                        header.setPadding(inset, dp(6), inset, dp(6));
+                        grow(header, label("Board NFC", 21, INK, true), 1);
+                        header.addView(button("Exit", v -> close()), -2, dp(44));
+                        body.addView(header, -1, -2);
+                        actions.setPadding(inset, dp(10), inset, inset);
                         scroll.addView(actions, -1, -2);
-                        grow(panes, scroll, 58);
+                        grow(body, scroll, 1);
+                        grow(panes, body, portrait ? 66 : 60);
                         render();
                         return panes;
                     }
@@ -2090,7 +2111,10 @@ public final class Golden extends Application implements Application.ActivityLif
                 if (boardPanel != this || !page.isShowing()) { stopBoardSession(); return; }
                 // Log only the public print number and the UI status. Omit tag identifiers,
                 // radio packets, Bluetooth addresses and any previous tag contents.
-                if (next == phase && text.equals(note) && old == previous) return;
+                String report = boardWriter.profile + "/" + boardWriter.scanState + "/" + boardWriter.pc
+                        + "/" + boardWriter.modelCode + "/" + boardWriter.epcHex;
+                if (next == phase && text.equals(note) && old == previous && report.equals(lastReport)) return;
+                lastReport = report;
                 Log.i("GoldenBoard", "writer print=" + card.cti + " phase=" + next + " " + text.replace('\n', ' '));
                 phase = next;
                 note = text;
@@ -2100,9 +2124,66 @@ public final class Golden extends Application implements Application.ActivityLif
                 ((ScrollView)actions.getParent()).scrollTo(0, 0);
             }
 
-            String print(Swaps.Card c) {
-                return c.playlist + " #" + c.number + "   ·   " + c.type + "   ·   Power " + c.power
-                        + "   ·   " + c.id;
+            void field(String name, String value, int color) {
+                if (value.isEmpty()) return;
+                LinearLayout row = box(true);
+                row.setPadding(0, dp(4), 0, dp(4));
+                row.addView(label(name, 14, MUTED, false), dp(106), -2);
+                row.addView(label(value, 14, color, true), new LinearLayout.LayoutParams(0, -2, 1));
+                actions.addView(row, -1, -2);
+            }
+
+            void physicalCard(Swaps.Card found, boolean finished) {
+                int number = finished ? card.cti : old;
+                LinearLayout row = box(true), details = box(false);
+                row.setPadding(dp(12), dp(12), dp(12), dp(12));
+                row.setBackground(shape(PANEL, 12));
+                if (found != null) {
+                    Face face = new Face(dp(84), false);
+                    face.bind(found);
+                    row.addView(face, dp(84), dp(148));
+                    space(row, 14, 0);
+                }
+                row.addView(details, new LinearLayout.LayoutParams(0, -2, 1));
+                details.addView(label((finished ? "Verified" : "Center slot") +
+                        (number == 0 ? "" : "   ·   Print " + number), 13, MINT, true));
+                space(details, 0, 4);
+                if (found == null) {
+                    details.addView(label(number != 0 ? "No matching catalog card" :
+                            "No recognized DropMix print", 17, INK, true));
+                    int bytes = (boardWriter.pc >> 11) * 2;
+                    space(details, 0, 6);
+                    if (bytes == 0) {
+                        details.addView(label("The tag reports an empty identifier.", 14, MUTED, false));
+                    } else if (boardWriter.epcHex.isEmpty()) {
+                        details.addView(label("The board reported " + bytes + " identifier bytes without a preview.", 14, MUTED, false));
+                    } else {
+                        String size = bytes > 4 ? "First 4 of " + bytes + " identifier bytes" : "Identifier · " + bytes + " bytes";
+                        details.addView(label(size, 13, MUTED, false));
+                        if (!boardWriter.epcText.isEmpty())
+                            details.addView(label("Text   “" + boardWriter.epcText + "”" + (bytes > 4 ? "…" : ""), 17, INK, true));
+                        TextView hex = label("Hex    " + boardWriter.epcHex, 15, INK, false);
+                        hex.setTypeface(Typeface.MONOSPACE);
+                        details.addView(hex);
+                    }
+                } else {
+                    details.addView(label(found.title, 19, INK, true));
+                    details.addView(label(found.performer, 15, INK, false));
+                    space(details, 0, 6);
+                    details.addView(label(found.type + "   ·   Power " + found.power, 14, tint(found), true));
+                    details.addView(label(found.playlist + " #" + found.number + "   ·   " + found.id, 13, MUTED, false));
+                    space(details, 0, 4);
+                    details.addView(label(found.key + "   ·   " + found.tempo + " BPM   ·   " + found.bars + " bars", 13, INK, false));
+                    details.addView(label(found.genre + (found.year.isEmpty() ? "" : "   ·   " + found.year), 13, MUTED, false));
+                }
+                actions.addView(row, -1, -2);
+                if (found != null) {
+                    space(actions, 0, 4);
+                    field("Instruments", found.instruments, INK);
+                    field("Series", found.series(), INK);
+                    field("Illustrator", found.illustrator, INK);
+                }
+                space(actions, 0, 12);
             }
 
             void render() {
@@ -2112,32 +2193,31 @@ public final class Golden extends Application implements Application.ActivityLif
                 boolean retry = phase == BoardWriter.Step.RETRY;
                 boolean error = phase == BoardWriter.Step.ERROR;
                 boolean success = phase == BoardWriter.Step.DONE;
-                int color = error || retry ? 0xffff8a8a : ask ? GOLD : MINT;
                 boolean info = phase == BoardWriter.Step.INFO;
-                String heading = info ? "Scanning center slot" : start ? "Tag detected" : ask ? "Overwrite card?" : retry ? "Copy stopped" : error ? "Session stopped"
-                        : success ? "Data verified" : phase == BoardWriter.Step.SCAN ? "Checking board"
-                        : phase == BoardWriter.Step.WAIT ? "Center slot"
-                        : phase == BoardWriter.Step.VERIFY ? "Verifying"
-                        : phase == BoardWriter.Step.WRITE ? "Writing" : "Preparing board";
-                actions.addView(label(heading + "   ·   Test mode", 15, color, true));
-                space(actions, 0, 8);
-                actions.addView(label(card.title, 23, INK, true));
-                actions.addView(label(card.performer, 15, MUTED, false));
-                space(actions, 0, 4);
-                actions.addView(label(print(card), 14, INK, true));
-                if (ask || (start && old != 0)) {
-                    Swaps.Card earlier = swaps.cards.get(old);
-                    space(actions, 0, 12);
-                    actions.addView(label(earlier == null ? "No recognized card number"
-                            : "On target  ·  " + earlier.title + "\n" + print(earlier), 14, GOLD, true));
-                }
-                space(actions, 0, 14);
-                TextView status = label(note, 15, INK, false);
+                int kind = boardWriter.profile, state = boardWriter.scanState;
+                Swaps.Card found = success ? card : swaps.cards.get(old);
+                int color = error || retry ? 0xffff9393 : ask || (info && kind != 0) ? GOLD : MINT;
+                String heading = error ? "Session stopped" : retry ? "Check the tag" : success ? "Data verified"
+                        : ask ? "Overwrite this tag?" : phase == BoardWriter.Step.WAIT ? "Waiting for board"
+                        : phase == BoardWriter.Step.WRITE ? "Writing" : phase == BoardWriter.Step.VERIFY ? "Verifying"
+                        : phase == BoardWriter.Step.CHECK ? "Checking the tag" : phase == BoardWriter.Step.SCAN ? "Checking board"
+                        : found != null ? "Card identified" : kind != 0 ? "Tag detected"
+                        : state == 14 ? "Unclear signal" : "Waiting for a card";
+                TextView status = label(heading, 20, color, true);
                 status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
                 actions.addView(status);
+                space(actions, 0, 8);
+                if (kind != 0 && !error && !retry) physicalCard(found, success);
+                String write = start ? "Available for review" : ask ? "Awaiting confirmation"
+                        : phase == BoardWriter.Step.WAIT ? "Waiting" : success ? "Verified"
+                        : phase == BoardWriter.Step.WRITE ? "In progress" : phase == BoardWriter.Step.VERIFY ? "Verifying"
+                        : phase == BoardWriter.Step.CHECK ? "Preparing" : "Disabled";
+                field("Writing", write, start ? MINT : info && kind == 0 ? MUTED : color);
+                space(actions, 0, 6);
+                actions.addView(label(note, 15, INK, false));
                 if (start || ask || retry) {
                     space(actions, 0, 14);
-                    TextView go = button(retry ? "Retry" : ask ? "Confirm overwrite" : "Review write", v -> {
+                    TextView go = button(retry ? "Scan again" : ask ? "Confirm overwrite" : "Review write", v -> {
                         if (boardPanel != this || !page.isShowing()) return;
                         if (retry && phase == BoardWriter.Step.RETRY) boardWriter.retry();
                         else if (ask && phase == BoardWriter.Step.CONFIRM) boardWriter.confirmOverwrite();
@@ -2147,16 +2227,23 @@ public final class Golden extends Application implements Application.ActivityLif
                     go.setBackground(shape(color, 10));
                     actions.addView(go, -1, dp(48));
                 }
-                space(actions, 0, 8);
-                actions.addView(button(retry ? "Exit" : success || error || info ? "Close" : "Cancel", v -> close()), -1, dp(46));
-                if (start || info || error || retry || phase == BoardWriter.Step.SCAN) {
-                    space(actions, 0, 12);
-                    actions.addView(label("Center slot · one tag only", 15, GOLD, true));
-                    actions.addView(label("Blue for scanning. Amber means wait for the button prompt. Clear all other slots.\n\n"
-                            + "ICODE ILT-M is a candidate for play. ILT lacks the extra memory for card details.\n\n"
-                            + "NFC-V with four-byte blocks, such as ICODE SLIX2, is for experimental data writes only.\n\n"
-                            + "This reader cannot identify MIFARE Classic or NTAG213, NTAG215 and NTAG216.",
-                            14, INK, false));
+                if (kind != 0 && !error && !retry) {
+                    space(actions, 0, 16);
+                    actions.addView(label("Tag details", 16, MINT, true));
+                    field("Tag type", boardWriter.tagType(kind), INK);
+                    field("Model code", boardWriter.modelCode, INK);
+                    if (boardWriter.pc >= 0 && !success) {
+                        field("Header", String.format(java.util.Locale.ROOT, "PC %04X   ·   %d EPC bytes",
+                                boardWriter.pc, (boardWriter.pc >> 11) * 2), INK);
+                    }
+                    if (kind >= 3) field("Write area", "Identifier only · 12 bytes", INK);
+                    field("Lock status", "Unknown · a scan cannot tell whether the tag is locked", INK);
+                }
+                if (info && kind == 0) {
+                    space(actions, 0, 16);
+                    actions.addView(label("ISO/IEC 18000-3 Mode 3 only", 14, MINT, true));
+                    actions.addView(label("Use an ICODE ILT or ILT-M tag. Existing data is allowed. "
+                            + "MIFARE Classic, NTAG213, NTAG215, NTAG216 and NFC-V tags cannot be read here.", 13, MUTED, false));
                 }
             }
         }

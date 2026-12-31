@@ -4,7 +4,7 @@
 
 ## DG01 NFC preview
 
-Use the [DG01 compatibility table and Board NFC instructions](custom/README.md#dg01-board-nfc) for the current private APK. The board reads Mode 3 model information before offering an identifier write on ICODE ILT or ILT-M. ILT-M has the User bank used by the separate detail read. Physical play remains unverified. The NFC-V experiment replaces four bytes of block 1 and cannot provide native gameplay. Detection runs only in Board NFC. No phone NFC is involved.
+The private build supports **ISO/IEC 18000-3 Mode 3 only**. See the [DG01 board instructions](custom/README.md#dg01-board-nfc). The original observed with public model code `E2006883` and PC `2800` matches the ILT-M silicon version with subversion 1. The latest DG01 and Golden accept ILT and ILT-M subversions for review. This identifies the writer profile only. A scan cannot establish lock status. During a write the [new DG01 diagnostics](custom/README.md#board-and-app-contract) can distinguish a validated memory-locked reply from insufficient power or a timeout. The [tested original](ENGINEERING.md#dg01-confirmed-lock-reply) twice reported locked memory at EPC word 6 (code 4). This result cannot establish permanence or the state of other cards. Golden displays a known print separately from write eligibility. Only a recognized ICODE ILT or ILT-M can reach write review, including tags with existing non-game data. No replacement has verified physical write, playback or stacking results. The board alone scans. This build has no NFC-V fallback.
 
 ## Reader capabilities
 
