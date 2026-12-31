@@ -58,6 +58,20 @@ In **Swaps → Swap sets**, pick two symbols and review the pairs. Scroll past t
 
 Screenshots are from an Android emulator. [Card scanning and audio on a physical board](https://github.com/fawzib/DropMix-Golden/wiki/Board-pairing#test-a-swap-in-freestyle) still need confirmation.
 
+## Clone Card preview
+
+**Clone Card is unavailable in the public APK.** It requires the experimental app and matching custom board firmware. These screenshots use a simulated board. Successful writing and playback still need confirmation on hardware.
+
+1. In **Swaps → Cards**, press and hold a card, then tap **Clone Card**. The library supplies the card ID. Keep original cards off the board.
+2. Clear the board and place one [blank, writable tag](https://github.com/fawzib/DropMix-Golden/wiki/Clone-Card#before-you-start) in **slot 3** (the middle). Check **Target** and tap **Review write**.
+3. Tap **Confirm overwrite** only if you can lose the tag’s contents. Writing starts immediately. Keep the tag still until **Data verified** appears. For NFC-V playback, tap **Enable Extended Compatibility** if prompted.
+
+| [Open Clone Card](https://github.com/fawzib/DropMix-Golden/wiki/Clone-Card#choose-the-card) | [Check the tag before writing](https://github.com/fawzib/DropMix-Golden/wiki/Clone-Card#review-and-write) |
+| :---: | :---: |
+| [![24K Magic card details with the purple Clone Card button beside Choose card](docs/screenshots/clone-card.png)](docs/screenshots/clone-card.png) | [![Clone Card showing 24K Magic as the source, one NFC-V tag in slot 3 and the Review write button](docs/screenshots/clone-review.png)](docs/screenshots/clone-review.png) |
+
+[Follow the illustrated Clone Card guide](https://github.com/fawzib/DropMix-Golden/wiki/Clone-Card) for tag requirements, verification and playback.
+
 [Card index](https://github.com/fawzib/DropMix-Golden/wiki/Card-index) · [Troubleshooting](https://github.com/fawzib/DropMix-Golden/wiki/Troubleshooting) · [Android compatibility](https://github.com/fawzib/DropMix-Golden/wiki/Android-compatibility) · [Build offline](https://github.com/fawzib/DropMix-Golden/wiki/Build-offline) · [Technical notes](tools/README.md)
 
 ## Original files and credits
