@@ -1,13 +1,17 @@
 package com.hasbro.dropmix.preservation;
 
+import android.bluetooth.BluetoothGatt;
+import android.util.Log;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.InputStream;
+import java.lang.reflect.Field;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /** UI side of the v21 Unity update session. Only Unity owns the board connection. */
@@ -28,6 +32,9 @@ final class Firmware {
     // including Android versions without VarHandle support.
     private final AtomicInteger fence = new AtomicInteger();
     private int sequence, reply, link, session;
+    private int confirmedLink, confirmedSession;
+    private BluetoothGatt gameGatt, loaderGatt;
+    private long discoveryAt;
     private long lastFrame, checkingSince, searchingSince = -1;
     private boolean connected, listening;
     int phase, state, sent, total, selected, recovery;
@@ -116,7 +123,13 @@ final class Firmware {
                 selected = action;
                 break;
             case ACCEPT: if (phase != ANYWAY) return false; break;
-            case CONFIRM: if (phase != PROMPT) return false; break;
+            case CONFIRM:
+                if (phase != PROMPT) return false;
+                confirmedLink = link;
+                confirmedSession = session;
+                gameGatt = unityGatt();
+                loaderGatt = null;
+                break;
             case CANCEL: if (phase != ANYWAY && phase != PROMPT) return false; break;
             case RESET: if (phase < COMPLETE) return false; break;
             default: return false;
@@ -174,9 +187,49 @@ final class Firmware {
         acknowledged = ack == 1;
         version = text.toString();
         phase = next;
+        if (gameGatt != null && !pending && !waitingForServices(now)) gameGatt = loaderGatt = null;
         if (!checking) checkingSince = now;
         waiting = (phase == VERIFY || loaderGap()) && now - checkingSince >= 30000;
         if (phase == IDLE && !pending) selected = 0;
+    }
+
+    // Unity's bundled plug-in owns this connection and its callbacks. Never open
+    // another GATT or guess which board to use when more than one is present.
+    private static BluetoothGatt unityGatt() {
+        try {
+            Class<?> plugin = Class.forName("com.shatalmic.unityandroidbluetoothlelib.UnityBluetoothLE");
+            Field field = plugin.getDeclaredField("deviceGattMap");
+            field.setAccessible(true);
+            Map<?, ?> links = (Map<?, ?>) field.get(plugin.getField("_instance").get(null));
+            if (links != null && links.size() == 1) return (BluetoothGatt) links.values().iterator().next();
+        } catch (ReflectiveOperationException | RuntimeException unavailable) {
+            // Leave the original updater in control if its plug-in changes.
+        }
+        return null;
+    }
+
+    private boolean waitingForServices(long now) {
+        if (phase != TRANSFER || session != confirmedSession || wrongPeer) return false;
+        if (link == confirmedLink) return state >= 4 && state <= 9;
+        // State 9 is ReconnectToBootloader. Android can report success with an
+        // empty service list while refreshing the cache on this connection.
+        if (state != 9 || link != confirmedLink + 1) return false;
+        try {
+            if (loaderGatt == null) {
+                loaderGatt = unityGatt();
+                discoveryAt = now + 3000;
+                return loaderGatt != null && loaderGatt != gameGatt &&
+                        gameGatt.getDevice().equals(loaderGatt.getDevice());
+            }
+            if (now < discoveryAt) return true;
+            if (unityGatt() == loaderGatt && loaderGatt.getServices().isEmpty()) {
+                boolean started = loaderGatt.discoverServices();
+                Log.i("GoldenFirmware", "Empty loader services. Discovery retry accepted=" + started);
+            }
+        } catch (RuntimeException disconnected) {
+            Log.w("GoldenFirmware", "Loader unavailable during service discovery retry");
+        }
+        return false;
     }
 
     String revision() {

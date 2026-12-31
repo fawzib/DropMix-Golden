@@ -1,5 +1,7 @@
 # Golden board writer
 
+**For the current DG01 NFC preview, use [Board NFC](custom/README.md#dg01-board-nfc).** Detection is automatic. The instructions below document the older separate service and its simulated board.
+
 **Private Android preview and simulated board tests.** The preview has the Board NFC screen. It contains the stock Settings updater and no replacement firmware. Factory PR03 has neither Golden characteristic. Keep the working board on PR03. All successful tag writes described here affect simulated media.
 
 ## Testing the Android preview

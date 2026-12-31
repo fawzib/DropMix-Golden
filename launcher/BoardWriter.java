@@ -9,13 +9,25 @@ import android.os.SystemClock;
 import java.nio.ByteBuffer;
 import java.util.UUID;
 
-/** One foreground writer client. Only the optional Golden characteristic
- * accepts commands. Factory game, OTA and inventory characteristics stay read-only here. */
+/** One foreground client. DG commands require a live firmware revision read.
+ * The original experimental Golden service keeps its own protocol. */
 final class BoardWriter extends BluetoothGattCallback {
     enum Step { READY, SCAN, INFO, WAIT, CHECK, CONFIRM, WRITE, VERIFY, RETRY, DONE, ERROR }
     interface Screen { void show(Step step, String message, int previous); }
 
     static final UUID CONTROL = UUID.fromString("01a2c08d-2e29-7da6-ad8f-a55ebc367212");
+    static final UUID INFO = UUID.fromString("0000180a-0000-1000-8000-00805f9b34fb");
+    private static final UUID REVISION = UUID.fromString("00002a26-0000-1000-8000-00805f9b34fb");
+    private static final UUID COMMAND = UUID.fromString("0002cfd4-2730-4bb8-b160-502596e4c2fe");
+    private static final UUID LIGHTS = UUID.fromString("0006cfd4-2730-4bb8-b160-502596e4c2fe");
+    private static final int READ_WRITE=BluetoothGattCharacteristic.PROPERTY_READ|BluetoothGattCharacteristic.PROPERTY_WRITE;
+    private static final int COMMIT=5;
+    private boolean dg, extended, automatic, reviewing, detected;
+    private int initialProbesLeft=3;
+    private BluetoothGattCharacteristic lights;
+    private int cue;
+    private static final int LIGHT=6, BLUE=0x0f10, AMBER=0x501f;
+    private final boolean checkOnly;
     private static final String OTA_SUFFIX = "-d102-11e1-9b23-00025b00a5a5";
     private static final UUID UPDATER = UUID.fromString("00001016"+OTA_SUFFIX);
     private static final UUID[] APP_FIELDS = {
@@ -26,7 +38,7 @@ final class BoardWriter extends BluetoothGattCallback {
     private static final int READ=-1, BEGIN=1, CONTACT=2, PREVIEW=3, EXIT=4;
     private static final int PLAY=0, PLACE=1, REVIEW=2, ARMED=3, WRITING=4, VERIFY=5, RESULT=6, COPY_FAILED=7;
     private static final String LOST="Board communication failed. Check the card before reuse.";
-    private static final String UNSUPPORTED="Board writing requires Golden firmware with NFC writing enabled. Factory PR03 has no writer.";
+    private static final String UNSUPPORTED="Board NFC needs custom firmware with NFC support. Check Board Firmware Update in Settings.";
     private static final String INVALID="Unexpected board response. Check the card before reuse.";
     private final Screen screen;
     private final int printed;
@@ -39,6 +51,11 @@ final class BoardWriter extends BluetoothGattCallback {
     private boolean retrying;
     private byte[] failure;
     private volatile boolean stale;
+    private final Runnable refresh=() -> {
+        if (!closing && phase==PLAY && pending==0) {
+            try { startProbe(); } catch (RuntimeException e) { operationFailed(); }
+        }
+    };
     private final Runnable poll=this::pump;
     private final Runnable timeout=() -> stop(LOST);
 
@@ -46,11 +63,23 @@ final class BoardWriter extends BluetoothGattCallback {
         if (printed<=0 || printed>65535) throw new IllegalArgumentException();
         this.printed=printed;
         this.screen=screen;
+        checkOnly=false;
+    }
+
+    BoardWriter(Screen screen) {
+        this.screen=screen;
+        printed=0;
+        checkOnly=true;
+    }
+
+    void detect(Activity a) {
+        automatic=true;
+        start(a);
     }
 
     void start(Activity a) {
         if (closing || link!=null) return;
-        screen.show(Step.SCAN,"Checking the connected board for a Golden writer.",0);
+        screen.show(Step.SCAN,checkOnly ? "Checking the center tag." : "Checking the connected board for a Golden writer.",0);
         if (closing) return;
         try {
             BluetoothDevice device=BoardCheck.connectedBoard(a);
@@ -110,8 +139,17 @@ final class BoardWriter extends BluetoothGattCallback {
             }
             BluetoothGattService s=g.getService(BoardCheck.SERVICE);
             BluetoothGattCharacteristic c=s==null ? null : s.getCharacteristic(CONTROL);
-            int required=BluetoothGattCharacteristic.PROPERTY_READ|BluetoothGattCharacteristic.PROPERTY_WRITE;
-            if (c==null || (c.getProperties()&required)!=required || !CONTROL.equals(c.getUuid())
+            if (s==null) {
+                BluetoothGattService info=g.getService(INFO);
+                control=info==null ? null : info.getCharacteristic(REVISION);
+                if (control==null || control.getService()!=info || !REVISION.equals(control.getUuid())) {
+                    stop(UNSUPPORTED); return;
+                }
+                read();
+                return;
+            }
+            if (checkOnly || automatic) { stop(UNSUPPORTED); return; }
+            if (c==null || (c.getProperties()&READ_WRITE)!=READ_WRITE || !CONTROL.equals(c.getUuid())
                     || c.getService()!=s || !BoardCheck.SERVICE.equals(s.getUuid())) {
                 stop(UNSUPPORTED); return;
             }
@@ -140,19 +178,47 @@ final class BoardWriter extends BluetoothGattCallback {
         int option=op==BEGIN ? SLOT : op==PREVIEW ? (blank ? 1 : 2) : 0;
         byte[] bytes=ByteBuffer.allocate(9).put((byte)1).put((byte)op)
                 .putInt((int)session).putShort((short)value).put((byte)option).array();
-        watch(op);
-        boolean sent;
-        if (Build.VERSION.SDK_INT>=33) {
-            sent=link.writeCharacteristic(control,bytes,BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)==0;
-        } else {
-            control.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
-            sent=control.setValue(bytes) && link.writeCharacteristic(control);
+        if (dg) {
+            if (checkOnly && op!=BEGIN && op!=EXIT) { stop(INVALID); return; }
+            int action=op==BEGIN ? 1 : op==PREVIEW ? 2 : op==COMMIT ? 3 : op==EXIT ? 4 : 0;
+            if (action==0) { stop(INVALID); return; }
+            bytes=ByteBuffer.allocate(8).put((byte)(extended ? 0xd8 : 0xd7)).put((byte)action)
+                    .putShort((short)printed).putInt((int)session).array();
         }
-        if (!sent) operationFailed();
+        watch(op);
+        if (!write(control,bytes)) operationFailed();
+    }
+
+    private boolean write(BluetoothGattCharacteristic field,byte[] bytes) {
+        if (Build.VERSION.SDK_INT>=33)
+            return link.writeCharacteristic(field,bytes,BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)==0;
+        field.setWriteType(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT);
+        return field.setValue(bytes) && link.writeCharacteristic(field);
+    }
+
+    // Use the normal paired light frame once per transition. Never overlap GATT operations.
+    private boolean light(int color) {
+        if (lights==null || color==cue || stale) return false;
+        byte[] frame=new byte[20];
+        for (int i=SLOT*2;i<frame.length;i+=10) {
+            frame[i]=(byte)(color|0x10);
+            frame[i+1]=(byte)(color>>8);
+        }
+        watch(LIGHT);
+        if (!write(lights,frame)) { watch(0); lights=null; return false; }
+        cue=color;
+        return true;
     }
 
     @Override public void onCharacteristicWrite(BluetoothGatt g,BluetoothGattCharacteristic c,int status) {
         event(g,() -> {
+            if (pending==LIGHT && c==lights) {
+                watch(0);
+                if (status!=BluetoothGatt.GATT_SUCCESS) lights=null;
+                if (closing) cancelWhenFree();
+                else read();
+                return;
+            }
             if (pending<=0 || c!=control) return;
             int op=pending;
             if (op==BEGIN && status==BluetoothGatt.GATT_WRITE_NOT_PERMITTED && !closing) {
@@ -171,6 +237,7 @@ final class BoardWriter extends BluetoothGattCallback {
                 previous=profile=0;
                 phase=PLAY;
                 failure=null;
+                if (dg) { startProbe(); return; }
                 main.removeCallbacks(timeout);
                 main.postDelayed(() -> event(g,this::read),1600);
                 return;
@@ -179,6 +246,7 @@ final class BoardWriter extends BluetoothGattCallback {
             if (op==PREVIEW) accepted=true;
             lastContact=SystemClock.elapsedRealtime();
             if (op==BEGIN) started=lastContact;
+            if (op==PREVIEW && light(AMBER)) return;
             read();
         });
     }
@@ -189,18 +257,179 @@ final class BoardWriter extends BluetoothGattCallback {
 
     @Override public void onCharacteristicRead(BluetoothGatt g,BluetoothGattCharacteristic c,
                                                 byte[] value,int status) {
-        byte[] copy=value!=null && value.length==16 ? value.clone() : null;
+        byte[] copy=value==null ? null : value.clone();
         event(g,() -> {
             if (pending!=READ || c!=control) return;
             if (status!=BluetoothGatt.GATT_SUCCESS) { operationFailed(); return; }
             watch(0);
             if (closing) { cancelWhenFree(); return; }
-            if (copy==null || !status(copy)) { stop(INVALID); return; }
+            if (copy==null) { stop(INVALID); return; }
+            if (REVISION.equals(c.getUuid())) {
+                String rev=new String(copy,java.nio.charset.StandardCharsets.US_ASCII);
+                BluetoothGattService game=g.getService(BoardCheck.GAME);
+                control=game==null ? null : game.getCharacteristic(COMMAND);
+                if (!rev.matches("(?i)C3410_CSR_GTR_DG[0-9]+") || control==null ||
+                        !COMMAND.equals(control.getUuid()) || control.getService()!=game ||
+                        (control.getProperties()&READ_WRITE)!=READ_WRITE) {
+                    stop(UNSUPPORTED); return;
+                }
+                if (automatic) {
+                    BluetoothGattCharacteristic lamp=game.getCharacteristic(LIGHTS);
+                    if (lamp!=null && lamp.getService()==game && LIGHTS.equals(lamp.getUuid()) &&
+                            (lamp.getProperties()&BluetoothGattCharacteristic.PROPERTY_WRITE)!=0) lights=lamp;
+                }
+                dg=true;
+                extended=true;
+                startProbe();
+                return;
+            }
+            if (dg ? !dgStatus(copy) : copy.length!=16 || !status(copy)) { stop(INVALID); return; }
+            if (dg && phase==COPY_FAILED) {
+                // A finished attempt has no outstanding GATT operation. Wait for Retry or Exit.
+                main.removeCallbacks(timeout);
+                return;
+            }
+            if (automatic && phase==PLAY && detected) return;
             if (opened && !closing && pending==0) {
                 main.removeCallbacks(poll);
                 main.postDelayed(poll,retrying || (phase!=COPY_FAILED && preview && !accepted) ? 0 : 220);
             }
         });
+    }
+
+    private void startProbe() {
+        retrying=detected=false;
+        session=java.util.concurrent.ThreadLocalRandom.current().nextInt() & 0xffffffffL;
+        send(BEGIN);
+    }
+
+    private boolean dgStatus(byte[] data) {
+        if (!opened) return false;
+        if (data.length!=(extended ? 9 : 8) || (data[0]&255)!=(extended ? 0xd8 : 0xd7) ||
+                (ByteBuffer.wrap(data).getInt(4)&0xffffffffL)!=session) {
+            if (data.length!=1 && data.length!=8 && data.length!=9) return false;
+            // A DG label can span builds. Try the older NFC-V probe only during
+            // discovery. Once a token matches, keep that protocol for the session.
+            if (phase==PLAY && initialProbesLeft>0) {
+                if (--initialProbesLeft==0) {
+                    opened=false;
+                    stop("No Board NFC reply. Clear the slots and try again. For an older build, reinstall Custom in Settings using Update anyway.");
+                    return true;
+                }
+                if (initialProbesLeft==1) extended=false;
+                if (!automatic) { startProbe(); return true; }
+            }
+            if (!automatic) return false;
+            if (phase==PLAY) return scanResult(false,"Board busy. Waiting for the next center scan.",0);
+            phase=COPY_FAILED;
+            screen.show(Step.RETRY,"Board session interrupted. Check the tag before trying again.",previous);
+            return true;
+        }
+        initialProbesLeft=0;
+        int state=data[1]&255;
+        lastContact=SystemClock.elapsedRealtime();
+        if (state==1) return phase==PLAY || phase==WRITING || phase==VERIFY;
+        int kind=extended ? data[8]&255 : 1;
+        if (kind>4) return false;
+        if (phase==PLAY) profile=kind;
+        else if (kind!=profile) return false;
+        String type=tagType(kind);
+        if (automatic && phase==PLAY && state!=10 && cue!=BLUE && light(BLUE)) return true;
+        if (state==2) {
+            if (phase!=PLAY && phase!=REVIEW) return false;
+            if (kind!=1 && kind!=3 && kind!=4) return false;
+            previous=ByteBuffer.wrap(data).getShort(2)&65535;
+            if (automatic && phase==PLAY) return scanResult(true,type+"\n"+compatibility(),previous);
+            if (checkOnly) {
+                close();
+                screen.show(Step.INFO,type+"\n"+compatibility(),previous);
+            } else if (phase!=REVIEW) {
+                review();
+            }
+            return true;
+        }
+        if (state==3 || state==4) {
+            if (checkOnly || !accepted || (phase!=REVIEW && phase!=ARMED)) return false;
+            if (phase!=ARMED) screen.show(Step.WAIT,type+"\nKeep only this tag in the center. Press the DropMix button once to write.",previous);
+            phase=ARMED;
+            if (state==4) {
+                phase=WRITING;
+                screen.show(Step.WRITE,type+"\nWriting. Keep the tag still.",previous);
+                if (!closing) send(COMMIT);
+            }
+            return true;
+        }
+        if (state==15) {
+            if (checkOnly || phase!=WRITING || kind<3) return false;
+            phase=VERIFY;
+            screen.show(Step.VERIFY,type+"\nReading the identifier again. Keep the tag still.",previous);
+            if (!closing) send(COMMIT); // In READBACK the board can only check, never write again.
+            return true;
+        }
+        if (state==5) {
+            if (checkOnly || phase!=(kind==1 ? WRITING : VERIFY)) return false;
+            close();
+            screen.show(Step.DONE,type+(kind==1
+                    ? "\nBlock 1 verified. This experimental tag cannot play in the game."
+                    : "\nIdentifier verified. Remove the tag and try it in the game to check playback."),previous);
+            return true;
+        }
+        String reason;
+        switch (state) {
+            case 6: reason="No supported tag detected. Place one tag in the center slot."; break;
+            case 7: reason=kind==1 ? "Could not read a four-byte block with lock status." : "The board could not complete the scan."; break;
+            case 8: reason="The tag or its contents changed. No write was sent."; break;
+            case 9: reason="Write unverified. The tag may have changed. Check it before reuse."; break;
+            case 10: reason="Could not restore the reader. Check the tag and restart the board."; break;
+            case 12: reason="NFC-V block 1 is locked. No write was sent."; break;
+            case 13: reason="Unsupported chip or identifier length. Writing disabled."; break;
+            case 14: reason="Incomplete reply or multiple tags. Keep just one in the center."; break;
+            default: return false;
+        }
+        if (phase==VERIFY) reason="Write unverified. The tag may have changed. Check it before reuse.";
+        if (kind!=0) reason=type+"\n"+reason;
+        if (checkOnly || state==10) stop(reason);
+        else if (automatic && phase==PLAY) return scanResult(false,reason,0);
+        else { phase=COPY_FAILED; screen.show(Step.RETRY,reason,previous); }
+        return true;
+    }
+
+    private String tagType(int kind) {
+        switch (kind) {
+            case 1: return "NFC-V · ISO 15693";
+            case 2: return "Mode 3 · Unknown model";
+            case 3: return "Mode 3 · NXP ICODE ILT";
+            case 4: return "Mode 3 · NXP ICODE ILT-M";
+            default: return "";
+        }
+    }
+
+    private String compatibility() {
+        return profile==1 ? "Experimental data only. This tag cannot play in the game."
+                : profile==3 ? "Identifier write only. ILT lacks the extra memory for card details."
+                : "Candidate for play. Playback and stacking are unverified.";
+    }
+
+    private boolean scanResult(boolean available,String message,int old) {
+        main.removeCallbacks(timeout);
+        detected=true;
+        if (reviewing && available) { review(); return true; }
+        reviewing=false;
+        screen.show(available ? Step.READY : Step.INFO,message,old);
+        if (!closing) main.postDelayed(refresh,1000);
+        return true;
+    }
+
+    void review() {
+        if (closing || phase!=PLAY || !opened) return;
+        if (pending!=0 || (automatic && !detected)) { reviewing=true; return; }
+        main.removeCallbacks(refresh);
+        reviewing=false;
+        phase=REVIEW;
+        String warning=profile==1 ? "Replace four bytes in block 1? This may damage other data on the tag."
+                : "Replace the tag’s identifier? A partial write can make this card unusable.";
+        screen.show(Step.CONFIRM,tagType(profile)+"\n"+compatibility()+"\n"+warning+
+                " Use one expendable tag. You’ll press the board button next.",previous);
     }
 
     private static int pair(int kind) {
@@ -330,10 +559,11 @@ final class BoardWriter extends BluetoothGattCallback {
         main.removeCallbacks(poll);
         long now=SystemClock.elapsedRealtime();
         try {
-            if ((phase!=COPY_FAILED && now-started>=45000) || now-lastContact>=2800) stop("Board session expired. Check the card before reuse.");
+            if (dg && retrying) send(EXIT);
+            else if ((phase!=COPY_FAILED && now-started>=45000) || (phase!=REVIEW && now-lastContact>=2800)) stop("Board session expired. Check the card before reuse.");
             else if (retrying) send(EXIT);
             else if (phase!=COPY_FAILED && preview && !accepted) send(PREVIEW);
-            else if (now-lastContact>=800) send(CONTACT);
+            else if (!dg && now-lastContact>=800) send(CONTACT);
             else read();
         } catch (RuntimeException e) { operationFailed(); }
     }
@@ -367,6 +597,7 @@ final class BoardWriter extends BluetoothGattCallback {
         closing=true;
         main.removeCallbacks(timeout);
         main.removeCallbacks(poll);
+        main.removeCallbacks(refresh);
         if (closed || (!opened && pending!=BEGIN)) { release(); return; }
         main.postDelayed(this::release,1000);
         cancelWhenFree();
@@ -375,7 +606,9 @@ final class BoardWriter extends BluetoothGattCallback {
     private void cancelWhenFree() {
         if (pending!=0 || closed) return;
         try {
-            if (opened && control!=null) send(EXIT);
+            if (opened && control!=null) {
+                if (!light(0)) send(EXIT);
+            }
             else release();
         } catch (RuntimeException e) { release(); }
     }

@@ -79,6 +79,56 @@ def resources(pc, words, name):
     return frame, calls
 
 
+def check_helper_paths(changes, entries, stock):
+    """Charge every helper frame to its caller. Only scan_slot can lend its
+    original register paths to the radio helpers. Prove those paths from PR03."""
+    by_pc = {c["body"]: c for c in changes if c["entry"] is None}
+    visited, paths = set(), []
+
+    def budget(names):
+        depth = 0
+        for src, dst in zip(names, names[1:]):
+            lo, hi = entries[src]
+            frame, calls = resources(lo, stock[lo - 8 : hi - 8], src)
+            need(entries[dst][0] in calls, f"Missing stock edge {src} to {dst}")
+            depth += frame
+        return depth
+
+    def walk(root, pc, path, depth, limits):
+        if pc not in by_pc:
+            need(pc in limits, f"New call path in {path[-1]}")
+            name, limit = limits[pc]
+        else:
+            helper = by_pc[pc]
+            name = helper["name"]
+            need(name not in path, f"Recursive helper {name}")
+            visited.add(pc)
+            depth += helper["frame"]
+            if helper["calls"]:
+                for target in helper["calls"]:
+                    walk(root, target, path + [name], depth, limits)
+                return
+            limit = max((v[1] for v in limits.values()), default=root["stock_frame"])
+        need(depth <= limit, f"Stack frame grew on {path + [name]} from {limit} to {depth}")
+        paths.append({"path": path + [name], "words": depth, "limit": limit})
+
+    for root in changes:
+        if root["entry"] is None:
+            continue
+        for pc in sorted(by_pc.keys() & set(root["calls"])):
+            if root["name"] not in ("scan_slot", "incoming"):
+                need(not by_pc[pc]["frame"], f"Stack frame grew in {by_pc[pc]['name']}")
+                need(not by_pc[pc]["calls"], f"New call path in {by_pc[pc]['name']}")
+            limits = {}
+            if root["name"] == "scan_slot":
+                for name in ("read_reg", "write_reg"):
+                    route = ["scan_slot", "detail_if_selected", "read_detail", "enable_bit", name]
+                    limits[entries[name][0]] = (name, budget(route))
+            walk(root, pc, [root["name"]], root["frame"], limits)
+    need(visited == by_pc.keys(), "Unreachable custom helper")
+    return paths
+
+
 def audit(plan, linked, moved, helpers, stock, report):
     """Check the final link and map every word back to its original drift interval."""
     entries = {name: (lo, hi) for lo, hi, name in plan}
@@ -117,12 +167,9 @@ def audit(plan, linked, moved, helpers, stock, report):
             )
             old_frame, old_calls = resources(lo, old, name)
         frame, calls = resources(pc, words, name)
-        need(frame <= old_frame, f"Stack frame grew in {name} from {old_frame} to {frame} words")
-        allowed = set() if name in helpers else old_calls | helper_pcs
-        need(
-            calls <= allowed,
-            f"New call path in {name}. Only calls to frame-free leaf helpers can be added.",
-        )
+        if name not in helpers:
+            need(frame <= old_frame, f"Stack frame grew in {name} from {old_frame} to {frame} words")
+            need(calls <= old_calls | helper_pcs, f"New call path in {name}")
         changes.append(
             {
                 "name": name,
@@ -137,6 +184,8 @@ def audit(plan, linked, moved, helpers, stock, report):
                 "sha256": pipeline.digest(struct.pack(f">{len(words)}H", *words)),
             }
         )
+    if helpers:
+        report["helper_paths"] = check_helper_paths(changes, entries, stock)
     if cursor < END:
         gaps.append([cursor, END])
     report["layout"] = {
@@ -204,12 +253,17 @@ class Layout:
             run("as", "-Axap2+", "-o", "entry.o", "entry.s")
             objects = [*objects, "entry.o"]
         # XAP relaxes relative branches. Size again at the actual addresses.
-        for _ in range(5):
+        for _ in range(10):
             placed = allocate(plan, sizes, self.helpers, moved)
             bindings = symbols | entries | {"dest_" + n: pc for pc, _, n in placed if n in moved}
-            sizes = measure(placed, bindings)
-            if all(sizes[n] == hi - lo for lo, hi, n in placed):
+            actual = measure(placed, bindings)
+            if all(actual[n] <= hi - lo for lo, hi, n in placed):
+                placed = [(lo, lo + actual[n], n) for lo, _, n in placed]
                 break
+            # Two near branches can alternate between short and long forms.
+            # Preserve their largest measured reservations. The audit checks the
+            # actual final link and accounts for every unused tail as padding.
+            sizes = {n: max(hi - lo, actual[n]) for lo, hi, n in placed}
         else:
             raise ValueError("XAP branch sizes did not stabilize")
         linked = match.link(out, run, placed, objects, bindings, targets, switches=switches)

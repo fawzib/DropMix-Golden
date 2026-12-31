@@ -51,6 +51,10 @@ def variant(folder, dest, paths):
     for src in folder.iterdir():
         if src.is_symlink() or src.is_junction() or not src.is_file():
             raise ValueError(f"Use regular files directly in {folder}: {src.name}")
+        # Only the final publisher owns the previous DG image. Staging it
+        # here archives it twice to the same Windows destination.
+        if folder == CUSTOM and src.match("C3410_CSR_DG[0-9][0-9]_update.img"):
+            continue
         copy(src, dest / paths.get(src.name, src.name))
 
 

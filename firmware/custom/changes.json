@@ -1,5 +1,5 @@
 {
-  "purpose": "Report DG01 from VERSION, combine adjacent card clears and retain the size optimizations. Honor the final IRQ sample on inventory and detail reads. Stream A5 IDs without changing the scan and send only the remaining bytes in the last packet.",
+  "purpose": "Isolate automatic Board NFC checks from game scans. Report the confirmed tag family and ILT model, support confirmed Mode 3 EPC writes with fresh readback, and retain experimental NFC-V data writes. Keep original reports, game button and update paths.",
   "functions": [
     "xap.AppProcessSystemEvent",
     "xap.acceptable_interval",
@@ -55,6 +55,7 @@
     "xap.handle_press",
     "xap.idle_timeout",
     "xap.ignore_link_event",
+    "xap.incoming",
     "xap.indicate",
     "xap.indicate_change",
     "xap.indicator",
@@ -88,6 +89,7 @@
     "xap.ota_read",
     "xap.ota_write",
     "xap.pattern_step",
+    "xap.peripheral_finish",
     "xap.peripheral_pack",
     "xap.peripheral_unpack",
     "xap.postpone_interval",
@@ -95,6 +97,7 @@
     "xap.press_allowed",
     "xap.read_battery",
     "xap.read_changed_config",
+    "xap.read_detail",
     "xap.read_fifo",
     "xap.read_local_name",
     "xap.read_name_number",

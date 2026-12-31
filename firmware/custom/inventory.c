@@ -62,10 +62,9 @@ word read_detail(word *handle)
     write_reg(0x2e, &tx[0]);
     set_receiver(1);
     tx[0] = 0xc2;
-    tx[1] = 0xc0;
-    tx[2] = 1;
-    tx[3] = (*handle >> 12) | 0x100;
-    tx[4] = ((*handle >> 8) << 4) | (*handle >> 4);
+    /* The caller sets the bank, word address and length in tx[1..3]. */
+    tx[3] |= *handle >> 12;
+    tx[4] = *handle >> 4;
     tx[5] = *handle << 4;
     write_reg(5, &tx[0]);
     write_reg(5, &tx[1]);

@@ -94,6 +94,19 @@ word setup_peripheral(void)
     return 1;
 }
 
+word peripheral_finish(register word limit)
+{
+    if (last_command == 0xd7) {
+        /* Bound a stalled panel transfer, retaining the factory game wait. */
+        while (!*completion && ++limit) {}
+    } else {
+        while (!*completion && limit) wait_cycle();
+    }
+    *(volatile word *)0xe823 = 0;
+    bus_busy = 0;
+    return !!limit;
+}
+
 word send(word *data, word length, word sync)
 {
     peripheral_disable();
@@ -118,7 +131,7 @@ word receive(word *address, word *data, word length, word sync)
     if (!bus_busy) {
         read_request[0] = *address;
         read_request[1] = 255;
-        send(read_request, length, sync);
+        if (!send(read_request, length, sync)) return 0;
         peripheral_unpack(data, length);
         return 1;
     }
@@ -628,10 +641,30 @@ void ota_write(Access *event)
     }
 }
 
+/* Only a Board NFC request can use the center slot for NFC-V. The private
+ * mask is wider than the single byte accepted from normal game commands. */
+enum { SAVED = 51, TUNE = 65, UID = 79, BLOCK = 87, CARD = 91,
+       PREVIEW = 95, REQUEST = 107, RESPONSE = 115, TARGET = CARD+2, TYPE = RESPONSE+8,
+       OLD_COUNT, OLD_MASK, OLD_CMD, TID, EPC = TID+12, ORIGINAL = EPC+12, IMAGE = ORIGINAL+12 };
+enum { PROBE = 1, ARM, COMMIT, CANCEL };
+enum { BUSY = 1, REVIEW, ARMED, PRESSED, WRITTEN, NO_TAG, BAD_READ,
+       CHANGED, UNVERIFIED, RESTORE_ERROR, LOCKED = 12, UNSUPPORTED, MULTIPLE, READBACK };
+/* Board NFC only opens with at most five native records. Keep the first
+ * 50 words untouched, including during preview and radio restoration. */
+#define CENTER scan_buffer.slots[2]
+#define PANEL 0x104
+#define SESSION (scan_context.options[0] == 0xd702)
+#define status_code CENTER[RESPONSE+1]
+#define family CENTER[TYPE]
+#define panel_busy (scan_context.mask == PANEL)
+/* Only live while native inventory is idle. */
+#define want_v CENTER[50]
+
 #include "game.h"
 
 void open_game(word *cid, word flags)
 {
+    scan_context.options[0] = 0;
     connection = *cid;
     result_code = 0;
     status_enabled = 0;
@@ -683,8 +716,13 @@ void get_button(Access *event)
 
 void get_command(Access *event)
 {
-    reply_byte = opcode;
-    rom_GattAccessRsp(event->connection, 0x1f, 0, 1, &reply_byte);
+    word *response = &opcode;
+    word size = 1;
+    if (SESSION) {
+        response = CENTER+RESPONSE;
+        size = 9;
+    }
+    rom_GattAccessRsp(event->connection, 0x1f, 0, size, response);
 }
 
 /* PR03 uses the same flag and response handle for these two queries. */
@@ -832,11 +870,321 @@ void report_command(Access *event)
         cards->status[n] = scan_slot(&mask, &cards->count[n], cards->slots[n], options, detailed); \
         break
 
+#include "link.h"
+
+/* Preserve PR03's drive and antenna trims. Only 2Ch..39h change.
+ * These are the high-rate, single subcarrier ISO 15693 receive settings. */
+void custom_tune(word *p);
+void custom_tune(register word *p)
+{
+    p[TUNE] = p[TUNE+1] = 0x7b;
+    p[TUNE+2] = 8;
+    p[TUNE+3] = p[TUNE+4] = p[TUNE+8] = 0;
+    p[TUNE+5] = 0x88;
+    p[TUNE+6] = 0xa9;
+}
+
+void custom_receive(word *p);
+void custom_receive(register word *p)
+{
+    p[TUNE+7] = 15;
+    p[TUNE+9] = 2;
+    p[TUNE+10] = 0x9c;
+    p[TUNE+11] = 0x74;
+    p[TUNE+12] = 0x12;
+    p[TUNE+13] = 7;
+}
+
+/* The FIFO is never sourced from a raw Bluetooth packet. The only write
+ * is addressed to the UID that answered the most recent inventory. */
+void custom_copy(word *out, word *in, word n);
+void custom_copy(register word *out, register word *in, word n)
+{
+    while (n--) *out++ = *in++;
+}
+
+/* Read a whole reply or reject it. Polling is bounded even when a sticker
+ * leaves the field. The same command path loads the two radio presets. */
+word custom_valid(register word *r);
+word custom_valid(register word *r)
+{
+    if ((r[0] & 18) != 16 || r[2] != want_v)
+        return 0;
+    if (!want_v) return !(r[1] & 0xe8);
+    if (want_v == 5) r[3] ^= 1;
+    return !(((r[0] & 12) ^ 12) | r[1] | (r[3] & 0x77));
+}
+
+
+word custom_wait(void);
+word custom_wait(void)
+{
+    for (tx[5] = 512; --tx[5]; ) {
+        if (!read_reg(6, tx)) return 0;
+        if (tx[0] & 18) return 1;
+    }
+    return 0;
+}
+
+word custom_reply(void);
+word custom_reply(void)
+{
+    if (!read_reg(10, tx+1) || !read_reg(4, tx+2)) return 0;
+    return read_reg(12, tx+3);
+}
+
+word custom_rx(void);
+word custom_rx(void)
+{
+    for (tx[5] = 0; tx[5] < want_v; tx[5]++)
+        if (!read_reg(5, fifo+tx[5])) return 0;
+    return 1;
+}
+
+word custom_flush(void);
+word custom_flush(void)
+{
+    reg = 0;
+    if (!write_reg(0, &reg)) return 0;
+    reg = 0x10;
+    return write_reg(2, &reg);
+}
+
+word custom_idle(void);
+word custom_idle(void)
+{
+    if (!custom_flush()) return 0;
+    reg = 127;
+    if (!write_reg(6, &reg)) return 0;
+    return write_reg(7, &reg);
+}
+
+word custom_fifo(void);
+word custom_fifo(void)
+{
+    for (tx[5] = 0; tx[5] < tx[4]; tx[5]++)
+        if (!write_reg(5, fifo+tx[5])) return 0;
+    return 1;
+}
+
+word custom_send(word size, word expected);
+word custom_send(word size, word expected)
+{
+    want_v = expected;
+    tx[4] = size;
+    if (!custom_idle() || !custom_fifo()) return 0;
+    reg = want_v ? 7 : 13;
+    return write_reg(0, &reg) && custom_wait() && custom_reply() && custom_valid(tx) && custom_rx();
+}
+
+word custom_mode(word *settings, word protocol);
+word custom_mode(word *settings, word protocol)
+{
+    register word i;
+    fifo[0] = fifo[1] = protocol;
+    if (!custom_send(2, 0)) return 0;
+    for (i = 0x2c; i < 0x3a; i++) {
+        if (!write_reg(i, settings) || !read_reg(i, &reg) ||
+            reg != *settings++) return 0;
+    }
+    return 1;
+}
+
+word custom_inventory(void);
+word custom_inventory(void)
+{
+    fifo[0] = 0x26;
+    fifo[1] = 1;
+    fifo[2] = 0;
+    if (!custom_send(3, 10) || fifo[0] || fifo[9] != 0xe0)
+        return 0;
+    custom_copy(CENTER+UID, fifo+2, 8);
+    return 1;
+}
+
+/* ISO 15693 addressed high-rate Read Single Block with Option (lock status).
+ * The user's first four bytes and all blocks past block 1 are untouched. */
+void custom_address(void);
+void custom_address(void)
+{
+    custom_copy(fifo+2, CENTER+UID, 8);
+    fifo[10] = 1;
+    fifo[0] = 0x62;
+    fifo[1] = 0x20;
+}
+
+word custom_read(void);
+word custom_read(void)
+{
+    custom_address();
+    if (!custom_send(11, 6) || fifo[0]) return BAD_READ;
+    for (inventory.index = 0; inventory.index < 4; inventory.index++)
+        CENTER[BLOCK+inventory.index] = fifo[2+inventory.index];
+    return fifo[1] ? LOCKED : 0;
+}
+
+word custom_equal(word *a, word *b, word size);
+word custom_equal(word *a, word *b, word size)
+{
+    while (size--)
+        if (*a++ != *b++) return 0;
+    return 1;
+}
+
+/* Compare the full UID and old block before sending a single addressed
+ * write. A lost acknowledgment or failed verification must never retry. */
+word custom_write(void);
+word custom_write(void)
+{
+    if (!custom_equal(CENTER+UID, CENTER+PREVIEW, 12)) return CHANGED;
+    custom_address();
+    CENTER[CARD] = 'D';
+    CENTER[CARD+1] = 'G';
+    custom_copy(fifo+11, CENTER+CARD, 4);
+    fifo[0] = 0x22;
+    fifo[1] = 0x21;
+    if (!custom_send(15, 1) || fifo[0] || custom_read() ||
+        !custom_equal(CENTER+BLOCK, CENTER+CARD, 4))
+        return UNVERIFIED;
+    return WRITTEN;
+}
+
+word custom_preview(word *p);
+word custom_preview(word *p)
+{
+    custom_copy(p+PREVIEW, p+UID, 12);
+    if (p[BLOCK] == 'D' && p[BLOCK+1] == 'G') {
+        p[RESPONSE+2] = p[BLOCK+2];
+        p[RESPONSE+3] = p[BLOCK+3];
+    }
+    return REVIEW;
+}
+
+word custom_card(void);
+word custom_card(void)
+{
+    word result;
+    if (!custom_inventory()) return NO_TAG;
+    if (CENTER[REQUEST+2] != PROBE && family != 1) return CHANGED;
+    family = 1;
+    result = custom_read();
+    if (result) return result;
+    if (CENTER[REQUEST+2] != PROBE) return custom_write();
+    return custom_preview(CENTER);
+}
+
+word custom_save(void);
+word custom_save(void)
+{
+    word i;
+    for (i = 0; i < 14; i++)
+        if (!read_reg(0x2c+i, CENTER+SAVED+i)) return 0;
+    custom_tune(CENTER);
+    custom_receive(CENTER);
+    return 1;
+}
+
+void custom_scan(void);
+void custom_scan(void)
+{
+    status_code = BAD_READ;
+    if (!custom_save()) return;
+    if (custom_mode(CENTER+TUNE, 0))
+        status_code = custom_card();
+    if (!custom_mode(CENTER+SAVED, 7))
+        status_code = RESTORE_ERROR;
+    if (!custom_idle())
+        status_code = RESTORE_ERROR;
+}
+
+/* GAME command D8 is available only with a normal, ready connection.
+ * Keep the nine-byte reply in the unused part of the center slot.
+ * An A6 request overwrites options, revoking the session. */
+void custom_begin(word *b, word *p);
+void custom_begin(register word *b, register word *p)
+{
+    word i;
+    p[REQUEST+1] = PANEL;
+    p[RESPONSE] = 0xd8;
+    p[TYPE] = 0;
+    p[RESPONSE+2] = p[RESPONSE+3] = 0;
+    p[TARGET] = b[2];
+    p[TARGET+1] = b[3];
+    for (i = 4; i < 8; i++)
+        p[RESPONSE+i] = b[i];
+}
+
+word custom_token(word *b);
+word custom_token(register word *b)
+{
+    return b[4] == CENTER[RESPONSE+4] && b[5] == CENTER[RESPONSE+5] &&
+           b[6] == CENTER[RESPONSE+6] && b[7] == CENTER[RESPONSE+7] ? b[1] : 0;
+}
+
+void custom_snapshot(word *p);
+void custom_snapshot(register word *p)
+{
+    p[REQUEST] = 0xa3;
+    p[OLD_COUNT] = scan_buffer.count[2];
+    p[OLD_MASK] = scan_context.mask;
+    p[OLD_CMD] = scan_context.command;
+}
+
+void incoming(Access *event)
+{
+    register word *b = event->payload;
+    opcode = b[0];
+    if (opcode != 0xd8) {
+        game_parse(b, event->length);
+        return;
+    }
+    if (event->length != 8) return;
+    if (b[1] == PROBE) {
+        /* Keep the first five native records intact. A zero target is read-only. */
+        if (scan_buffer.count[2] > 5 || scan_timer_id) return;
+        custom_begin(b, CENTER);
+        CENTER[REQUEST+2] = PROBE;
+        scan_context.options[0] = 0xd702;
+
+    } else {
+        word action;
+        if (!SESSION) return;
+        action = custom_token(b);
+        if (action == CANCEL) {
+            scan_context.options[0] = 0;
+            return;
+        }
+        if (action == ARM && status_code == REVIEW) {
+            if (!(CENTER[TARGET] | CENTER[TARGET+1])) return;
+            status_code = ARMED;
+            return;
+        }
+        if (action != COMMIT || scan_timer_id) return;
+        if (status_code != PRESSED && status_code != READBACK) return;
+        CENTER[REQUEST+2] = status_code;
+
+    }
+    status_code = BUSY;
+    custom_snapshot(CENTER);
+    last_command = opcode;
+    game_parse(CENTER+REQUEST, 8);
+}
+
+word custom_press(word press);
+word custom_press(word press)
+{
+    if (press == 1 && status_code == ARMED) {
+        status_code = PRESSED;
+        return 1;
+    }
+    return 0;
+}
+
 void align_bits(word *data, word size)
 {
     word i;
     for (i = 0; i < size; i++)
-        data[i] = (data[i] << 1) | (data[i + 1] >> 7);
+        data[i] = ((data[i] << 1) | (data[i + 1] >> 7)) & 255;
 }
 
 word detail_if_selected(word *data, word *handle, word *id, word *target)
@@ -844,24 +1192,31 @@ word detail_if_selected(word *data, word *handle, word *id, word *target)
     word i;
     /* wait_pin can time out with IRQ set by its final sample. */
     if (request_handle(handle) == 1 || irq == 1) {
-        if (!((target[0] ^ id[0]) & 255) &&
-            !((target[1] ^ id[1]) & 255) &&
-            !((target[2] ^ id[2]) & 255) &&
-            !((target[3] ^ id[3]) & 255) &&
-            !((target[4] ^ id[4]) & 255) &&
-            !((target[5] ^ id[5]) & 255)) {
-            read_reg(5, &tx[0]);
-            read_reg(5, &tx[1]);
-            *handle = (tx[1] & 255) | (tx[0] << 8);
-            if (read_detail(handle) == 1 || irq == 1) {
-                for (i = 0; i <= 32; i++)
-                    read_reg(5, &data[i]);
-                align_bits(data, 32);
-                return 1;
-            }
-            return 0;
+        if (target) {
+            for (i = 0; i != 6; i++)
+                if ((target[i] ^ id[i]) & 255) return 0;
         }
-        return 0;
+        read_reg(5, &tx[0]);
+        read_reg(5, &tx[1]);
+        *handle = (tx[1] & 255) | (tx[0] << 8);
+        /* A panel request reads the 12-byte TID. Native A6 reads 32 User bytes. */
+        if (!target) {
+            tx[1] = 0x80;
+            tx[2] = 0;
+            tx[3] = 0x60;
+        } else {
+            tx[1] = 0xc0;
+            tx[2] = 1;
+            tx[3] = 0;
+        }
+        if (read_detail(handle) == 1 || irq == 1) {
+            word n = target ? 32 : 12;
+            for (i = 0; i <= n; i++)
+                read_reg(5, &data[i]);
+            if (!target && ((data[0] & 128) || !read_reg(10, &reg) || reg)) return 0;
+            align_bits(data, n);
+            return 1;
+        }
     }
     return 0;
 }
@@ -871,19 +1226,12 @@ word inventory_round(word slots)
     word top_mask, check;
     enable_bit();
     set_receiver(0);
-    fifo[0] = 0;
-    fifo[1] = 0;
-    fifo[2] = 0;
     top_mask = 255;
     fifo[0] = 0x8e;
-    switch (slots) {
-    case 0:   fifo[1] = 0; fifo[2] = 0; break;
-    case 16:  fifo[1] = 2; fifo[2] = 0; top_mask = 127; break;
-    case 32:  fifo[1] = 2; fifo[2] = 128; break;
-    case 64:  fifo[1] = 3; fifo[2] = 0; top_mask = 127; break;
-    case 128: fifo[1] = 3; fifo[2] = 128; break;
-    default:  fifo[1] = 3; fifo[2] = 128;
-    }
+    fifo[1] = slots == 0 ? 0 : slots <= 32 ? 2 : 3;
+    fifo[2] = 0;
+    if (slots == 16 || slots == 64) top_mask = 127;
+    else if (slots) fifo[2] = 128;
     check = check_bits(fifo, 17);
     check &= 0x3f;
     fifo[2] |= check << 2;
@@ -944,32 +1292,145 @@ word check_bits(word *bytes, word length)
     return state;
 }
 
+word custom_ready(void);
+word custom_ready(void)
+{
+    last_command = 0xd7;
+    if (!SESSION || status_code != BUSY || game_state != 4) return 0;
+    status_code = MULTIPLE;
+    return 1;
+}
+
+word custom_restore(word *p);
+word custom_restore(register word *p)
+{
+    scan_context.mask = p[OLD_MASK];
+    scan_context.command = p[OLD_CMD];
+    last_command = 0;
+    return p[OLD_COUNT];
+}
+
+/* Mode 3 inventory supplies the PC word and the first ten EPC bytes.
+ * Use the six-word TID locally for a swap check. Report only the model. */
+word custom_model(word *tid);
+word custom_model(register word *tid)
+{
+    if (tid[0] == 0xe2 && !tid[1] && tid[2] == 0x68 && (tid[3] == 2 || tid[3] == 3))
+        return tid[3]+1;
+    return 2;
+}
+
+
+word custom_header(word *p);
+word custom_header(register word *p)
+{
+    p[RESPONSE-TID+2] = p[EPC-TID+4];
+    p[RESPONSE-TID+3] = p[EPC-TID+5];
+    if (p[EPC-TID] != 0x28 && p[EPC-TID] != 0x30)
+        return UNSUPPORTED;
+    return REVIEW;
+}
+
+/* Standard single-word BlockWrite. Address only EPC words 1 through 6.
+ * Keep the handle aligned with the four-bit end of the command. */
+void custom_payload(word *d, register word *f);
+void custom_payload(register word *d, register word *f)
+{
+    f[3] = 0x10 | (d[0] >> 4);
+    f[4] = (d[0] << 4) | (d[1] >> 4);
+    f[5] = (d[1] << 4) | (inventory.handle >> 12);
+}
+
+void custom_tail(word h);
+void custom_tail(register word h)
+{
+    fifo[6] = h >> 4;
+    fifo[7] = h << 4;
+}
+
+word custom_ack(word *f);
+word custom_ack(register word *f)
+{
+    if (f[0] >= 128) return 0;
+    return ((f[0] << 9) | (f[1] << 1) | (f[2] >> 7)) == inventory.handle;
+}
+
+word custom_program(void);
+word custom_program(void)
+{
+    for (inventory.index = 6; inventory.index; --inventory.index) {
+        fifo[0] = 0xc7;
+        fifo[1] = 0x40;
+        fifo[2] = inventory.index << 4;
+        custom_payload(CENTER+IMAGE + 2*inventory.index - 2, fifo);
+        custom_tail(inventory.handle);
+        if (!custom_send(8, 5) || !custom_ack(fifo)) return UNVERIFIED;
+    }
+    return READBACK;
+}
+
+void custom_image(word *p);
+void custom_image(register word *p)
+{
+    p[IMAGE-TID] = 0x28;
+    p[IMAGE-TID+1] = p[IMAGE-TID+2] = p[IMAGE-TID+3] = 0;
+    p[IMAGE-TID+4] = p[TARGET-TID];
+    p[IMAGE-TID+5] = p[TARGET-TID+1];
+    custom_copy(p+(IMAGE-TID+6),p+6,6);
+}
+
+word custom_native(void);
+word custom_native(void)
+{
+    custom_copy(CENTER+EPC, fifo, 12);
+    if (CENTER[REQUEST+2] == PROBE) {
+        CENTER[TYPE] = custom_model(CENTER+TID);
+        if (family < 3) return UNSUPPORTED;
+        custom_copy(CENTER+ORIGINAL, CENTER+TID, 24);
+        return custom_header(CENTER+TID);
+    }
+    if (family == 1 || !custom_equal(CENTER+TID, CENTER+ORIGINAL, 24)) return CHANGED;
+    if (CENTER[REQUEST+2] == READBACK) return WRITTEN;
+    custom_image(CENTER+TID);
+    return custom_program();
+}
+
 /* The three high bits of the scan mask choose the number of inventory
  * slots and the retry budget. Preserve the factory retry and exit order. */
 word scan_slot(word *mask, word *count, word *data, word *options, word detailed)
 {
-    inventory.rounds = 0;
-    inventory.max_retries = 0;
+    register word result = 0;
+
+    if (*mask == PANEL) {
+        if (custom_ready()) {
+            clear_irq();
+            if (inventory_round(0) || irq) goto reply;
+            custom_scan();
+        }
+        goto finish;
+    }
     inventory.retries = 0;
     inventory.count = 0;
-    inventory.index = 0;
-    inventory.result = 0;
     inventory.collision = 0;
+    inventory.max_retries = 5;
     switch ((*mask >> 5) & 7) {
-    case 7: inventory.rounds = 128; inventory.max_retries = 5; break;
-    case 6: inventory.rounds = 64; inventory.max_retries = 5; break;
+    case 6: inventory.rounds = 64; break;
     case 5: inventory.rounds = 32; inventory.max_retries = 7; break;
     case 4: inventory.rounds = 16; inventory.max_retries = 10; break;
-    default: inventory.rounds = 128; inventory.max_retries = 5;
+    default: inventory.rounds = 128;
     }
     clear_irq();
     if (!inventory_round(0) && irq != 1 && !(*read_reg_0d() & 128) && !reader_error_flag())
         inventory.rounds = 0;
     clear_irq();
     if (inventory.rounds) {
+        /* A native center stack can reclaim the session's scratch space. */
+        if (SESSION && antenna_index == 2)
+            scan_context.options[0] = 0;
         inventory_round(inventory.rounds);
         for (inventory.index = 0; inventory.index < inventory.rounds; inventory.index++) {
             if (irq == 1) {
+reply:
                 clear_irq();
                 if (*read_reg_0d() & 128)
                     inventory.collision = 1;
@@ -979,26 +1440,30 @@ word scan_slot(word *mask, word *count, word *data, word *options, word detailed
                     if (irq == 1) {
                         if (*read_fifo_length() > 11) {
                             read_fifo(fifo, 12);
-                            if (detailed == 1) {
+                            if (*mask == PANEL) {
+                                if (detail_if_selected(CENTER+TID, &inventory.handle, fifo, 0))
+                                    status_code = custom_native();
+                            } else if (detailed == 1) {
                                 if (detail_if_selected(data, &inventory.handle, fifo + 6, options) == 1) {
                                     inventory.count = 1;
-                                    inventory.result = 0xa007;
+                                    result = 0xa007;
                                 }
                             } else if (fifo[0] != 0x28) {
-                                inventory.result = 0xa002;
+                                result = 0xa002;
                                 inventory.count = 0xfe;
                             } else {
                                 rom_memcpy(data + inventory.count * 10, fifo + 2, 10);
                                 inventory.count++;
                                 if (inventory.count == 35)
-                                    inventory.result = 0xa006;
+                                    result = 0xa006;
                             }
                         }
                         clear_irq();
                     }
                 }
             }
-            if (!inventory.result) {
+            if (*mask == PANEL) goto finish;
+            if (!result) {
                 if (inventory.index == inventory.rounds - 1) {
                     if (inventory.collision == 1) {
                         if (inventory.retries != inventory.max_retries) {
@@ -1007,20 +1472,20 @@ word scan_slot(word *mask, word *count, word *data, word *options, word detailed
                             inventory.retries++;
                             inventory_round(inventory.rounds);
                         } else
-                            inventory.result = 0xa002;
-                    } else
-                        inventory.result = 0;
+                            result = 0xa002;
+                    }
                 } else
                     next_slot();
-            } else
-                inventory.index += inventory.rounds;
+            } else break;
         }
     } else {
-        inventory.count = 0;
-        inventory.result = NO_CARDS;
+        result = NO_CARDS;
     }
     *count = inventory.count;
-    return inventory.result;
+    return result;
+finish:
+    *count = custom_restore(CENTER);
+    return scan_buffer.status[2];
 }
 
 #include "link.h"
@@ -1070,6 +1535,7 @@ void AppProcessSystemEvent(word event, PinEvent *pins)
         case 4:
             press = classify_press(pins, 0);
             if (press != 3) {
+                if (SESSION && custom_press(press)) return;
                 if (press == 1)
                     game_button = 1;
                 else
@@ -1160,6 +1626,7 @@ void unsupported_access(Access *event)
 void close_link(void)
 {
     word status = 0;
+    scan_context.options[0] = 0;
     if (idle_timer)
         rom_TimerDelete(idle_timer);
     status = load_settings(&stored_settings);
@@ -1271,7 +1738,9 @@ void set_retry_timer(word *timer, word enabled)
 
 void schedule_scan(word delay, word enable)
 {
+    /* A queued panel timer belongs to the game if a game command arrives first. */
     if (enable == 1) {
+        if (last_command == 0xd8 && scan_timer_id) return;
         register unsigned long duration = delay;
         register void (*callback)(word) = scan_timer;
         scan_timer_id = rom_TimerCreate(duration, 1, callback);
@@ -1612,22 +2081,15 @@ word next_packet(void)
 
 void copy_packet(word *out, word size)
 {
-    word i = 0;
-    for (i = 0; i < size; i++) {
-        if (!*report.remaining && !select_segment())
-            i += size;
-        else {
-            if (report.command == 0xa5) {
-                /* Read words 2 and 3 of each ten-word card. A packet can split a pair. */
-                out[i] = report.current[2];
-                report.current += (report.sent & 1) ? 9 : 1;
-            } else {
-                out[i] = *report.current;
-                report.current++;
-            }
-            *report.remaining = *report.remaining - 1;
-            report.sent++;
-        }
+    register Report *r = &report;
+    while (size--) {
+        if (!*r->remaining && !select_segment()) break;
+        if (r->command == 0xa5) {
+            *out++ = r->current[2];
+            r->current += (r->sent & 1) ? 9 : 1;
+        } else *out++ = *r->current++;
+        --*r->remaining;
+        r->sent++;
     }
 }
 
@@ -1692,11 +2154,20 @@ void read_fifo(word *buffer, word count)
     exchange_reader(buffer, count + 1, 1);
 }
 
-/* Combine adjacent card clears to make room for get_database. */
+/* Keep the three verified card ranges and the five status words intact. */
+void clear_counts(Reader *reader)
+{
+    register word *p = (word *)reader->cards;
+    p[0] = p[1] = p[2] = p[3] = p[4] = 0;
+    rom_memset(p + 10, 0, 350);
+    rom_memset(p + 360, 0, 350);
+    rom_memset(p + 710, 0, 3 * 350);
+}
 
 void clear_slot_status(Cards *cards)
 {
     word i;
+    if (panel_busy) return;
     for (i = 0; i < 5; i++)
         cards->status[i] = 0;
 }
@@ -1767,21 +2238,15 @@ void compact_prints(word *count, word *data)
 
 void combine_prints(word *data, word *result, word count)
 {
-    print_mix = 0;
-    if (count && count < 128) {
-        for (print_index = 0; print_index < count; print_index++) {
-            print_id = 0;
-            print_id = data[10 * print_index + 2];
-            print_id <<= 8;
-            print_id = print_id | (data[10 * print_index + 3] & 255);
-            print_mix ^= print_id;
+    register word mix = 0;
+    if (count < 128) {
+        while (count--) {
+            mix ^= (data[2] << 8) | (data[3] & 255);
+            data += 10;
         }
-        result[0] = print_mix >> 8;
-        result[1] = print_mix;
-    } else {
-        result[0] = 0;
-        result[1] = 0;
     }
+    result[0] = mix >> 8;
+    result[1] = mix;
 }
 
 /* The stock switch arms have constant offsets. Keep each case visible

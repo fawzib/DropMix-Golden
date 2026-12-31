@@ -1,11 +1,5 @@
 #include "game.h"
 
-void incoming(Access *event)
-{
-    opcode = *event->payload;
-    game_parse(event->payload, event->length);
-}
-
 void game_parse(word *buffer, word length)
 {
     word valid;

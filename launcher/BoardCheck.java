@@ -13,7 +13,7 @@ import android.os.Handler;
 import android.os.Looper;
 import java.util.UUID;
 
-/** One foreground check of the separate Golden inventory service. No BLE writes. */
+/** Read the optional inventory service, or request a DG scan without arming a write. */
 final class BoardCheck extends BluetoothGattCallback {
     static final UUID GAME = UUID.fromString("0001cfd4-2730-4bb8-b160-502596e4c2fe");
     static final UUID LOADER = UUID.fromString("00001010-d102-11e1-9b23-00025b00a5a5");
@@ -26,6 +26,8 @@ final class BoardCheck extends BluetoothGattCallback {
     private final BoardWriter.Screen screen;
     private BluetoothGatt link;
     private BluetoothGattCharacteristic field;
+    private Activity activity;
+    private BoardWriter probe;
     private boolean discovering, pending, closed;
     private volatile boolean stale;
 
@@ -49,6 +51,7 @@ final class BoardCheck extends BluetoothGattCallback {
 
     void start(Activity activity) {
         if (closed || link != null) return;
+        this.activity = activity;
         screen.show(BoardWriter.Step.SCAN, "Waiting for a new board scan. Keep the tag in place.", 0);
         if (closed) return;
         try {
@@ -95,6 +98,12 @@ final class BoardCheck extends BluetoothGattCallback {
                 finish(false, "Couldn’t confirm a normal DropMix connection."); return;
             }
             BluetoothGattService service = g.getService(SERVICE);
+            if (service == null && g.getService(BoardWriter.INFO) != null) {
+                close();
+                probe = new BoardWriter(screen);
+                probe.start(activity);
+                return;
+            }
             field = service == null ? null : service.getCharacteristic(REPORT);
             if (field == null || (field.getProperties() & BluetoothGattCharacteristic.PROPERTY_READ) == 0) {
                 finish(false, "This board doesn’t offer NFC reports. Factory PR03 can only report game cards here.");
@@ -142,6 +151,7 @@ final class BoardCheck extends BluetoothGattCallback {
 
     void close() {
         closed = true;
+        if (probe != null) probe.close();
         main.removeCallbacksAndMessages(null);
         BluetoothGatt g = link;
         link = null;

@@ -2,7 +2,13 @@
 
 **For play on factory PR03, use original DropMix cards.** No generic sticker has been verified for physical playback, stacking or collection.
 
+## DG01 NFC preview
+
+Use the [DG01 compatibility table and Board NFC instructions](custom/README.md#dg01-board-nfc) for the current private APK. The board reads Mode 3 model information before offering an identifier write on ICODE ILT or ILT-M. ILT-M has the User bank used by the separate detail read. Physical play remains unverified. The NFC-V experiment replaces four bytes of block 1 and cannot provide native gameplay. Detection runs only in Board NFC. No phone NFC is involved.
+
 ## Reader capabilities
+
+The prototype profiles below describe earlier experiments. They do not extend the current DG01 writer.
 
 [Hasbro's FCC internal photos](https://fccid.io/RS4-C3410/Internal-Photos/Internal-Photos-3517475) identify an NXP **SLRC610** on the submitted C3410. Look for the printed `SLRC610` labels in the lower photos on pages 5 and 9. The reader U11 near the antenna components on page 6 has a marking consistent with this family. The suffix and the owner's specific hardware revision remain unverified.
 

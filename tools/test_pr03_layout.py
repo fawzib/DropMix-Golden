@@ -77,6 +77,20 @@ class PlacementTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 layout.resources(100, words, "custom_x")
 
+    def test_dg_command_helpers_share_the_original_frame_budget(self):
+        caller = dict(name="incoming", entry=1, body=1, calls=[2], frame=1, stock_frame=2)
+        helper = dict(name="custom_parse", entry=None, body=2, calls=[], frame=1)
+        paths = layout.check_helper_paths([caller, helper], {}, [])
+        self.assertEqual(paths, [dict(path=["incoming", "custom_parse"], words=2, limit=2)])
+        for change, reason in ((dict(frame=2), "Stack frame grew"), (dict(calls=[2]), "Recursive"),
+                               (dict(calls=[1]), "New call path")):
+            with self.assertRaisesRegex(ValueError, reason):
+                layout.check_helper_paths([caller, helper | change], {}, [])
+        with self.assertRaisesRegex(ValueError, "Stack frame grew"):
+            layout.check_helper_paths([caller | dict(name="other"), helper], {}, [])
+        with self.assertRaisesRegex(ValueError, "Unreachable"):
+            layout.check_helper_paths([helper], {}, [])
+
     def test_review_covers_sources_placement_and_tools(self):
         report = dict.fromkeys(
             ["build_lock_sha256", "driver", "source_changes", "layout", "program_sha256"], "old"
