@@ -26,35 +26,22 @@ void end_discovery(void)
 
 /* Attribute routing. The original update service still handles its own
  * range. Normal reads fall through to the name, power and battery values. */
-void route_access(Access *event)
+void route_access(register Access *event)
 {
-    word accepted;
-    if (event->flags & 2) {
-        if (ota_in_range(event->handle)) {
-            ota_write(event);
-        } else if (service_handle(event->handle)) {
-            write_changed_config(event);
-        } else {
-            accepted = game_write(event, &active_settings);
-            if (*pending_settings() == 1)
-                store_settings(current_slot, &active_settings);
-        }
-    } else if (event->flags & 1) {
-        if (ota_in_range(event->handle)) {
-            ota_read(event);
-        } else if (service_handle(event->handle)) {
-            read_changed_config(event);
-        } else {
-            accepted = game_read(event);
-            if (!accepted)
-                accepted = read_local_name(event);
-            if (!accepted)
-                accepted = read_power(event);
-            if (!accepted)
-                accepted = read_battery(event);
-            if (!accepted)
-                unsupported_access(event);
-        }
+    if (!(event->flags & 3)) return;
+    if (ota_in_range(event->handle)) {
+        if (event->flags & 2) ota_write(event);
+        else ota_read(event);
+    } else if (service_handle(event->handle)) {
+        if (event->flags & 2) write_changed_config(event);
+        else read_changed_config(event);
+    } else if (event->flags & 2) {
+        game_write(event, &active_settings);
+        if (*pending_settings() == 1)
+            store_settings(current_slot, &active_settings);
+    } else if (!game_read(event) && !read_local_name(event) &&
+               !read_power(event) && !read_battery(event)) {
+        unsupported_access(event);
     }
 }
 
@@ -80,68 +67,6 @@ void check_interval(void)
         register void (*callback)(word) = request_interval;
         interval_timer = rom_TimerCreate(30000000UL, 1, callback);
     }
-}
-
-/* The case order, including the unused event range and the two discovery
- * calls for 0xa80, reproduces the original event dispatch. */
-word AppProcessLmEvent(word event, void *data)
-{
-    switch (event) {
-    case 0xa80:
-        restart_discovery();
-        restart_discovery();
-        break;
-    case 0xa9c:
-        route_access(data);
-        break;
-    case 5:
-        link_complete(data);
-        break;
-    case 0xa82:
-        link_connected(data);
-        break;
-    case 0xa83 ... 0xa99:
-        break;
-    case 0x3e:
-        link_opened(data);
-        break;
-    case 0x40:
-        interval_changed(data);
-        break;
-    case 0xae9:
-        break;
-    case 0xaea:
-        check_interval();
-        break;
-    case 0xac3:
-        link_event_ac3(data);
-        break;
-    case 0xacb:
-        link_event_acb(data);
-        break;
-    case 0xac6:
-        link_event_ac6(data);
-        break;
-    case 0xaca:
-        link_event_aca(data);
-        break;
-    case 0xac4:
-        ignore_link_event(data);
-        break;
-    case 0xac0:
-        link_event_ac0(data);
-        break;
-    case 8:
-        record_link_value(data);
-        break;
-    case 0xa9a:
-        handle_ack(data);
-        break;
-    default:
-        break;
-    }
-    restart_idle_timer();
-    return 1;
 }
 
 void clear_link(void)

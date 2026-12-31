@@ -1,6 +1,7 @@
 package com.hasbro.dropmix.preservation;
 
 import android.app.*;
+import android.bluetooth.BluetoothGatt;
 import android.content.*;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
@@ -21,6 +22,9 @@ import android.util.Log;
 import android.util.LruCache;
 import android.util.TypedValue;
 import android.view.*;
+import android.view.animation.AlphaAnimation;
+import android.view.animation.Animation;
+import android.view.animation.TranslateAnimation;
 import android.view.inputmethod.*;
 import android.widget.*;
 import java.io.*;
@@ -213,6 +217,7 @@ public final class Golden extends Application implements Application.ActivityLif
             }
             menu.header.removeCallbacks(menu.checkHeader);
             menu.watchHeader();
+            menu.applyPlayback();
             if (menu.firmwarePanel != null) menu.firmwarePanel.resume();
             else if (firmware.active() && menu.dialog == null) menu.open();
             updates.resume(a, shared, menu::refreshUpdate);
@@ -239,6 +244,7 @@ public final class Golden extends Application implements Application.ActivityLif
         if (menu != null && menu.a == a) {
             if (menu.boardPanel != null) menu.boardPanel.close();
             if (menu.firmwarePanel != null) menu.firmwarePanel.pause();
+            menu.stopPlaybackCheck();
             menu.hideHeader();
         }
         updates.pause(a);
@@ -419,7 +425,30 @@ public final class Golden extends Application implements Application.ActivityLif
                     stroke(12, 16, 12, 3); stroke(6, 9, 12, 3, 18, 9);
                     stroke(4, 16, 4, 21, 20, 21, 20, 16);
                     break;
+                case "Place":
+                    stroke(12, 2, 12, 16); stroke(5, 9, 12, 16, 19, 9);
+                    stroke(4, 21, 20, 21);
+                    break;
                 case "Checked": stroke(4, 12, 10, 18, 20, 6); break;
+                case "Chevron": stroke(9, 5, 16, 12, 9, 19); break;
+                case "Compare":
+                    path.addRoundRect(2, 4, 10, 20, 2, 2, Path.Direction.CW);
+                    path.addRoundRect(14, 4, 22, 20, 2, 2, Path.Direction.CW);
+                    break;
+                case "Reader": stroke(2, 12, 6, 12, 9, 4, 14, 20, 17, 12, 22, 12); break;
+                case "Copy":
+                    path.addRoundRect(8, 3, 20, 18, 2, 2, Path.Direction.CW);
+                    stroke(5, 7, 3, 7, 3, 21, 15, 21);
+                    stroke(14, 13, 14, 7, 17, 8);
+                    circle(12.5f, 13, 1.5f);
+                    break;
+                case "Clone":
+                    stroke(15, 2, 5, 2);
+                    path.quadTo(3, 2, 3, 4);
+                    path.lineTo(3, 17);
+                    path.addRoundRect(7, 6, 21, 22, 2, 2, Path.Direction.CW);
+                    stroke(14, 10, 15, 13, 18, 14, 15, 15, 14, 18, 13, 15, 10, 14, 13, 13, 14, 10);
+                    break;
                 case "Swap":
                     stroke(5, 8, 19, 8); stroke(15, 4, 19, 8, 15, 12);
                     stroke(19, 16, 5, 16); stroke(9, 12, 5, 16, 9, 20);
@@ -681,6 +710,78 @@ public final class Golden extends Application implements Application.ActivityLif
         final float density;
         Dialog dialog, prompt;
         BoardPanel boardPanel;
+        boolean extended = prefs.getBoolean("extendedNfc", false);
+        boolean resetMode, modeConfirmed;
+        String modeStatus = extended ? "Waiting for a connected board." : "Mode 3 only by default.";
+        BluetoothGatt modeLink;
+        BoardWriter modeClient;
+        final Runnable checkPlayback = this::applyPlayback;
+
+        void savePlayback(boolean value) {
+            extended = value;
+            prefs.edit().putBoolean("extendedNfc", value).apply();
+            resetMode = !value;
+            stopPlaybackCheck();
+            schedulePlayback();
+        }
+
+        void schedulePlayback() {
+            modeConfirmed = false;
+            modeLink = null;
+            modeStatus = "Saved. Waiting for a connected board.";
+            // Allow the panel's final cancel and light commands to finish.
+            main.removeCallbacks(checkPlayback);
+            main.postDelayed(checkPlayback, 1100);
+        }
+
+        void stopPlaybackCheck() {
+            main.removeCallbacks(checkPlayback);
+            if (modeClient != null) {
+                modeClient.close();
+                modeClient = null;
+                modeLink = null;
+            }
+        }
+
+        void applyPlayback() {
+            main.removeCallbacks(checkPlayback);
+            if (foreground != a || (!extended && !resetMode)) return;
+            main.postDelayed(checkPlayback, 2000);
+            // The writer has closed before it reports a verified NFC-V result.
+            if ((boardPanel != null && !boardPanel.playbackResult()) || firmware.active() || modeClient != null) return;
+            BluetoothGatt link = Firmware.unityGatt();
+            if (link == null || link.getService(BoardCheck.GAME) == null) {
+                boolean changed = modeLink != null;
+                modeLink = null;
+                modeConfirmed = false;
+                modeStatus = "Saved. Waiting for a connected board.";
+                if (changed && boardPanel != null) boardPanel.showPlayback();
+                return;
+            }
+            if (modeLink == link) return;
+            modeLink = link;
+            modeConfirmed = false;
+            modeStatus = "Checking playback support…";
+            modeClient = new BoardWriter((step, text, ignored) -> {
+                if (step == BoardWriter.Step.SCAN) return;
+                modeClient = null;
+                if (Firmware.unityGatt() != link) {
+                    modeLink = null;
+                    modeStatus = "Connection changed. Waiting for the board.";
+                } else if (step == BoardWriter.Step.DONE) {
+                    resetMode = false;
+                    modeConfirmed = true;
+                    modeStatus = extended ? "Extended Compatibility confirmed." : "Maximum Performance confirmed.";
+                } else {
+                    modeStatus = "Setting unconfirmed. Reconnect the board and retry with the bundled custom firmware.";
+                    if (boardPanel == null) Toast.makeText(a, modeStatus, Toast.LENGTH_LONG).show();
+                }
+                if (boardPanel != null) boardPanel.showPlayback();
+            });
+            if (boardPanel != null) boardPanel.showPlayback();
+            modeClient.configure(a, link.getDevice(), extended);
+        }
+
         FrameLayout header;
         HeaderIcon about, handle, update;
         final Runnable checkHeader = this::watchHeader;
@@ -948,7 +1049,7 @@ public final class Golden extends Application implements Application.ActivityLif
                     for (int i = 1; i < getChildCount(); i++) {
                         View child = getChildAt(i);
                         if (child instanceof TextView) {
-                            int pad = dp(narrow ? 4 : 14);
+                            int pad = dp(MeasureSpec.getSize(w) < dp(325) ? 1 : narrow ? 4 : 14);
                             size((TextView) child, MeasureSpec.getSize(w) < dp(410) ? 12 : 14);
                             child.setPadding(pad, 0, pad, 0);
                             LayoutParams p = (LayoutParams) child.getLayoutParams();
@@ -1086,12 +1187,32 @@ public final class Golden extends Application implements Application.ActivityLif
             final TextView percent = label("", 17, MINT, true);
             final ProgressBar bar = new ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal);
             String previous;
+            boolean compact, revealTopic;
+            String topic = "";
 
             FirmwarePanel() {
                 super(a);
                 body.setPadding(0, dp(4), 0, dp(6));
                 addView(body, -1, -2);
                 bar.setProgressTintList(ColorStateList.valueOf(MINT));
+            }
+
+            @Override protected void onMeasure(int w, int h) {
+                boolean narrow = MeasureSpec.getSize(w) < dp(576);
+                if (compact != narrow) {
+                    compact = narrow;
+                    if (firmware.phase == Firmware.IDLE) render(firmware);
+                }
+                super.onMeasure(w, h);
+            }
+
+            @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+                super.onLayout(changed, l, t, r, b);
+                if (revealTopic && body.getChildCount() > 0) {
+                    revealTopic = false;
+                    View last = body.getChildAt(body.getChildCount() - 1);
+                    scrollTo(0, Math.min(last.getTop(), last.getBottom() + dp(6) - getHeight()));
+                }
             }
 
             void resume() {
@@ -1109,6 +1230,7 @@ public final class Golden extends Application implements Application.ActivityLif
             }
 
             void send(int command) {
+                if (modeClient != null && (command == Firmware.CUSTOM || command == Firmware.STOCK)) return;
                 if (foreground == a && firmwarePanel == this && firmware.request(command)) run();
             }
 
@@ -1128,7 +1250,7 @@ public final class Golden extends Application implements Application.ActivityLif
                         f.customReady + "/" + f.customFailed + "/" + f.ready() + "/" + f.stale +
                         "/" + f.pending + "/" + f.waiting + "/" + f.acknowledged +
                         "/" + f.reading + "/" + f.wrongPeer + "/" + f.searching + "/" + f.wakeBoard +
-                        "/" + f.recovery;
+                        "/" + f.recovery + "/" + extended + "/" + modeStatus + "/" + (modeClient != null);
                 if (!key.equals(previous)) {
                     previous = key;
                     render(f);
@@ -1164,12 +1286,15 @@ public final class Golden extends Application implements Application.ActivityLif
                 boolean current = firmware.installed(version);
                 boolean newer = firmware.updateAvailable(version);
                 int tone = current ? MINT : newer ? GOLD : MUTED;
-                boolean compact = a.getResources().getDisplayMetrics().widthPixels < dp(530);
-                LinearLayout row = section(true), labels = box(false);
+                LinearLayout panel = section(!compact), row = compact ? box(true) : panel, labels = box(false);
+                if (compact) {
+                    panel.setPadding(dp(10), dp(10), dp(10), dp(10));
+                    panel.addView(row, -1, -2);
+                }
                 if (current || newer) {
                     GradientDrawable border = shape(current ? 0xff122f36 : 0xff332b24, 14);
                     border.setStroke(dp(1), current ? 0xff26736d : 0xff936e39);
-                    row.setBackground(border);
+                    panel.setBackground(border);
                 }
                 if (!compact) {
                     FrameLayout icon = new FrameLayout(a);
@@ -1180,7 +1305,7 @@ public final class Golden extends Application implements Application.ActivityLif
                     space(row, 13, 0);
                 }
                 LinearLayout heading = box(!compact);
-                heading.addView(label(name + (version.isEmpty() ? "" : "  ·  " + version), 17,
+                heading.addView(label(name + (version.isEmpty() ? "" : " · " + version), compact ? 14 : 16,
                         current || newer ? tone : INK, true));
                 if (current || newer) {
                     LinearLayout badge = box(true);
@@ -1188,33 +1313,256 @@ public final class Golden extends Application implements Application.ActivityLif
                     badge.setBackground(shape(current ? 0xff18504e : 0xff574125, 8));
                     badge.addView(new PreviewIcon(a, current ? "Checked" : "Upgrade", tone), dp(14), dp(14));
                     space(badge, 4, 0);
-                    badge.addView(label(current ? "Installed" : "Update available", 12, tone, true));
+                    badge.addView(label(current ? "Version match" : "Update available", compact ? 11 : 12, tone, true));
                     space(heading, compact ? 0 : 10, compact ? 4 : 0);
                     heading.addView(badge, -2, -2);
                 }
                 labels.addView(heading);
-                space(labels, 0, 3);
-                labels.addView(label(detail, 13, MUTED, false));
+                LinearLayout caption = compact ? panel : labels;
+                space(caption, 0, 3);
+                caption.addView(label(detail, 13, MUTED, false));
                 row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
                 space(row, 8, 0);
-                String title = (newer ? "Update " : "Reflash ") + name.toLowerCase(Locale.ROOT);
+                String title = (newer ? "Update " : current ? "Reflash " : "Install ") + name;
                 int ink = !enabled ? MUTED : current || newer ? BG : INK;
                 LinearLayout button = box(true);
                 button.setGravity(Gravity.CENTER);
                 button.setBackground(shape(enabled && (newer || current) ? tone : EDGE, 11));
-                button.addView(new PreviewIcon(a, newer ? "Upgrade" : "Reflash", ink), dp(18), dp(18));
-                space(button, 7, 0);
-                button.addView(label(title, 14, ink, true));
+                if (!compact) {
+                    button.addView(new PreviewIcon(a, newer ? "Upgrade" : current ? "Reflash" : "Place", ink),
+                            dp(18), dp(18));
+                    space(button, 7, 0);
+                }
+                button.addView(label(title, compact ? 13 : 14, ink, true));
                 button.setContentDescription(title + " " + version);
                 button.setOnClickListener(v -> send(cmd));
                 button.setFocusable(true);
                 button.setEnabled(enabled);
-                row.addView(button, dp(154), dp(46));
+                row.addView(button, dp(compact ? 116 : 156), dp(48));
+            }
+
+            // Board, original card and NFC-V tag illustrations share the menu's vector palette.
+            final class Artwork extends View {
+                final boolean board, mixed;
+                final Paint brush = new Paint(Paint.ANTI_ALIAS_FLAG);
+                final int[] lights = {0xff56cbff, MINT, GOLD, 0xfff18c9e, 0xffbfa5ff};
+
+                Artwork(boolean board, boolean mixed) {
+                    super(a);
+                    this.board = board;
+                    this.mixed = mixed;
+                }
+                void rect(Canvas c, int color, float x, float y, float w, float h, float radius) {
+                    brush.setColor(color);
+                    c.drawRoundRect(x, y, x + w, y + h, radius, radius, brush);
+                }
+                void card(Canvas c, int x, boolean tag) {
+                    c.save();
+                    c.translate(x, 8);
+                    c.rotate(tag ? 11 : -11, 25, 34);
+                    rect(c, BG, 0, 0, 50, 68, 6);
+                    rect(c, tag ? 0xffbd99ff : MINT, 2, 2, 46, 64, 5);
+                    if (tag) {
+                        rect(c, 0xff976de0, 7, 7, 36, 54, 3);
+                        brush.setColor(0xff392661);
+                        brush.setStrokeWidth(3);
+                        brush.setStyle(Paint.Style.STROKE);
+                        for (int r = 7; r <= 19; r += 6)
+                            c.drawArc(15-r, 34-r, 15+r, 34+r, -43, 86, false, brush);
+                        brush.setStyle(Paint.Style.FILL);
+                    } else {
+                        brush.setColor(0xff14334a);
+                        c.drawCircle(25, 31, 15, brush);
+                        for (int i = -2; i <= 2; i++) {
+                            int h = 7 - Math.abs(i) * 3;
+                            rect(c, MINT, 24 + i*4, 31-h, 2.5f, 2*h, 1);
+                        }
+                        rect(c, 0xff146973, 8, 8, 7, 2, 1);
+                        rect(c, 0xff146973, 8, 56, 25, 2, 1);
+                        rect(c, 0xff146973, 8, 60, 16, 2, 1);
+                    }
+                    c.restore();
+                }
+                @Override protected void onDraw(Canvas c) {
+                    if (board) {
+                        c.scale(getWidth()/148f, getHeight()/62f);
+                        rect(c, 0xff42506c, 2, 7, 144, 46, 11);
+                        rect(c, 0xff161f34, 6, 11, 136, 38, 7);
+                        for (int i = 0; i < lights.length; i++) {
+                            rect(c, 0xff33425e, 10+22*i, 14, 19, 28, 3);
+                            rect(c, lights[i], 12+22*i, 44, 15, 3, 1.5f);
+                        }
+                        brush.setColor(MINT);
+                        c.drawCircle(130, 30, 7, brush);
+                        brush.setColor(BG);
+                        c.drawCircle(130, 30, 4, brush);
+                    } else {
+                        c.scale(getWidth()/130f, getHeight()/84f);
+                        card(c, mixed ? 21 : 40, false);
+                        if (mixed) card(c, 60, true);
+                    }
+                }
+            }
+
+            void mode(LinearLayout options, boolean value, boolean confirmed) {
+                boolean selected = value == extended;
+                String name = value ? "Extended Compatibility" : "Maximum Performance";
+                String caption = value ? "Originals first, then NFC-V copies. Scans can take longer."
+                        : "Default for originals and Mode 3 copies. No extra scans.";
+                String state = confirmed ? "Active" : "Saved";
+                LinearLayout tile = box(compact), text = box(false), heading = box(true);
+                tile.setPadding(dp(12), dp(11), dp(12), dp(12));
+                GradientDrawable background = shape(selected ? 0xff12333a : PANEL, 15);
+                background.setStroke(dp(1), selected ? MINT : EDGE);
+                tile.setBackground(background);
+                FrameLayout art = new FrameLayout(a);
+                art.addView(new Artwork(false, value), new FrameLayout.LayoutParams(
+                        dp(compact ? 66 : 86), dp(compact ? 43 : 56), Gravity.TOP | Gravity.CENTER_HORIZONTAL));
+                if (selected) {
+                    TextView badge = label("✓ " + state, 12, BG, true);
+                    badge.setPadding(dp(8), dp(3), dp(8), dp(3));
+                    badge.setBackground(shape(MINT, 7));
+                    art.addView(badge, new FrameLayout.LayoutParams(-2, -2,
+                            compact ? Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL : Gravity.TOP | Gravity.RIGHT));
+                }
+                RadioButton radio = new RadioButton(a);
+                radio.setButtonTintList(ColorStateList.valueOf(selected ? MINT : MUTED));
+                radio.setChecked(selected);
+                radio.setClickable(false);
+                radio.setFocusable(false);
+                radio.setBackground(null);
+                heading.addView(radio, -2, -2);
+                heading.addView(label(name, compact ? 15 : 16, selected ? MINT : INK, true));
+                text.addView(heading);
+                TextView hint = label(caption, 13, MUTED, false);
+                hint.setPadding(dp(32), 0, 0, 0);
+                text.addView(hint);
+                if (compact) {
+                    tile.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
+                    space(tile, 6, 0);
+                    tile.addView(art, dp(66), dp(selected ? 70 : 44));
+                    options.addView(tile, -1, -2);
+                } else {
+                    tile.addView(art, -1, dp(61));
+                    tile.addView(text, -1, -2);
+                    options.addView(tile, new LinearLayout.LayoutParams(0, -2, 1));
+                }
+                tile.setContentDescription(name + (selected ? ", " + state : "") + ". " + caption);
+                tile.setSelected(selected);
+                tile.setOnClickListener(v -> savePlayback(value));
+                tile.setFocusable(true);
+                tile.setEnabled(modeClient == null);
+            }
+
+            void feature(LinearLayout parent, String name, String icon, String caption, int color, int tint) {
+                boolean compare = caption == null, open = topic.equals(name);
+                LinearLayout item = box(true);
+                if (!compare) {
+                    if (parent.getChildCount() > 0) space(parent, compact ? 0 : 10, compact ? 7 : 0);
+                    GradientDrawable bg = shape(open ? 0xff12333a : PANEL, 12);
+                    bg.setStroke(dp(1), open ? MINT : EDGE);
+                    item.setBackground(bg);
+                    item.setPadding(dp(11), dp(10), dp(11), dp(10));
+                    item.setMinimumHeight(dp(60));
+                } else item.setMinimumHeight(dp(44));
+                FrameLayout mark = new FrameLayout(a);
+                if (!compare) mark.setBackground(shape(tint, 10));
+                mark.addView(new PreviewIcon(a, icon, color),
+                        new FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER));
+                item.addView(mark, dp(compare ? 19 : 32), dp(32));
+                space(item, 8, 0);
+                LinearLayout labels = box(false);
+                labels.addView(label(name, compare ? 13 : 14, compare ? MINT : INK, true));
+                if (!compare && compact) labels.addView(label(caption, 13, MUTED, false));
+                item.addView(labels, new LinearLayout.LayoutParams(compare && !compact ? -2 : 0, -2,
+                        compare && !compact ? 0 : 1));
+                space(item, 6, 0);
+                PreviewIcon arrow = new PreviewIcon(a, "Chevron", compare || open ? MINT : MUTED);
+                if (open) arrow.setRotation(90);
+                item.addView(arrow, dp(16), dp(16));
+                item.setFocusable(true);
+                item.setContentDescription(name + (open ? ", collapse" : ", expand"));
+                item.setOnClickListener(v -> {
+                    topic = open ? "" : name;
+                    revealTopic = !open;
+                    render(firmware);
+                });
+                if (compact) parent.addView(item, -1, -2);
+                else if (compare) parent.addView(item, -2, -2);
+                else parent.addView(item, new LinearLayout.LayoutParams(0, -2, 1));
+            }
+
+            void comparison(LinearLayout panel, String feature, String stock, String custom, boolean header) {
+                LinearLayout row = box(true);
+                if (!header) panel.addView(new Space(a), -1, dp(1));
+                for (int i = 0; i < 3; i++) {
+                    TextView cell = label(i == 0 ? feature : i == 1 ? stock : custom, 13,
+                            header && i == 2 ? MINT : i == 1 ? MUTED : INK, header || i == 0);
+                    cell.setBackgroundColor(i == 2 ? 0xff15343d : header ? 0xff2e354e : PANEL);
+                    cell.setGravity(Gravity.TOP);
+                    int pad = dp(compact ? 6 : 11);
+                    cell.setPadding(pad, dp(9), pad, dp(9));
+                    row.addView(cell, new LinearLayout.LayoutParams(0, -1, i == 0 ? 26 : i == 1 ? 21 : 53));
+                }
+                panel.addView(row, -1, -2);
+            }
+
+            void detail(LinearLayout panel, String title, String text) {
+                space(panel, 0, 10);
+                panel.addView(label(title, 14, INK, true));
+                panel.addView(label(text, 14, MUTED, false));
+            }
+
+            void features(Firmware f) {
+                LinearLayout heading = box(!compact), links = box(!compact);
+                TextView title = label("What Custom adds", 17, INK, true);
+                if (compact) heading.addView(title);
+                else grow(heading, title, 1);
+                feature(heading, "Compare Stock & Custom", "Compare", null, MINT, 0);
+                body.addView(heading, -1, -2);
+                feature(links, "Clone Card", "Copy", "Write and verify a compatible tag", MINT, 0xff123e41);
+                feature(links, "Mixed stacks", "Series", "Originals and copies in all five slots", 0xffc2a6ff, 0xff352d55);
+                feature(links, "Reader fixes", "Reader", "Card detection and repeat stack reads", 0xff8cbfff, 0xff233753);
+                body.addView(links, -1, -2);
+                if (topic.isEmpty()) return;
+                LinearLayout panel = section(false);
+                if (topic.equals("Compare Stock & Custom")) {
+                    panel.setPadding(0, 0, 0, 0);
+                    panel.setBackground(shape(EDGE, 12));
+                    panel.setClipToOutline(true);
+                    comparison(panel, "Feature", "Stock " + Firmware.STOCK_VERSION,
+                            "Custom " + f.customVersion, true);
+                    comparison(panel, "Original cards", "212 kbps", "212 kbps. No extra scans in Maximum Performance.", false);
+                    comparison(panel, "NFC-V play", "No", "Use Extended Compatibility for ISO 15693 copies.", false);
+                    comparison(panel, "Stacking", "Mode 3 only", "Mix originals and NFC-V copies in all five slots. Add one card at a time.", false);
+                    comparison(panel, "Clone Card", "No", "Review one tag, confirm the overwrite and verify the saved card ID.", false);
+                    comparison(panel, "Reader fixes", "—", "Last-moment replies count. Repeat reads preserve stack order. Nine-card lists use fewer Bluetooth bytes.", false);
+                    return;
+                }
+                panel.addView(label(topic, 16, MINT, true));
+                if (topic.equals("Clone Card")) {
+                    detail(panel, "Choose a card", "In Swaps, long-press a card for details and choose Clone Card.");
+                    detail(panel, "Review one writable tag", "Clear the board and place one tag in the center. "
+                            + "Use ICODE ILT, ILT-M or a compatible ISO 15693 (NFC-V) tag with a writable four-byte block 1.");
+                    detail(panel, "Confirm the overwrite", "Existing data can be lost. Keep the tag still until Golden verifies the saved card ID. "
+                            + "Choose Extended Compatibility to play NFC-V copies.");
+                } else if (topic.equals("Mixed stacks")) {
+                    detail(panel, "Use Extended Compatibility", "Mix originals and NFC-V copies in any of the five slots. The board checks for originals first.");
+                    detail(panel, "Add cards one at a time", "Wait for the game to recognize each card. If you place a whole stack at once, the board cannot tell which card is on top.");
+                    detail(panel, "Lift the top card", "The previous card should play again. Reliable stack depth still needs testing on a board.");
+                } else {
+                    detail(panel, "Last-moment replies count", "The board accepts a valid reply on its last check before timeout. Original cards use the same radio speed as Stock.");
+                    detail(panel, "Stack order stays intact", "When the game requests the same stack again, the board keeps the full order without duplicating the top card.");
+                    detail(panel, "Shorter Bluetooth replies", "For nine-card lists, the board sends only the remaining data in the final packet.");
+                }
             }
 
             void render(Firmware f) {
                 body.removeAllViews();
-                scrollTo(0, 0);
+                if (f.phase != Firmware.IDLE) {
+                    scrollTo(0, 0);
+                    revealTopic = false;
+                }
                 if (bar.getParent() != null) ((ViewGroup) bar.getParent()).removeView(bar);
                 boolean running = f.phase == Firmware.TRANSFER || f.phase == Firmware.VERIFY;
                 boolean known = !f.stale && !running && !f.version.isEmpty();
@@ -1229,15 +1577,58 @@ public final class Golden extends Application implements Application.ActivityLif
                 else if (f.pending) subtitle = "Waiting for the board…";
                 else if (known && f.phase == Firmware.IDLE && !f.ready() && f.recognized())
                     subtitle = "Waiting for the board to be ready…";
-                body.addView(label(title, 20, INK, true));
-                body.addView(label(subtitle, 14, known && f.recognized() ? MINT : MUTED, false));
                 if (f.phase == Firmware.IDLE) {
+                    boolean connected = known && f.ready();
+                    LinearLayout header = box(!compact || connected);
+                    if (!compact) {
+                        header.addView(new Artwork(true, false), dp(90), dp(38));
+                        space(header, 12, 0);
+                    }
+                    header.addView(label(title, compact ? 18 : 21, INK, true), -2, -2);
+                    TextView report = label(connected ? "●  Connected  ·  Reports " + f.revision() : subtitle,
+                            compact ? 12 : 13, connected ? MINT : MUTED, false);
+                    if (compact && !connected) header.addView(report);
+                    else {
+                        space(header, 8, 0);
+                        report.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+                        header.addView(report, new LinearLayout.LayoutParams(0, -2, 1));
+                    }
+                    body.addView(header, -1, -2);
                     String detail = f.customFailed ? "File missing or damaged" :
-                            f.customReady ? "Adds additional features" : "Checking file…";
-                    choice("Custom", f.customVersion, detail, Firmware.CUSTOM, f.ready() && f.customReady);
-                    choice("Stock", Firmware.STOCK_VERSION, "Original DropMix firmware", Firmware.STOCK, f.ready());
+                            f.customReady ? "Clone Card, NFC-V playback and reader fixes" : "Checking file…";
+                    boolean ready = f.ready() && modeClient == null;
+                    choice("Custom", f.customVersion, detail, Firmware.CUSTOM, ready && f.customReady);
+                    choice("Stock", Firmware.STOCK_VERSION, "Original DropMix firmware", Firmware.STOCK, ready);
+                    space(body, 0, 17);
+                    body.addView(label("Switch gameplay mode", 17, INK, true));
+                    space(body, 0, 3);
+                    boolean stock = f.installed(Firmware.STOCK_VERSION);
+                    boolean confirmed = modeConfirmed && connected && !stock && modeLink == Firmware.unityGatt();
+                    body.addView(label(stock ? "Stock reads Mode 3 only. Save a preference for Custom firmware."
+                            : "Select a mode to save it in Golden and apply it to the connected board.", 13, MUTED, false));
+                    space(body, 0, 10);
+                    LinearLayout modes = box(!compact);
+                    mode(modes, false, confirmed);
+                    space(modes, compact ? 0 : 12, compact ? 10 : 0);
+                    mode(modes, true, confirmed);
+                    body.addView(modes, -1, -2);
+                    space(body, 0, 8);
+                    String status = stock ? "Saved in Golden · Requires Custom firmware"
+                            : !connected ? "Saved in Golden · Waiting for a board"
+                            : confirmed ? (extended ? "Extended Compatibility" : "Maximum Performance")
+                                + " saved in Golden and confirmed by the board."
+                            : modeConfirmed ? "Saved in Golden · Waiting for confirmation" : modeStatus;
+                    body.addView(label((confirmed ? "✓  " : "") + status, 13, MUTED, false));
+                    space(body, 0, 15);
+                    View rule = new View(a);
+                    rule.setBackgroundColor(EDGE);
+                    body.addView(rule, -1, Math.max(1, dp(1)));
+                    space(body, 0, 10);
+                    features(f);
                     return;
                 }
+                body.addView(label(title, 20, INK, true));
+                body.addView(label(subtitle, 14, known && f.recognized() ? MINT : MUTED, false));
                 LinearLayout panel = section(false);
                 boolean retrying = running && f.recovery == Firmware.RETRY_ACTIVE;
                 panel.addView(label(retrying ? f.choice() + "  ·  Retry 1 of 1" : f.choice(), 14,
@@ -1596,7 +1987,7 @@ public final class Golden extends Application implements Application.ActivityLif
             slots.rebuild();
             step.setText(first == null ? "Choose two cards" :
                     second == null ? "Choose a second card" : "Your swap");
-            pickerHint.setText(second == null ? "Tap to choose. Hold to preview."
+            pickerHint.setText(second == null ? "Tap to choose. Long-press for card details."
                     : "Use × to remove a card before replacing it.");
             commit.setVisibility(second == null ? View.GONE : View.VISIBLE);
             commit.setBackground(shape(MINT, 10));
@@ -2029,14 +2420,17 @@ public final class Golden extends Application implements Application.ActivityLif
 
         // Separate from Choose card. A saved swap never changes which print is written.
         final class BoardPanel implements BoardWriter.Screen {
+            static final int LILAC = 0xffd0b4ff, BLUE = 0xff8acaff;
             final Swaps.Card card;
             final Dialog page;
+            Dialog help;
             final BoardWriter boardWriter;
             BoardWriter.Step phase = BoardWriter.Step.SCAN;
             String note = "Checking the board connection and reader.";
             String lastReport = "";
-            int old;
-            LinearLayout actions;
+            int old, emptyScans, slotWidth;
+            LinearLayout actions, playback;
+            boolean wideCard;
 
             BoardPanel(Swaps.Card card) {
                 this.card = card;
@@ -2061,7 +2455,7 @@ public final class Golden extends Application implements Application.ActivityLif
                         LinearLayout panes = box(!portrait);
                         LinearLayout selected = box(false);
                         selected.setBackgroundColor(PANEL);
-                        TextView name = line("Selected to write   ·   Print " + card.cti, 14, MINT, true);
+                        TextView name = line("Source   ·   Print " + card.cti, 14, MINT, true);
                         name.setGravity(Gravity.CENTER);
                         selected.addView(name, -1, dp(32));
                         grow(selected, cardFace(card, small, w >= dp(760) && h >= dp(480), false), 1);
@@ -2076,8 +2470,18 @@ public final class Golden extends Application implements Application.ActivityLif
                         ScrollView scroll = new ScrollView(a);
                         actions = box(false);
                         int inset = dp(small ? 14 : 22);
+                        int panelWidth = portrait ? w : Math.round(w * .6f);
+                        wideCard = panelWidth - 2 * inset >= dp(510);
+                        slotWidth = Math.min(dp(62), (panelWidth - 2 * inset - dp(72)) / 5);
                         header.setPadding(inset, dp(6), inset, dp(6));
-                        grow(header, label("Board NFC", 21, INK, true), 1);
+                        boolean narrow = panelWidth < dp(370);
+                        grow(header, line("Clone Card", narrow ? 17 : 21, INK, true), 1);
+                        TextView tags = button("Supported tags", v -> supportedTags());
+                        tags.setTextColor(LILAC);
+                        tags.setPadding(dp(9), 0, dp(9), 0);
+                        size(tags, 13);
+                        header.addView(tags, -2, dp(44));
+                        space(header, 8, 0);
                         header.addView(button("Exit", v -> close()), -2, dp(44));
                         body.addView(header, -1, -2);
                         actions.setPadding(inset, dp(10), inset, inset);
@@ -2094,11 +2498,16 @@ public final class Golden extends Application implements Application.ActivityLif
                     stopBoardSession();
                     if (phase == BoardWriter.Step.WRITE || phase == BoardWriter.Step.VERIFY)
                         Toast.makeText(a, "Verification was not confirmed. Check the card before reuse.", Toast.LENGTH_LONG).show();
-                    if (boardPanel == this) boardPanel = null;
+                    if (boardPanel == this) {
+                        boardPanel = null;
+                        if (extended && !playbackResult()) schedulePlayback();
+                        else if (resetMode) main.postDelayed(checkPlayback, 1100);
+                    }
                 });
             }
 
             void stopBoardSession() {
+                if (help != null) help.dismiss();
                 boardWriter.close();
             }
 
@@ -2109,6 +2518,13 @@ public final class Golden extends Application implements Application.ActivityLif
 
             public void show(BoardWriter.Step next, String text, int previous) {
                 if (boardPanel != this || !page.isShowing()) { stopBoardSession(); return; }
+                // The writer reports only slot 3. Empty scans cannot locate a tag on another slot.
+                emptyScans = next == BoardWriter.Step.INFO && boardWriter.scanState == 6
+                        ? Math.min(3, emptyScans + 1) : 0;
+                if (emptyScans == 3)
+                    text = "Move your card to the middle slot (3). If it’s already there, lift it, clear the board and try again.";
+                if (help != null && (next == BoardWriter.Step.ERROR || next == BoardWriter.Step.RETRY
+                        || next == BoardWriter.Step.CONFIRM || next == BoardWriter.Step.DONE)) help.dismiss();
                 // Log only the public print number and the UI status. Omit tag identifiers,
                 // radio packets, Bluetooth addresses and any previous tag contents.
                 String report = boardWriter.profile + "/" + boardWriter.scanState + "/" + boardWriter.pc
@@ -2119,9 +2535,181 @@ public final class Golden extends Application implements Application.ActivityLif
                 phase = next;
                 note = text;
                 old = previous;
+                if (extended && playbackResult()) schedulePlayback();
                 if (actions == null) return;
                 render();
                 ((ScrollView)actions.getParent()).scrollTo(0, 0);
+            }
+
+            void notice(LinearLayout parent, String icon, int color, String title, String description) {
+                LinearLayout row = box(true), copy = box(false);
+                if (icon == null) {
+                    ProgressBar spinner = new ProgressBar(a);
+                    spinner.setIndeterminateTintList(ColorStateList.valueOf(color));
+                    row.addView(spinner, dp(24), dp(24));
+                } else row.addView(new PreviewIcon(a, icon, color), dp(24), dp(24));
+                space(row, 12, 0);
+                copy.addView(label(title, 15, color, true));
+                space(copy, 0, 3);
+                copy.addView(label(description, 14, INK, false));
+                row.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
+                parent.addView(row, -1, -2);
+            }
+
+            boolean playbackResult() {
+                return phase == BoardWriter.Step.DONE && boardWriter.profile == 1;
+            }
+
+            void showPlayback() {
+                if (playback == null) return;
+                playback.removeAllViews();
+                boolean active = extended && modeConfirmed && modeLink != null && modeLink == Firmware.unityGatt();
+                boolean failed = extended && !modeConfirmed && modeLink != null && modeClient == null;
+                int color = active ? MINT : failed ? GOLD : LILAC;
+                GradientDrawable background = shape(active ? 0xff12383c : failed ? 0xff392c22 : 0xff28233e, 14);
+                background.setStroke(dp(1), active ? 0xff29897e : failed ? 0xff926431 : 0xff584782);
+                playback.setBackground(background);
+                if (active) {
+                    notice(playback, "Shield", MINT, "Extended Compatibility enabled",
+                            "Your board is set to read originals and NFC-V tags.");
+                } else if (extended && !failed) {
+                    notice(playback, null, LILAC, modeClient != null ? "Enabling Extended Compatibility…"
+                            : "Extended Compatibility saved", "Waiting for the board to confirm. Reconnect if needed.");
+                } else {
+                    notice(playback, "Chip", color, failed ? "Board didn’t confirm the change" : "NFC-V · Custom firmware required",
+                            failed ? "Your choice is saved. Check the board connection and try again."
+                                    : "Play this tag alongside original cards.");
+                    space(playback, 0, 12);
+                    TextView enable = button(failed ? "Try again" : "Enable Extended Compatibility", v -> {
+                        if (boardPanel != this || !page.isShowing() || modeClient != null) return;
+                        savePlayback(true);
+                        showPlayback();
+                    });
+                    enable.setBackground(shape(color, 10));
+                    enable.setTextColor(BG);
+                    size(enable, 16);
+                    enable.setMinHeight(dp(50));
+                    playback.addView(enable, -1, -2);
+                }
+            }
+
+            void supportedTags() {
+                if (help != null) return;
+                Dialog popup = new Dialog(a, android.R.style.Theme_Material_Dialog_NoActionBar);
+                help = popup;
+                LinearLayout body = box(false);
+                body.setBackground(shape(PANEL, 16));
+                body.setPadding(dp(18), dp(16), dp(18), dp(16));
+                body.addView(label("Supported tags", 19, INK, true));
+                body.addView(label("Writing requires custom board firmware.", 14, MUTED, false));
+                space(body, 0, 14);
+                notice(body, "Clone", MINT, "Mode 3 · ICODE ILT and ILT-M",
+                        "Only the identifier is copied. Locked identifiers cannot be replaced. Stock playback is unverified.");
+                space(body, 0, 14);
+                notice(body, "Chip", LILAC, "NFC-V · ISO 15693",
+                        "SLIX, SLIX2 or similar tags need four-byte blocks, readable lock status and a writable block 1. "
+                        + "Experimental playback requires Extended Compatibility."
+                        + (boardWriter.dual ? "" : " This board hasn’t confirmed NFC-V support."));
+                space(body, 0, 14);
+                body.addView(label("MIFARE Classic and NTAG21x are unsupported.", 13, MUTED, false));
+                space(body, 0, 12);
+                TextView done = button("Got it", v -> popup.dismiss());
+                done.setBackground(shape(LILAC, 10));
+                done.setTextColor(BG);
+                body.addView(done, -1, dp(44));
+                ScrollView scroll = new ScrollView(a);
+                scroll.addView(body, -1, -2);
+                popup.setContentView(scroll);
+                popup.setOnDismissListener(d -> help = null);
+                Window window = popup.getWindow();
+                window.setBackgroundDrawable(new ColorDrawable(0));
+                window.getDecorView().setSystemUiVisibility(page.getWindow().getDecorView().getSystemUiVisibility());
+                popup.show();
+                window.setLayout(Math.min(dp(360), page.getWindow().getDecorView().getWidth() - dp(24)), -2);
+            }
+
+            void placement(int tone, boolean occupied, Swaps.Card found) {
+                FrameLayout tray = new FrameLayout(a);
+                tray.setBackground(shape(PANEL, 16));
+                tray.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+                LinearLayout board = box(true);
+                board.setGravity(Gravity.CENTER);
+                tray.addView(board, -1, -1);
+                int height = slotWidth * 3 / 2;
+                for (int i = 1; i <= 5; i++) {
+                    if (i > 1) space(board, 8, 0);
+                    String number = i != 3 ? Integer.toString(i) : occupied ? "" : tone == BoardWriter.SLOT_AMBER ? "!" : "3";
+                    TextView slot = line(number,
+                            i == 3 ? 22 : 15, i == 3 ? INK : MUTED, true);
+                    slot.setGravity(Gravity.CENTER);
+                    GradientDrawable edge = shape(BG, 7);
+                    edge.setStroke(dp(1), i == 3 ? tone : EDGE);
+                    slot.setBackground(edge);
+                    board.addView(slot, slotWidth, height);
+                }
+                // The two light bars mirror the two LEDs addressed by BoardWriter.
+                View glow = new View(a) {
+                    final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    @Override protected void onDraw(Canvas c) {
+                        c.translate(getWidth()/2f, getHeight()/2f);
+                        float x = slotWidth / 2f, y = height / 2f;
+                        paint.setColor(tone);
+                        paint.setStyle(Paint.Style.FILL);
+                        paint.clearShadowLayer();
+                        paint.setAlpha(55);
+                        c.drawRoundRect(-x, -y, x, y, dp(7), dp(7), paint);
+                        paint.setAlpha(255);
+                        paint.setShadowLayer(dp(10), 0, 0, tone);
+                        paint.setStyle(Paint.Style.STROKE);
+                        paint.setStrokeWidth(dp(2));
+                        c.drawRoundRect(-x, -y, x, y, dp(7), dp(7), paint);
+                        paint.setStrokeCap(Paint.Cap.ROUND);
+                        paint.setStrokeWidth(dp(4));
+                        paint.setShadowLayer(dp(7), 0, 0, tone);
+                        y += dp(7);
+                        c.drawLine(-x*.7f, -y, x*.7f, -y, paint);
+                        c.drawLine(-x*.7f, y, x*.7f, y, paint);
+                    }
+                };
+                if (Build.VERSION.SDK_INT < 28) glow.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+                tray.addView(glow, new FrameLayout.LayoutParams(slotWidth + dp(48), -1, Gravity.CENTER));
+                if (!occupied || phase == BoardWriter.Step.WRITE || phase == BoardWriter.Step.VERIFY) {
+                    AlphaAnimation pulse = new AlphaAnimation(.48f, 1);
+                    pulse.setDuration(850);
+                    pulse.setRepeatMode(Animation.REVERSE);
+                    pulse.setRepeatCount(Animation.INFINITE);
+                    glow.startAnimation(pulse);
+                }
+                if (occupied) {
+                    View tag;
+                    if (found != null) {
+                        Face face = new Face(dp(84), false);
+                        face.bind(found);
+                        float scale = (height - dp(6)) / (float)dp(148);
+                        face.setScaleX(scale);
+                        face.setScaleY(scale);
+                        tray.addView(face, new FrameLayout.LayoutParams(dp(84), dp(148), Gravity.CENTER));
+                        tag = face;
+                    } else {
+                        LinearLayout blank = box(false);
+                        blank.setGravity(Gravity.CENTER);
+                        blank.setBackground(shape(0xffe9f1ff, 5));
+                        if (boardWriter.profile >= 2 && boardWriter.pc >= 0 && boardWriter.pc < 0x0800) {
+                            TextView plus = label("+", 24, 0xff354563, true);
+                            plus.setGravity(Gravity.CENTER);
+                            blank.addView(plus, -1, -1);
+                        } else blank.addView(new PreviewIcon(a, "Chip", 0xff354563), slotWidth/2, slotWidth/2);
+                        tray.addView(blank, new FrameLayout.LayoutParams((height-dp(6))*4/7, height-dp(6), Gravity.CENTER));
+                        tag = blank;
+                    }
+                    if (phase == BoardWriter.Step.READY) {
+                        TranslateAnimation settle = new TranslateAnimation(0, 0, -dp(14), 0);
+                        settle.setDuration(240);
+                        tag.startAnimation(settle);
+                    }
+                }
+                actions.addView(tray, -1, height + dp(40));
+                space(actions, 0, 12);
             }
 
             void field(String name, String value, int color) {
@@ -2133,11 +2721,21 @@ public final class Golden extends Application implements Application.ActivityLif
                 actions.addView(row, -1, -2);
             }
 
+            void cardFact(LinearLayout parent, String icon, String name, String value) {
+                if (value.isEmpty()) return;
+                if (wideCard) {
+                    if (parent.getChildCount() > 0) space(parent, 0, 9);
+                    parent.addView(label(name, 12, MUTED, false));
+                    parent.addView(label(value, 14, INK, true));
+                } else fact(parent, icon, name, value, MUTED, 13);
+            }
+
             void physicalCard(Swaps.Card found, boolean finished) {
                 int number = finished ? card.cti : old;
-                LinearLayout row = box(true), details = box(false);
-                row.setPadding(dp(12), dp(12), dp(12), dp(12));
-                row.setBackground(shape(PANEL, 12));
+                LinearLayout panel = box(wideCard), row = box(true), details = box(false);
+                panel.setPadding(dp(12), dp(12), dp(12), dp(12));
+                panel.setBackground(shape(PANEL, 12));
+                panel.addView(row, new LinearLayout.LayoutParams(wideCard ? 0 : -1, -2, wideCard ? 1 : 0));
                 if (found != null) {
                     Face face = new Face(dp(84), false);
                     face.bind(found);
@@ -2145,16 +2743,21 @@ public final class Golden extends Application implements Application.ActivityLif
                     space(row, 14, 0);
                 }
                 row.addView(details, new LinearLayout.LayoutParams(0, -2, 1));
-                details.addView(label((finished ? "Verified" : "Center slot") +
+                details.addView(label((finished ? "Verified" : "Target   ·   Slot 3") +
                         (number == 0 ? "" : "   ·   Print " + number), 13, MINT, true));
                 space(details, 0, 4);
                 if (found == null) {
-                    details.addView(label(number != 0 ? "No matching catalog card" :
-                            "No recognized DropMix print", 17, INK, true));
                     int bytes = (boardWriter.pc >> 11) * 2;
+                    boolean nfcV = boardWriter.profile == 1;
+                    boolean data = !boardWriter.epcHex.isEmpty() && !boardWriter.epcHex.matches("[0 ]+");
+                    String title = number != 0 ? "Unknown print number" : nfcV ? "No DropMix print found"
+                            : bytes == 0 ? "Empty identifier" : data ? "Unrecognized data" : "No matching DropMix card";
+                    details.addView(label(title, 17, data ? GOLD : INK, true));
                     space(details, 0, 6);
-                    if (bytes == 0) {
-                        details.addView(label("The tag reports an empty identifier.", 14, MUTED, false));
+                    if (nfcV) {
+                        details.addView(label("Block 1 may contain other data.", 14, MUTED, false));
+                    } else if (bytes == 0) {
+                        details.addView(label("No ID is set. Other memory may contain data.", 14, MUTED, false));
                     } else if (boardWriter.epcHex.isEmpty()) {
                         details.addView(label("The board reported " + bytes + " identifier bytes without a preview.", 14, MUTED, false));
                     } else {
@@ -2166,6 +2769,9 @@ public final class Golden extends Application implements Application.ActivityLif
                         hex.setTypeface(Typeface.MONOSPACE);
                         details.addView(hex);
                     }
+                    if (phase == BoardWriter.Step.READY && (nfcV || bytes > 0))
+                        details.addView(label(nfcV ? "Writing replaces all four bytes in block 1."
+                                : "Writing replaces the current identifier.", 14, GOLD, true));
                 } else {
                     details.addView(label(found.title, 19, INK, true));
                     details.addView(label(found.performer, 15, INK, false));
@@ -2175,14 +2781,15 @@ public final class Golden extends Application implements Application.ActivityLif
                     space(details, 0, 4);
                     details.addView(label(found.key + "   ·   " + found.tempo + " BPM   ·   " + found.bars + " bars", 13, INK, false));
                     details.addView(label(found.genre + (found.year.isEmpty() ? "" : "   ·   " + found.year), 13, MUTED, false));
+                    LinearLayout extra = box(false);
+                    if (wideCard) space(panel, 12, 0);
+                    else space(panel, 0, 10);
+                    cardFact(extra, "Wild".equals(found.type) ? "Wild" : found.instruments, "Instruments", found.instruments);
+                    cardFact(extra, "Series", "Series", found.series());
+                    cardFact(extra, "Illustrator", "Illustrator", found.illustrator);
+                    panel.addView(extra, wideCard ? dp(168) : -1, -2);
                 }
-                actions.addView(row, -1, -2);
-                if (found != null) {
-                    space(actions, 0, 4);
-                    field("Instruments", found.instruments, INK);
-                    field("Series", found.series(), INK);
-                    field("Illustrator", found.illustrator, INK);
-                }
+                actions.addView(panel, -1, -2);
                 space(actions, 0, 12);
             }
 
@@ -2195,26 +2802,64 @@ public final class Golden extends Application implements Application.ActivityLif
                 boolean success = phase == BoardWriter.Step.DONE;
                 boolean info = phase == BoardWriter.Step.INFO;
                 int kind = boardWriter.profile, state = boardWriter.scanState;
+                boolean scanning = phase == BoardWriter.Step.SCAN;
+                boolean placing = scanning || emptyScans > 0 || (info && (state == 7 || state == 14));
+                boolean busy = phase == BoardWriter.Step.CHECK || phase == BoardWriter.Step.WRITE
+                        || phase == BoardWriter.Step.VERIFY;
                 Swaps.Card found = success ? card : swaps.cards.get(old);
-                int color = error || retry ? 0xffff9393 : ask || (info && kind != 0) ? GOLD : MINT;
+                int color = error || retry ? 0xffff9393 : ask || busy || (info && (kind != 0 || state == 7 || state == 14 || state == 16)) ? GOLD
+                        : placing ? BLUE : MINT;
                 String heading = error ? "Session stopped" : retry ? "Check the tag" : success ? "Data verified"
+                        : info && (state == 7 || state == 14) ? "Check the middle slot"
+                        : emptyScans == 3 ? "No card read in slot 3" : placing ? "Place one card in the middle"
+                        : info && state == 12 ? "Tag locked" : info && state == 13 ? "Unsupported chip"
                         : ask ? "Overwrite this tag?" : phase == BoardWriter.Step.WAIT ? "Waiting for board"
                         : phase == BoardWriter.Step.WRITE ? "Writing" : phase == BoardWriter.Step.VERIFY ? "Verifying"
-                        : phase == BoardWriter.Step.CHECK ? "Checking the tag" : phase == BoardWriter.Step.SCAN ? "Checking board"
+                        : phase == BoardWriter.Step.CHECK ? "Checking the tag"
+                        : info && state == 16 ? "Tag detected"
+                        : start && old == card.cti ? "This print is already on the tag"
                         : found != null ? "Card identified" : kind != 0 ? "Tag detected"
-                        : state == 14 ? "Unclear signal" : "Waiting for a card";
+                        : "Waiting for a card";
+                LinearLayout top = box(true);
+                if (success || busy) {
+                    if (success) top.addView(new PreviewIcon(a, "Checked", MINT), dp(26), dp(26));
+                    else {
+                        ProgressBar spinner = new ProgressBar(a);
+                        spinner.setIndeterminateTintList(ColorStateList.valueOf(color));
+                        top.addView(spinner, dp(22), dp(22));
+                    }
+                    space(top, 8, 0);
+                }
                 TextView status = label(heading, 20, color, true);
                 status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-                actions.addView(status);
-                space(actions, 0, 8);
-                if (kind != 0 && !error && !retry) physicalCard(found, success);
-                String write = start ? "Available for review" : ask ? "Awaiting confirmation"
-                        : phase == BoardWriter.Step.WAIT ? "Waiting" : success ? "Verified"
-                        : phase == BoardWriter.Step.WRITE ? "In progress" : phase == BoardWriter.Step.VERIFY ? "Verifying"
-                        : phase == BoardWriter.Step.CHECK ? "Preparing" : "Disabled";
-                field("Writing", write, start ? MINT : info && kind == 0 ? MUTED : color);
-                space(actions, 0, 6);
-                actions.addView(label(note, 15, INK, false));
+                top.addView(status, new LinearLayout.LayoutParams(0, -2, 1));
+                actions.addView(top, -1, -2);
+                space(actions, 0, 10);
+                boolean occupied = start || ask || busy || (info && (state == 12 || state == 13 || state == 16));
+                if (placing || occupied) {
+                    int tone = start || ask ? BoardWriter.SLOT_MINT
+                            : scanning || emptyScans > 0 ? BoardWriter.SLOT_BLUE : BoardWriter.SLOT_AMBER;
+                    placement(tone, occupied, found);
+                }
+                boolean details = kind != 0 && !placing && !error && !retry && !busy;
+                if (details && !success) physicalCard(found, false);
+                if ((start || ask || success) && !playbackResult() && (kind == 1 || kind == 3 || kind == 4)) {
+                    boolean nfcV = kind == 1;
+                    notice(actions, nfcV ? "Chip" : "Clone", nfcV ? LILAC : MINT,
+                            nfcV ? "NFC-V · Custom firmware required" : "Mode 3 · Native card format",
+                            nfcV ? "Use Extended Compatibility for NFC-V. Maximum Performance reads Mode 3 only."
+                                    : "Only the card ID is copied. Playback on stock firmware is unverified.");
+                    space(actions, 0, 10);
+                }
+                actions.addView(label(note, 15, ask ? GOLD : INK, false));
+                if (playbackResult()) {
+                    space(actions, 0, 12);
+                    playback = box(false);
+                    playback.setPadding(dp(14), dp(14), dp(14), dp(14));
+                    playback.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+                    actions.addView(playback, -1, -2);
+                    showPlayback();
+                }
                 if (start || ask || retry) {
                     space(actions, 0, 14);
                     TextView go = button(retry ? "Scan again" : ask ? "Confirm overwrite" : "Review write", v -> {
@@ -2227,8 +2872,9 @@ public final class Golden extends Application implements Application.ActivityLif
                     go.setBackground(shape(color, 10));
                     actions.addView(go, -1, dp(48));
                 }
-                if (kind != 0 && !error && !retry) {
+                if (details) {
                     space(actions, 0, 16);
+                    if (success) physicalCard(found, true);
                     actions.addView(label("Tag details", 16, MINT, true));
                     field("Tag type", boardWriter.tagType(kind), INK);
                     field("Model code", boardWriter.modelCode, INK);
@@ -2237,13 +2883,11 @@ public final class Golden extends Application implements Application.ActivityLif
                                 boardWriter.pc, (boardWriter.pc >> 11) * 2), INK);
                     }
                     if (kind >= 3) field("Write area", "Identifier only · 12 bytes", INK);
-                    field("Lock status", "Unknown · a scan cannot tell whether the tag is locked", INK);
-                }
-                if (info && kind == 0) {
-                    space(actions, 0, 16);
-                    actions.addView(label("ISO/IEC 18000-3 Mode 3 only", 14, MINT, true));
-                    actions.addView(label("Use an ICODE ILT or ILT-M tag. Existing data is allowed. "
-                            + "MIFARE Classic, NTAG213, NTAG215, NTAG216 and NFC-V tags cannot be read here.", 13, MUTED, false));
+                    if (kind == 1) {
+                        field("Write area", "Block 1 · 4 bytes", INK);
+                        field("Lock status", state == 12 ? "Locked or protected"
+                                : state == 2 ? "No lock reported" : "Unknown", INK);
+                    } else field("Lock status", "Unknown · a scan cannot tell whether the tag is locked", INK);
                 }
             }
         }
@@ -2303,15 +2947,25 @@ public final class Golden extends Application implements Application.ActivityLif
             space(details, 0, compact ? 7 : 12);
             LinearLayout options = box(true);
             details.addView(options, -1, dp(large ? 54 : 48));
-            TextView write = button("Board NFC", v -> {
+            LinearLayout write = box(true);
+            write.setGravity(Gravity.CENTER);
+            GradientDrawable violet = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                    new int[]{0xffb49aff, 0xffefb5ff});
+            violet.setCornerRadius(dp(10));
+            write.setBackground(violet);
+            write.addView(new PreviewIcon(a, "Clone", BG), dp(size + 6), dp(size + 6));
+            space(write, 6, 0);
+            write.addView(line("Clone Card", size + 1, BG, true));
+            write.setContentDescription("Clone Card");
+            write.setFocusable(true);
+            write.setOnClickListener(v -> {
                 if (boardPanel != null || foreground != a) return;
+                stopPlaybackCheck();
                 boardPanel = new BoardPanel(card);
                 boardPanel.page.show();
                 boardPanel.boardWriter.detect(a);
                 Log.i("GoldenBoard", "open print=" + card.cti);
             });
-            write.setTextColor(MINT);
-            write.setPadding(dp(4), 0, dp(4), 0);
             grow(options, write, 1);
             if (picking) {
                 boolean chosen = card == first || card == second;

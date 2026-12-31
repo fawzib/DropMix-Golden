@@ -140,7 +140,7 @@ In the NFC worktree, [build the factory application from C](../firmware/stock_c/
 
 ### Experimental sticker writer
 
-On the NFC development branch, **Swaps → card preview → Board NFC** controls the [experimental board writer](../firmware/WRITER.md) over Bluetooth. Only the [board controller](../firmware/README.md) accesses tags. The [tag guide](../firmware/TAGS.md) distinguishes mapped NFC-V, compact stickers and the board-only ILT-M User bank. Only the simulation exercises the board controller. The released APK has no sticker writer. Keep the board on stock firmware until the target hardware, a supported update process and recovery are verified.
+On the NFC development branch, **Swaps → long-press a card → Clone Card** controls the [experimental board writer](../firmware/WRITER.md) over Bluetooth. Only the [board controller](../firmware/README.md) accesses tags. The [tag guide](../firmware/TAGS.md) distinguishes mapped NFC-V, compact stickers and the board-only ILT-M User bank. Only the simulation exercises the board controller. The released APK has no sticker writer. Keep the board on stock firmware until the target hardware, a supported update process and recovery are verified.
 
 The mapped XAP reference link reports the [permanent storage budget](../firmware/probe/XAP.md#permanent-storage-budget) separately from RAM. Add `--optimize-storage` to the `tools/xap_objects.py` command with `--mapped-only`, `--reference` and `--stock-apk` to compare the smaller compiler configuration. Neither configuration fits the contiguous EEPROM model.
 

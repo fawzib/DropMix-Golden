@@ -54,6 +54,26 @@ class PlacementTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "4 contiguous words"):
             layout.allocate(plan, sizes | {"custom_x": 4}, {"custom_x"}, set())
 
+    def test_split_edges_and_operands(self):
+        # A conditional jump crosses the split. The call targets a second
+        # helper. A new unconditional branch replaces the fall-through.
+        original = {500: ("custom_a", [0x10B, 0x2E8, 0x89C, 0x10F]),
+                    510: ("custom_b", [0x314, 0xE2])}
+        parts = {"custom_a": [(20, 23, "custom_a", 2, True),
+                              (30, 32, "part_1_custom_a", 2, False)],
+                 "custom_b": [(40, 42, "custom_b", 2, False)]}
+        linked = {20: ("custom_a", [0x10B, 0xAE8, 0x8E0]),
+                  30: ("part_1_custom_a", [0xA9C, 0x10F]),
+                  40: ("custom_b", [0x314, 0xE2])}
+        checked = layout.check_fragments(original, linked, parts)
+        self.assertEqual(checked["custom_a"], (1, {40}, [[20, 23], [30, 32]]))
+        for pc, index in ((20, 1), (20, 2), (30, 0), (30, 1), (40, 0)):
+            key, words = linked[pc]
+            bad = words.copy()
+            bad[index] ^= 0x100
+            with self.assertRaises(ValueError):
+                layout.check_fragments(original, linked | {pc: (key, bad)}, parts)
+
     def test_no_space_for_entry(self):
         with self.assertRaisesRegex(ValueError, "no room"):
             layout.allocate([(0, 1, "a")], {"a": 2}, set(), {"a"})

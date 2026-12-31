@@ -1,6 +1,7 @@
 {
-  "purpose": "Board NFC only. Validate Mode 3 BlockWrite success and tag error replies separately. Report the stopped word and cause without retrying. Preserve Golden confirmation, same-tag checks, ILT and ILT-M review and native play.",
+  "purpose": "Opt in to addressed ISO 15693 block 1 review, confirmed write and readback alongside Mode 3. Use a 100 ms SLRC610 Timer0 deadline only for confirmed NFC-V writes and stop polling on completion or error. Keep the original poll limit for all other frames. Keep gameplay Mode 3 by default. Extended scans append ISO tags to the same five stacks. Reject repeated identities, distinguish busy probes from legacy replies and latch radio restore faults. Reuse the five PR03 inventory check values and avoid resetting the report cursor and byte count twice. Compact equivalent routines including attribute routing for space and verify helper fragments.",
   "functions": [
+    "xap.AppProcessLmEvent",
     "xap.AppProcessSystemEvent",
     "xap.acceptable_interval",
     "xap.ack_timeout",
@@ -116,6 +117,7 @@
     "xap.restart_idle_timer",
     "xap.restore_subscriptions",
     "xap.rotate_step",
+    "xap.route_access",
     "xap.run_pending_mode",
     "xap.save_fault",
     "xap.scan",

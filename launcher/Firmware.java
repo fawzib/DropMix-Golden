@@ -197,7 +197,7 @@ final class Firmware {
 
     // Unity's bundled plug-in owns this connection and its callbacks. Never open
     // another GATT or guess which board to use when more than one is present.
-    private static BluetoothGatt unityGatt() {
+    static BluetoothGatt unityGatt() {
         try {
             Class<?> plugin = Class.forName("com.shatalmic.unityandroidbluetoothlelib.UnityBluetoothLE");
             Field field = plugin.getDeclaredField("deviceGattMap");

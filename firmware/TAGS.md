@@ -4,6 +4,7 @@
 
 ## DG01 NFC preview
 
+- **New offline candidate.** The [dual reader](custom/README.md#dg01-dual-reader) adds experimental ISO 15693 reads and confirmed writes of four-byte block 1 on compatible tags, regardless of model. Extended Compatibility scans both families for gameplay. Maximum Performance stays Mode 3 only. [Replay results](ENGINEERING.md#clone-card-sanity-review) apply to the new source. The physical results below concern the earlier Mode 3 build.
 - **Physical board.** The [diagnostic test](ENGINEERING.md#dg01-confirmed-lock-reply) read public model `E2006883` and PC `2800` on one original. The model matches ILT-M silicon with subversion 1. Two attempts stopped on the first word tried, EPC word 6, with tag code 4 (memory locked). The print was still readable. We cannot infer permanence or the state of other words or cards. A scan carries no lock flag.
 - **Implemented in the tested build.** [DG01 Board NFC](custom/README.md#dg01-board-nfc) uses the board alone in Mode 3. It recognizes ILT and ILT-M across subversions. It can identify the print separately from the chip model, but only these models reach write review. It checks the full tag identifier (TID) and previous contents before writing EPC words 6 down to 1 (10 identifier bytes and a two-byte control word). It leaves the User bank intact. [Diagnostics](custom/README.md#board-and-app-contract) distinguish a lock reply from low power or timeout.
 - **Simulation.** [Writer and stack replays](ENGINEERING.md#dg01-blockwrite-replies) used synthetic tag replies. The separate [NFC-V prototype](#storage-profiles-in-the-prototype) used a simulated bus. Neither demonstrates RF timing, stacking or physical write success. The tested DG01 build has no NFC-V fallback.
@@ -20,7 +21,7 @@ The [SLRC610 reader](https://cache.nxp.com/docs/en/data-sheet/SLRC610.pdf#page=1
 | ISO/IEC 15693 (NFC-V, Mode 1) | About 26 or 53 | [NXP specifies 53 kbps](https://cache.nxp.com/docs/en/data-sheet/SLRC610.pdf#page=13) only for its Fast Inventory (Page) Read command. The reader has no NFC-V preset for ICODE 3’s 212 kbps mode. |
 | Legacy ICODE EPC UID / OTP | About 26 | The 53 kbps preset is for transmission **to** the tag. Golden has no card format for this family. |
 
-To play a mixed stack, custom firmware would have to scan Mode 3 and NFC-V separately and track which card was placed last. A phone with [NFC-V support](https://developer.android.com/reference/android/nfc/tech/NfcV) can communicate with ISO 15693 tags. Rewriting the data leaves the tag’s radio protocol unchanged.
+For mixed stacks the candidate scans Mode 3 and NFC-V separately. Game history can distinguish successive placements. A simultaneous inventory cannot reveal physical order. A phone with [NFC-V support](https://developer.android.com/reference/android/nfc/tech/NfcV) can communicate with ISO 15693 tags. Rewriting the data leaves the tag’s radio protocol unchanged.
 
 ## What is known about the originals
 

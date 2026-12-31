@@ -49,6 +49,128 @@ def decode(pc, words):
     return instructions(struct.pack(f">{len(words)}H", *words), pc, [(pc, pc + len(words))])
 
 
+LOCAL = (0xE0, 0xE8, 0xEC, 0xF0, 0xF4, 0xF8, 0xFC, 0x2C)
+
+
+def fragments(linked, helpers):
+    """Split only helper bodies and only at decoded instruction boundaries."""
+    free, fixed, work = [], [], []
+    start = FIRST
+    for pc, (name, words) in sorted(linked.items()):
+        if name in helpers:
+            resources(pc, words, name)
+            work.append((len(words), name, list(decode(pc, words).items())))
+        else:
+            if start < pc:
+                free.append((pc - start, start))
+            start = pc + len(words)
+            fixed.append((pc, start, name))
+    if start < END:
+        free.append((END - start, start))
+
+    def take(gap, size):
+        n, at = gap
+        free.remove(gap)
+        if n > size:
+            free.append((n - size, at + size))
+        return at
+
+    parts = {}
+    for _, name, code in sorted(work, reverse=True):
+        parts[name] = []
+        while code:
+            # Allow two words for each cross-section branch, including
+            # a continuation only where the compiler used fall-through.
+            candidates = []
+            for count in range(1, len(code)+1):
+                end, op, *_ = code[count-1][1]
+                bridge = count < len(code) and op not in (0x0F, 0xE2, 0xE0)
+                size = end - code[0][0]
+                extra = 2 * bridge + sum(
+                    2 - (b - pc) for pc, (b, o, _, _, t, _) in code[:count]
+                    if o == 0x9C or o in LOCAL and not code[0][0] <= t < end
+                )
+                gap = min((g for g in free if g[0] >= size+extra), default=None)
+                if gap:
+                    # Prefer natural block boundaries. Tiny remainders
+                    # normally cannot hold an instruction and a branch.
+                    waste = min(3, gap[0] - size - extra)
+                    score = size - 20 * (extra + waste)
+                    candidates.append((score, count, gap, size+extra, bridge))
+            need(candidates, f"No space for {name}, {len(code)} instructions left")
+            _, count, gap, size, bridge = max(candidates)
+            at = take(gap, size)
+            key = name if not parts[name] else f"part_{len(parts[name])}_{name}"
+            parts[name].append((at, at+size, key, count, bridge))
+            code = code[count:]
+    return fixed, parts
+
+
+def split_assembly(source, parts):
+    """Reassemble the compiler's instructions. Leave relaxation to the SDK."""
+    for name, group in parts.items():
+        if len(group) == 1:
+            continue
+        start = source.index(f"\n{name}:\n") + len(name) + 3
+        end = source.index(f"\t.size\t{name},", start)
+        stop = source.index("\n", source.index(f"\t.equ\t__size_of_{name},", end)) + 1
+        lines = source[start:end].splitlines(keepends=True)
+        output = []
+        for i, (_, _, key, count, bridge) in enumerate(group):
+            if i:
+                output.extend([f'\t.section\t.text.{key},"ax",@progbits\n', f"{key}:\n"])
+            while count and lines:
+                line = lines.pop(0)
+                output.append(line)
+                if not line.strip().endswith(":"):
+                    count -= 1
+            need(not count, f"Missing compiler instructions in {key}")
+            if bridge:
+                output.append(f"\tbra\t{group[i+1][2]}\n")
+            if not i:
+                output.append(source[end:stop])
+        need(not lines, f"Unexpected compiler instructions in {name}")
+        source = source[:start] + "".join(output) + source[stop:]
+    return source
+
+
+def check_fragments(original, linked, parts):
+    """Prove instruction identity and all edges, including new fall-through branches."""
+    by_name = {n: (a, w) for a, (n, w) in original.items()}
+    starts = {by_name[n][0]: group[0][0] for n, group in parts.items()}
+    checked = {}
+    for name, group in parts.items():
+        pc, before = by_name[name]
+        frame, calls = resources(pc, before, name)
+        source = decode(pc, before)
+        actual, raw, ranges = {}, {}, []
+        for i, (at, _, key, count, bridge) in enumerate(group):
+            label, words = linked[at]
+            code = decode(at, words)
+            need(label == key and len(code) == count + bridge, f"Bad fragment {key}")
+            if bridge:
+                _, (_, op, _, _, dest, _) = code.popitem()
+                need(op == 0xE0 and dest == group[i+1][0], f"Wrong continuation in {key}")
+            elif i+1 < len(group):
+                need(code[next(reversed(code))][1] in (0xE0, 0xE2, 0x0F), f"Fall-through in {key}")
+            raw.update((a, words[a-at:b-at]) for a, (b, *_) in code.items())
+            actual.update(code)
+            ranges.append([at, at + len(words)])
+        mapping = dict(zip(source, actual, strict=True))
+        for old, new in mapping.items():
+            stop, op, _, _, target, _ = source[old]
+            _, inst, _, _, dest, _ = actual[new]
+            if op in LOCAL:
+                same = dest == mapping[target]
+            elif op == 0x9C:
+                same = dest == starts.get(target, target)
+            else:
+                same = raw[new] == before[old-pc:stop-pc]
+            need(inst == op and same, f"Instruction mismatch in {name} at {new:#x}")
+        checked[name] = (frame, {starts.get(t, t) for t in calls}, ranges)
+    return checked
+
+
 def resources(pc, words, name):
     """Accept ordinary fixed frames and direct calls with local control flow."""
     code = decode(pc, words)
@@ -129,11 +251,13 @@ def check_helper_paths(changes, entries, stock):
     return paths
 
 
-def audit(plan, linked, moved, helpers, stock, report):
+def audit(plan, linked, moved, helpers, stock, report, checked=None):
     """Check the final link and map every word back to its original drift interval."""
     entries = {name: (lo, hi) for lo, hi, name in plan}
     starts = {name: pc for pc, (name, _) in linked.items()}
     helper_pcs = {starts[name] for name in helpers}
+    checked = checked or {}
+    continuations = {a for _, _, ranges in checked.values() for a, _ in ranges[1:]}
     changes, gaps = [], []
     image = [0] * (END - FIRST)
     cursor, used = FIRST, 0
@@ -144,6 +268,8 @@ def audit(plan, linked, moved, helpers, stock, report):
         cursor = pc + len(words)
         image[pc - FIRST : cursor - FIRST] = words
         used += len(words)
+        if pc in continuations:
+            continue
         if name.removeprefix("entry_") in moved and name.startswith("entry_"):
             body = name.removeprefix("entry_")
             branch = decode(pc, words)
@@ -166,12 +292,19 @@ def audit(plan, linked, moved, helpers, stock, report):
                 f"Reserved control or switch function {name}",
             )
             old_frame, old_calls = resources(lo, old, name)
-        frame, calls = resources(pc, words, name)
+        spans = {}
+        if name in checked:
+            frame, calls, ranges = checked[name]
+            spans = {"fragments": ranges}
+            words = [word for a, _ in ranges for word in linked[a][1]]
+        else:
+            frame, calls = resources(pc, words, name)
         if name not in helpers:
             need(frame <= old_frame, f"Stack frame grew in {name} from {old_frame} to {frame} words")
             need(calls <= old_calls | helper_pcs, f"New call path in {name}")
         changes.append(
             {
+                **spans,
                 "name": name,
                 "entry": lo,
                 "body": pc,
@@ -236,6 +369,29 @@ class Layout:
         self.probe = [(pc, pc + 1, n) for n, pc in ids.items()]
         return {pc: n for pc, n in targets.items() if pc < END}, objects
 
+    def split_link(self, out, run, placed, objects, bindings, targets, switches):
+        # Keep a strictly linked, unsplit reference for every instruction.
+        # The temporary addresses are never included in the package.
+        virtual = placed + [(END+128*i, END+128*i+1, n)
+                            for i, n in enumerate(sorted(self.helpers))]
+        probe = match.link(out, run, virtual, objects, bindings, targets, diagnostic=True)
+        measured = [(a, a+len(w), n) for a, (n, w) in sorted(probe.items())]
+        original = match.link(out, run, measured, objects, bindings, targets)
+        fixed, parts = fragments(original, self.helpers)
+        source = split_assembly((out/"opt.s").read_text(encoding="ascii"), parts)
+        (out/"parts.s").write_text(source, encoding="ascii", newline="\n")
+        run("as", "-Axap2+", "-o", "parts.o", "parts.s")
+        objects = ["parts.o" if obj == "opt.o" else obj for obj in objects]
+        plan = sorted(fixed + [p[:3] for group in parts.values() for p in group])
+        result = match.link(out, run, plan, objects, bindings, targets, diagnostic=True)
+        placed = []
+        for a, b, n in plan:
+            end = a + len(result[a][1])
+            need(end <= b, f"Section grew at {n}")
+            placed.append((a, end, n))
+        linked = match.link(out, run, placed, objects, bindings, targets, switches=switches)
+        return placed, linked, check_fragments(original, linked, parts)
+
     def link(self, out, run, plan, objects, symbols, targets, switches):
         def measure(sections, bindings):
             result = match.link(out, run, sections, objects, bindings, targets, diagnostic=True)
@@ -253,8 +409,19 @@ class Layout:
             run("as", "-Axap2+", "-o", "entry.o", "entry.s")
             objects = [*objects, "entry.o"]
         # XAP relaxes relative branches. Size again at the actual addresses.
+        checked = None
         for _ in range(10):
-            placed = allocate(plan, sizes, self.helpers, moved)
+            try:
+                placed = allocate(plan, sizes, self.helpers, moved)
+            except ValueError as error:
+                if not self.helpers or "contiguous words" not in str(error):
+                    raise
+                placed = allocate(plan, sizes, set(), moved)
+                bindings = symbols | entries | {"dest_" + n: pc for pc, _, n in placed if n in moved}
+                placed, linked, checked = self.split_link(
+                    out, run, placed, objects, bindings, targets, switches
+                )
+                break
             bindings = symbols | entries | {"dest_" + n: pc for pc, _, n in placed if n in moved}
             actual = measure(placed, bindings)
             if all(actual[n] <= hi - lo for lo, hi, n in placed):
@@ -266,7 +433,8 @@ class Layout:
             sizes = {n: max(hi - lo, actual[n]) for lo, hi, n in placed}
         else:
             raise ValueError("XAP branch sizes did not stabilize")
-        linked = match.link(out, run, placed, objects, bindings, targets, switches=switches)
+        if checked is None:
+            linked = match.link(out, run, placed, objects, bindings, targets, switches=switches)
         labels = {
             n: int(pc, 16)
             for pc, n in re.findall(
@@ -281,7 +449,7 @@ class Layout:
         ref = match.Reference(
             pipeline.IMAGE.read_bytes(), match.stock.data.definitions(self.reference)
         )
-        return audit(plan, linked, moved, self.helpers, ref.code, self.report)
+        return audit(plan, linked, moved, self.helpers, ref.code, self.report, checked)
 
 
 def revision(folder):

@@ -4,11 +4,84 @@ Edit DG firmware directly in this folder. For a file that is missing, copy it fr
 
 **Keep development firmware on DG01 until the owner explicitly requests a different revision.** Identify experimental builds by SHA-256. Set the revision in [VERSION](VERSION) alone. Use `DG` and two digits. During a build, [get_database](link.c) receives the two packed words for that revision. At startup it changes the last four bytes of the Bluetooth Firmware Revision String in RAM before registering the GATT table. The original PR03 service data stays intact.
 
-[clear_counts](reader.c) clears the last three contiguous 350-word card stacks with one 1,050-word call. The linker places the getter in space freed after `on_init`. The reader status words, five counts and card ranges retain their PR03 behavior in the offline replay.
+[clear_counts](reader.c) clears the last three contiguous 350-word card stacks with one 1,050-word call. The reader status words, five counts and card ranges retain their PR03 behavior in the offline replay.
+
+## DG01 dual reader
+
+**Offline candidate, 2026-12-31.** SHA-256 `5f2649a8ff336b0ead5161ad105dd0524353c741076c805708d4af004a730053`. The signed private APK still contains the preceding build (`73915359…`). The board still uses the [earlier Mode 3 image](#dg01-board-nfc). Do not infer support from the DG01 name. No transfer, installation or physical write was performed for this candidate.
+
+In **Swaps → Firmware → Switch gameplay mode**, select a mode to save it in Golden. **Saved** shows the local preference. **Active** appears after the connected board confirms it. The board starts each game connection in Maximum Performance. Golden applies Extended Compatibility to the connected board. D8 actions 8 and 9 select the modes outside a writer session. Only the corresponding one-byte B8 or B9 reply confirms the choice. A D8 echo leaves it unconfirmed. A1 and A3 masks keep their original meaning.
+
+| Mode | Work per selected slot |
+| --- | --- |
+| **Maximum Performance** (default) | Original Mode 3 inventory at `07/07` (212 kbps). No extra radio polls, speed probes or changes to low-power detection. |
+| **Extended Compatibility** | Mode 3 first, then ISO 15693 high rate at `00/00` (about 26.5 kbps), including occupied slots so a second family can join a stack. Expect extra latency. A6 detail reads remain Mode 3. |
+
+In **Swaps**, long-press a card to see its details, then choose **Clone Card**. The writer checks both families in either setting on a capable board. Use one expendable tag alone in the center. **Review write** is read-only. **Confirm overwrite** can destroy previous data. Keep the tag still until readback. No button press or automatic retry. After a verified NFC-V write, choose **Enable Extended Compatibility**. Golden shows **Extended Compatibility enabled** once the board confirms the mode. Verification only checks the requested data.
+
+| Writer target | Required operations |
+| --- | --- |
+| ICODE ILT and ILT-M | Same full TID and prior identifier, six EPC words in order 6 to 1, separate verification. The [diagnostics](#board-and-app-contract) still apply. Leave the tested locked original alone. |
+| ISO 15693 / NFC-V, including compatible untested models | Eight-byte UID, Stay Quiet and Reset to Ready, addressed read of four-byte user block 1 with security status. The board can read a locked copy. Writing requires an unprotected block accepting addressed Write Single Block. Only block 1 changes, to `44 47` and the big-endian print number. Existing data such as NDEF may be damaged. |
+| Unknown Mode 3 model, ambiguous reply, missing protection information or detected stack | No approval. [MIFARE Classic, NTAG21x and legacy EPC UID](../TAGS.md) have no writer here. |
+
+D8 action 7 opts into the combined probe. A busy reader returns zero and Golden retries the combined probe. Only a one-byte D8 echo at initial discovery allows the older action 5. A review never switches protocols. Action 6 must approve the same print and token before action 3. The writer rechecks for another family and compares the reviewed tag and old data. NFC-V uses family 1, reads back immediately and requires status 5. Mode 3 retains status 15 before its verification-only action 3. Gameplay uses native scans during a writer session. Clear all slots before leaving the panel.
+
+### Stacks and limits
+
+The [reader](opt_extra.c) uses one-slot inventory with a UID mask. On collision it narrows the mask one bit at a time, up to 56 bits. After an addressed read it silences that tag and starts again to find weaker replies. This fits the existing FIFO without a 16-window inventory queue. The limit is 256 inventory requests per selected slot, with **35 records shared between families**. Overflow, unresolved replies or a repeated game identity in the same scan mark the slot unavailable (`FF`) and suppress partial A4/A5 records until a complete rescan. If restoring the radio fails, power-cycle the board. Reconnecting alone leaves extended scans unavailable and blocks writes and mode changes. Neither the limit nor a simulated stack predicts physical capacity.
+
+A3 counts and XOR, A4 identities and A5 prints use the same records. Sequential placement and lifting use the game's own history. If several cards appear at once the game uses enumeration order, native then NFC-V. Radio inventory cannot measure physical height. The game consumes six identity bytes after the print. The reader folds the manufacturer into the serial so common serial suffixes remain distinct. Identical UIDs and some cross-manufacturer collisions remain indistinguishable. Golden selects catalog prints. Firmware recognizes any nonzero `DG` print and leaves unknown IDs to the game's catalog lookup. No NFC-V collection support is established.
+
+### Dual reader offline runs
+
+**DG01 write deadline, 2026-12-31.** [Timer0](https://www.nxp.com/docs/en/data-sheet/SLRC610.pdf#page=62) runs only for the confirmed 15-byte ISO 15693 Write Single Block command. The [writer](opt_extra.c#L1154) selects the 211.875 kHz clock with manual start and no restart. The [send routine](opt_extra.c#L932) loads `52C3` and starts Timer0 immediately before Transceive. The [wait loop](opt_extra.c#L903) checks completion or error first and checks the running bit only while waiting. It stops at about 100 ms, subject to register sampling. A stalled timer has a separate 8,191-poll guard. The writer requests a stop even on failure and requires the original acknowledgement and block readback. Never retry a timed-out write automatically.
+
+The polling limit for every other frame is still 511. The existing register writes now share one helper. A zero-length send only idles the reader and clears its FIFO and interrupt flags. Gameplay makes no timer accesses. The writer reuses the inventory scratch word after the single-tag check. No new RAM allocation. The image uses 16,732 of 16,856 XAP words with 124 padding words. The largest gap holds three words. All 214 checked paths fit within their PR03 limits.
+
+Run the [rebuild and review](#rebuild-offline) for each code change. To replay the saved deadline image locally, use the following commands. These tests simulate timer and tag responses. A physical write, the actual timeout and gameplay timing still need board tests.
+
+```powershell
+$base = "$env:LOCALAPPDATA/DropMix-Golden/firmware-builds"
+$tests = "$base/20261231T1941Z-dg01-vwrite"
+$saved = "$base/20261231T201000.726521Z-layout-custom"
+$image = "$saved/C3410_CSR_DG01_update.img"
+foreach ($name in 'deadline','game_wait','trace','mixed','benchmark') {
+    uv run --offline --python 3.14.6 --with pycparser==3.0 --with unicorn==2.1.4 python -B "$tests/$name.py" $saved $image
+    if ($LASTEXITCODE) { throw $name }
+}
+```
+
+### Previous dual reader runs
+
+The following results and fixtures refer to `73915359…`, the build in the signed private APK.
+
+The [reader](opt_extra.c) uses the five PR03 check values for the probe and 16, 32, 64 and 128 response windows. Recheck every command against PR03 if these inputs change. [reset_report](packets.c) already clears the cursor and byte count. Removing the duplicate stores and simplifying inventory added no calls or RAM. After linking, padding grew from 124 to 198 of 16,856 words. The largest gap holds seven words. All 235 checked paths retained their frame totals.
+
+Compared with the [previous dual reader](../ENGINEERING.md#clone-card-sanity-review) (`aeac5984…`), a simulated five-slot scan with one center card took 183,771 instead of 185,547 XAP instructions at 16 windows and 574,544 instead of 576,319 at 128. The replay supplies immediate peripheral completions. Bus requests, explicit delays, polls and retries matched. Physical read time and weak-tag behavior remain unverified.
+
+The ARM64 replay matched 600 transitions with one to four cards and 100 simulated dropout transitions before and after. A missing lower card can return as the newest play. Native collision exhaustion keeps the PR03 partial count and error status. Extended still withholds incomplete stacks. Large synthetic stacks check buffer limits only.
+
+Use the [normal review workflow](#rebuild-offline). Stock check `20261231T174336.008042Z-stock`, Compare `20261231T174724.455358Z-layout-compare`, reviewed ID `a61cbf02a5a5859c1afdd194c0971f43839c4941f96b8d5117fed8c260fc4240`, check-only `20261231T174902.240865Z-layout-custom`. Run these private fixtures from the NFC checkout with the saved image and prior signed app.
+
+```powershell
+$base = "$env:LOCALAPPDATA/DropMix-Golden/firmware-builds"
+$run = "$base/20261231T1743Z-dg01-opt"
+$saved = "$base/20261231T175038.924485Z-layout-custom"
+$image = "$saved/C3410_CSR_DG01_update.img"
+foreach ($name in 'verify','benchmark','retry','edge','sanity-busy','sanity-restore','sanity-route','scan_cases','mixed','capacity','trace','screen_confirm','faults','air','native_details','interleaved_write','timing','subversion','m3','stack_check','android_dual','android_busy','android_faults','android_interleaved','android_mode3') {
+    uv run --offline --python 3.14.6 --with pycparser==3.0 --with unicorn==2.1.4 python -B "$run/$name.py" $saved $image
+    if ($LASTEXITCODE) { throw $name }
+}
+foreach ($name in 'play_history','game_iso','iso_catalog','invalid_game','stock_play_check','preview_check','lights') {
+    uv run --offline --python 3.14.6 --with unitypy==1.25.4 --with unicorn==2.1.4 python -B "$run/$name.py" $saved $image
+    if ($LASTEXITCODE) { throw $name }
+}
+```
 
 ## DG01 Board NFC
 
-**Private Golden 2.0 preview.** Use the matching APK and custom image below. Identical DG01 labels can refer to different builds. The current reader uses **ISO/IEC 18000-3 Mode 3 only**.
+**Earlier private Golden 2.0 preview.** These instructions and hardware observations apply to the **Mode 3 only** diagnostic image `c0e3d507…`.
 
 In Swaps, hold a print and choose **Board NFC**. The selected print is what Golden will write. The center slot shows the physical card. Saved playback swaps affect neither. Place one card in the center and leave the other slots empty. Blue marks scanning. The panel shows the print and its catalog details independently of the chip model. It shows the inventory header, declared EPC size and public model code when available. A catalog match identifies the printed number. It cannot prove that a card is genuine.
 
@@ -49,7 +122,7 @@ After installing this APK, use **Swaps → Firmware → Reflash custom** to load
 
 ### DG01 NFC offline runs
 
-Current Mode 3 build under `%LOCALAPPDATA%/DropMix-Golden/firmware-builds/`
+Archived Mode 3 build under `%LOCALAPPDATA%/DropMix-Golden/firmware-builds/`
 
 * Stock check `20261231T075817.854359Z-stock`
 * Compare `20261231T080208.068414Z-layout-compare` with review `e86886111bae986c28f82b7c91325632e9511328e3660fbf9f6be4a054fee402`
@@ -112,7 +185,7 @@ uv run --offline python -B "$run/verify_apk.py" output/Firmware-DG04-preview-1.3
 
 ## DG03 board NFC
 
-Historical protocol. Use the DG04 instructions above for the current preview.
+Historical protocol. See the [dual reader](#dg01-dual-reader) for current development.
 
 **Offline candidate.** DG03 builds on the optimized DG01 image with SHA-256 starting `ff33a14a`. The matching Golden client is required. The existing tablet preview does not implement this protocol. Boot, timing, radio operation, writes and recovery have not been tested on hardware.
 
@@ -195,7 +268,7 @@ The app decides whether an update is newer. [Golden's Android comparison](../../
 
 ## Development APK input
 
-The private Golden 2.0 candidate is `output/2.0/DropMix-Golden.apk`. Its DG01 build repeated the reviewed check and reproduced the image SHA-256 above. See the [build record](../ENGINEERING.md#golden-20-with-dg01--2026-12-31-utc).
+The [private Golden 2.0 APK](../ENGINEERING.md#clone-card-private-build) at `output/2.0/DropMix-Golden.apk` contains DG01 `73915359…`. The 100 ms NFC-V write deadline requires a new APK build.
 
 The [APK builder](../../builder/Builder.java) reads this folder's `VERSION`, verifies the filename and SHA-256, and bundles `assets/firmware/custom.img` and `assets/firmware/custom.sha256`. The [Firmware screen](../../launcher/Firmware.java) verifies the bytes again and uses the checked revision for the label and board comparison. Stock uses the PR03 asset in Unity. The repository root `VERSION` controls the app release separately.
 

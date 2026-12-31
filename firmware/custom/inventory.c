@@ -50,33 +50,6 @@ word request_handle(word *handle)
     return wait_pin(5000);
 }
 
-word read_detail(word *handle)
-{
-    clear_irq();
-    enable_bit();
-    tx[0] = 0;
-    write_reg(0, &tx[0]);
-    read_reg(0x2e, &tx[0]);
-    tx[0] &= 0xf8;
-    tx[0] |= 4;
-    write_reg(0x2e, &tx[0]);
-    set_receiver(1);
-    tx[0] = 0xc2;
-    /* The caller sets the bank, word address and length in tx[1..3]. */
-    tx[3] |= *handle >> 12;
-    tx[4] = *handle >> 4;
-    tx[5] = *handle << 4;
-    write_reg(5, &tx[0]);
-    write_reg(5, &tx[1]);
-    write_reg(5, &tx[2]);
-    write_reg(5, &tx[3]);
-    write_reg(5, &tx[4]);
-    write_reg(5, &tx[5]);
-    tx[0] = 7;
-    write_reg(0, &tx[0]);
-    return wait_pin(5000);
-}
-
 /* Five check bits for the 17-bit inventory command. */
 
 /* The three high bits of the scan mask choose the number of inventory
