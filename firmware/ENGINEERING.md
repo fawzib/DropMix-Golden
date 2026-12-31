@@ -16,6 +16,8 @@ This is the continuing record for the `feature/nfc-stage2` worktree. The experim
 
 **Checks.** Rendered both guides, compared the tables and checked the links, page references and wiki navigation. No firmware changes or new board tests.
 
+**2026-12-31 · Chip identification.** Added [ISO codes and chip names](TAGS.md#chip-names-and-iso-codes) and a [SLIX and SLIX2 listing example](TAGS.md#how-to-tell-slix-from-slix2). Checked NXP’s memory maps and ordering tables, rendered both guides and verified their shared tables. A variant selector and a shared product description can disagree. The chip in that 50 mm listing remains unconfirmed. No hardware tests.
+
 ## Firmware result after reconnect
 
 **2026-12-31 · Android only.** During the diagnostic DG01 reflash, DownloadComplete arrived at 03:15:21.678, the connection returned at 03:15:26.662, Unity rediscovered the application service at 03:15:27.760 and read DG01 at 03:15:30.444. The running revision arrived 8.766 seconds after DownloadComplete, within the existing 30-second verification window. An earlier transfer also exposed a final control write callback error. A final callback can be missing even when reconnection and revision reading succeed.

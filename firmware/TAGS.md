@@ -28,13 +28,72 @@ The [PR03 startup replay](probe/PR03.md#reader-startup-and-peripheral-replay) se
 
 [RFID Journal’s DropMix report](https://www.rfidjournal.com/news/nfc-brings-music-mixing-to-dropmix-board-game/69098/) identifies NXP ICODE and describes a protocol outside both ISO 14443 and ISO 15693. It leaves the specific chip model open.
 
+## Chip names and ISO codes
+
+**SLIX and SLIX2 both use ISO/IEC 15693 at 13.56 MHz.** A listing that says only `ISO15693` could be either chip or another tag in the same family. [NXP also specifies ISO/IEC 18000-3 Mode 1](https://cache.nxp.com/docs/en/application-note/AN11809.pdf#page=2) for these chips. The original DropMix card we checked uses **Mode 3**.
+
+- **NFC-V** is the radio technology. Android displays it as `NfcV`. Sellers use `ISO 15693`, `ISO15693` or *vicinity card*. [ISO/IEC 15693-3](https://www.iso.org/standard/90286.html) covers anti-collision and commands. The final 3 refers to a part of the standard. These tags still use Mode 1.
+- **[NFC Forum Type 5 Tag](https://nfc-forum.org/build/specifications/type-5-tag-specification/)**, also called `T5T`, uses NFC-V and defines how a device accesses an NDEF message. A blank NFC-V tag may have no NDEF message at all.
+- **EPC Class 1 HF** is the Mode 3 label to look for. Always check the frequency and mode when a page just says `EPC` or `ISO18000-3`.
+
+### Look up an NXP part number
+
+All chips in this table operate at **13.56 MHz**. Sellers write the brand as `ICODE`, `I CODE`, `I-CODE`, `I·CODE` or `I*CODE`. Search spellings vary. The linked NXP ordering tables identify the parts. **pF** measures the chip’s input capacitance, which affects antenna tuning. A different pF value does not change the radio frequency or ISO code.
+
+| ICODE chip | Search variants | ISO/IEC | 18000-3 mode | 0 pF | 23.5 pF | 97 pF |
+| --- | --- | --- | --- | --- | --- | --- |
+| [SLIX](https://cache.nxp.com/docs/en/data-sheet/SL2S2002_SL2S2102.pdf#page=4) | `SLI-X`, `SLIX 1K` | 15693 | Mode 1 | — | `SL2S2002` | `SL2S2102` |
+| [SLIX2](https://cache.nxp.com/docs/en/data-sheet/SL2S2602.pdf#page=5) | `SLIX 2`, `SLIX-2`, `SLIX2 2.5K` | 15693 | Mode 1 | — | `SL2S2602` | — |
+| [ILT-M](https://cache.nxp.com/docs/en/data-sheet/SL2S1412_SL2S1512_SL2S1612.pdf#page=4) | `ILT M`, `ILTM` | 18000-3 | Mode 3 | `SL2S1412` | `SL2S1512` | `SL2S1612` |
+| [ILT](https://cache.nxp.com/docs/en/data-sheet/SL2S1402_SL2S1502_SL2S1602.pdf#page=4) | `ICODE ILT`, `EPC Class-1 HF` | 18000-3 | Mode 3 | `SL2S1402` | `SL2S1502` | `SL2S1602` |
+| [SLIX-L](https://cache.nxp.com/docs/en/data-sheet/SL2S5002_SL2S5102.pdf#page=3) | `SLIX L`, `SLIX-L 512 bit` | 15693 | Mode 1 | — | `SL2S5002` | `SL2S5102` |
+| [SLIX-S](https://cache.nxp.com/docs/en/data-sheet/SL2S5302_SL2S5402.pdf#page=3) | `SLIX S`, `SLIX-S 2K` | 15693 | Mode 1 | — | `SL2S5302` | `SL2S5402` |
+| [DNA](https://cache.nxp.com/docs/en/data-sheet/SL2S6002_SDS.pdf#page=3) | `ICODE DNA` | 15693 | Mode 1 | — | `SL2S6002` | — |
+| [ICODE 3](https://cache.nxp.com/docs/en/data-sheet/SL2S3003_SL2S3003TT.pdf#page=5) | `ICODE3`, [`ICODE 3 High-cap`](https://cache.nxp.com/docs/en/data-sheet/SL2S3103.pdf#page=5) | 15693 | Mode 1 | — | `SL2S3003` | `SL2S3103` |
+| [ICODE 3 TagTamper](https://cache.nxp.com/docs/en/data-sheet/SL2S3003_SL2S3003TT.pdf#page=5) | `ICODE 3 TT`, `ICODE3TT` | 15693 | Mode 1 | — | `SL2S3003TT` | — |
+
+Sellers use `3M1` and `3M3` to abbreviate ISO/IEC 18000-3 Mode 1 and Mode 3. A dash means the linked ordering table lists no such part. The 3 in **ICODE 3** is a product name. The 2 in **SLIX2** identifies a generation.
+
+### How to tell SLIX from SLIX2
+
+**Example from a 50 × 50 mm listing.** The selector says `50 50mm SLIX2`, but the description gives **1,024 bits in 32 blocks of four bytes** and mentions **2,048 bits for SLIX-S**. Those figures describe SLIX and SLIX-S. A single description can cover several sizes. Treat the 50 mm chip as unconfirmed until the seller verifies the exact variant.
+
+| Chip | Listed bits | Listed bytes | Four-byte blocks | User blocks | User bytes | What accounts for the difference |
+| --- | ---: | ---: | ---: | --- | ---: | --- |
+| [SLIX](https://cache.nxp.com/docs/en/data-sheet/SL2S2002_SL2S2102.pdf#page=11) | 1,024 | 128 | 32 | 0–27 | **112** | Only 28 blocks hold user data. |
+| [SLIX2](https://cache.nxp.com/docs/en/data-sheet/SL2S2602.pdf#page=12) | 2,560 | 320 | 80 | 0–78 | **316** | Block 79 holds the 16-bit counter and its protection flag. |
+| [SLIX-S](https://cache.nxp.com/docs/en/data-sheet/SL2S5302_SL2S5402.pdf#page=9) | 2,048 | 256 | 64 | 0–39 | 160 | 40 user blocks. This is a separate model. |
+| [SLIX-L](https://cache.nxp.com/docs/en/data-sheet/SL2S5002_SL2S5102.pdf#page=10) | 512 | 64 | 16 | 0–7 | 32 | 8 user blocks. |
+| [DNA](https://cache.nxp.com/docs/en/data-sheet/SL2S6002_SDS.pdf#page=5) | 2,048 | 256 | 64 | 0–62 | 252 | Block 63 is reserved for the counter. |
+| [ICODE 3 and 3 TT](https://cache.nxp.com/docs/en/data-sheet/SL2S3003_SL2S3003TT.pdf#page=12) | 2,432 | 304 | 76 | 0–74 | 300 | Block 75 holds the 24-bit counter and its protection flag. |
+
+A byte is eight bits. If a seller writes “2K”, confirm whether they mean 2,048 bits (256 bytes) or 2,048 bytes. A scanner may show only the accessible blocks. Formatting, passwords and locks can further reduce writable space.
+
+| Claim in a listing | [SLIX](https://cache.nxp.com/docs/en/data-sheet/SL2S2002_SL2S2102.pdf#page=2) | [SLIX2](https://cache.nxp.com/docs/en/data-sheet/SL2S2602.pdf#page=3) | What it tells you |
+| --- | --- | --- | --- |
+| Frequency and standard | 13.56 MHz, ISO 15693 | 13.56 MHz, ISO 15693 | Same family. Neither works in factory gameplay. |
+| Read/write range | Up to 1.5 m | Up to 1.5 m | Antenna-dependent gate rating. Both list equal read and write distance. No DropMix distance guarantee. |
+| Fast transfer | Up to 53 kbps | Up to 53 kbps | “Over 53 kbps” exceeds both published ratings. |
+| Frame check and identification | 16-bit CRC, 64-bit UID | 16-bit CRC, 64-bit UID | Both check for transmission errors and have a factory-set unique identifier. |
+| Anti-collision and fast inventory | Yes, up to 60 tags/s | Yes, up to 90 tags/s | [Extended Fast Inventory Read](https://cache.nxp.com/docs/en/application-note/AN11809.pdf#page=3) is required for 90 tags/s. Only SLIX2 has persistent quiet in this pair. |
+| EAS, AFI and DSFID | All three | All three | Both support locking these fields and a 32-bit password for EAS and AFI. |
+| User data protection | Per-block write locks | Per-block locks plus read/write passwords | An EAS password alone tells you nothing about write access to user data. |
+| Retention and endurance | 50 years, 100,000 writes | 50 years, 100,000 writes | Manufacturer ratings shared by both chips. |
+
+**Reading the abbreviations.** EAS means electronic article surveillance. AFI means application family identifier. “AFC” in this listing appears to be a typo for AFI. DSFID means data storage format identifier. CRC stands for cyclic redundancy check.
+
+**Checking a sample without writing.** Ask for the chip model and memory map from a read-only scan. Among SLI, SLIX and SLIX2, the NXP tag type `01` alone is ambiguous. [NXP’s type table](https://cache.nxp.com/docs/en/data-sheet/SL2S2602.pdf#page=12) gives UID bits 37 and 36, in that order, as `00` for SLI, `10` for SLIX and `01` for SLIX2. Use that test only within those three models. [ICODE 3](https://cache.nxp.com/docs/en/data-sheet/SL2S3003_SL2S3003TT.pdf#page=13) also uses type `01` and needs a wider model check. No need to share the full serial number.
+
 ## Compare the chips
 
 **How to read the numbers.** Peak link speed and inventory speed are manufacturer ratings. They measure kilobits per second and tags identified per second, respectively. The C3410 row shows the factory startup speed for Mode 3 and the available reader presets for other protocols. We have no measurements of replacement card latency, reliability or maximum stack size.
 
 | Feature | [ILT-M](https://cache.nxp.com/docs/en/data-sheet/SL2S1412_SL2S1512_SL2S1612.pdf#page=2) | [ILT](https://cache.nxp.com/docs/en/data-sheet/SL2S1402_SL2S1502_SL2S1602.pdf#page=2) | [SLIX](https://cache.nxp.com/docs/en/data-sheet/SL2S2002_SL2S2102.pdf#page=2) | [SLIX2](https://cache.nxp.com/docs/en/data-sheet/SL2S2602.pdf#page=1) | [ICODE 3](https://cache.nxp.com/docs/en/data-sheet/SL2S3003_SL2S3003TT.pdf#page=3) | [UID-OTP](https://cache.nxp.com/docs/en/brochure/75015977.pdf) |
 | --- | --- | --- | --- | --- | --- | --- |
-| Protocol | Mode 3 | Mode 3 | NFC-V | NFC-V | NFC-V | Legacy EPC |
+| ISO/IEC | 18000-3 Mode 3 | 18000-3 Mode 3 | 15693 | 15693 | 15693 | — |
+| Radio family | EPC Class 1 HF | EPC Class 1 HF | NFC-V | NFC-V | NFC-V | Legacy EPC |
+| Carrier | 13.56 MHz | 13.56 MHz | 13.56 MHz | 13.56 MHz | 13.56 MHz | 13.56 MHz |
+| Tag identifier | 96-bit TID | 96-bit TID | 64-bit UID | 64-bit UID | 64-bit UID | 40-bit UID |
 | Peak link (kbps) | 848 | 848 | 53 | 53 | 212 | 53 |
 | C3410 receive (kbps) | 212 at startup | 212 at startup | 26 or 53 | 26 or 53 | 26 or 53 | 26 |
 | Max. inventory (tags/s) | 800 | 800 | 60 | 90¹ | 90¹ | 200 |
@@ -43,7 +102,7 @@ The [PR03 startup replay](probe/PR03.md#reader-startup-and-peripheral-replay) se
 | Multi-tag feature | Mode 3 anti-collision | Mode 3 anti-collision | Fast anti-collision read | Persistent quiet | Persistent quiet | Legacy anti-collision |
 | Physical write test | Locked on one original | Untested | Untested | Untested | Untested | Untested |
 | Stacking on DropMix | Originals only³ | Unverified | Unverified | Unverified | Unverified | Unverified |
-| Search by chip | `SL2S1412` | `SL2S1402` | `SL2S2002` | `SL2S2602` | `SL2S3003` | `SL2 ICS12` |
+| [Part numbers](#look-up-an-nxp-part-number) | SL2S1412, SL2S1512, SL2S1612 | SL2S1402, SL2S1502, SL2S1602 | SL2S2002, SL2S2102 | SL2S2602 | SL2S3003, SL2S3103 | SL2 ICS12 |
 
 1. [NXP’s comparison, table 1](https://cache.nxp.com/docs/en/application-note/AN11809.pdf#page=3) specifies extended Fast Inventory Read for 90 tags/s. User memory excludes reserved blocks and counters. Of the 1,024 bits advertised for SLIX, 896 bits (112 bytes) hold user data.
 2. UID-OTP allows one-time programming. NXP lists 24 bytes in total and a 53 kbps interface. The board’s legacy preset receives at 26 kbps.
@@ -53,16 +112,22 @@ The [PR03 startup replay](probe/PR03.md#reader-startup-and-peripheral-replay) se
 
 For play, search for `DropMix` plus the printed card number or pack name. For experiments, look for a finished **sticker, inlay or card with an antenna**. A chip number alone may bring up bare silicon.
 
-**Check the final digit.** `ISO18000-3M3` means Mode 3. `ISO18000-3M1` means Mode 1 (NFC-V). If a listing only says `ISO18000-3`, ask the seller for the exact chip and mode. Confirm which memory blocks are writable before ordering.
+**Check the frequency and the final digit.** Choose 13.56 MHz. `ISO18000-3M3` is the original card protocol. `ISO18000-3M1` is for NFC-V experiments. Confirm which memory blocks are writable before ordering.
 
-| Goal | Search phrase | What to check |
-| --- | --- | --- |
-| Closest match to the tested original | `NXP ICODE ILT-M ISO18000-3M3 wet inlay` | Confirm **writable EPC words 1–6**, including the length field. Writable User memory alone is insufficient. |
-| Same radio protocol | `NXP ICODE ILT ISO18000-3M3 tag` | Plain ILT lacks the separate bank for the game’s 32-byte detail request. The effect on play and collection is unknown. |
-| Basic NFC-V test | `ICODE SLIX ISO15693 sticker` | Sellers also use `SLI-X`. Check that the four-byte blocks are writable. |
-| NFC-V test with overlapping cards | `ICODE SLIX2 SL2S2602 sticker` | At equal price and antenna design, prefer SLIX2 over SLIX for testing. Neither works in factory gameplay. |
-| Automatic antenna tuning | `ICODE 3 SL2S3003 23.5 pF inlay` | Only the 23.5 pF version has SELFAdjust. [The 97 pF version](https://cache.nxp.com/docs/en/data-sheet/SL2S3103.pdf#page=3) lacks it. **ICODE 3 uses NFC-V**, despite the 3 in its name. |
-| Identify older stock | `ICODE UID-OTP SL2 ICS12` | Skip one-time tags for repeated writing. UHF EPC Gen2 and `18000-6C` use a different frequency. |
+| Chip | Search phrase | Frequency | Required protocol | What to confirm before ordering |
+| --- | --- | --- | --- | --- |
+| ILT-M | `NXP ICODE ILT-M ISO18000-3M3 wet inlay` | 13.56 MHz | 18000-3 Mode 3 | Closest match to the sample. Ask for **writable EPC words 1–6**, including the length field. Writable User memory alone is insufficient. |
+| ILT | `NXP ICODE ILT ISO18000-3M3 tag` | 13.56 MHz | 18000-3 Mode 3 | Check the EPC bank. Plain ILT lacks the separate bank for the game’s 32-byte detail request. The effect on play and collection is unknown. |
+| SLIX | `ICODE SLIX ISO15693 50x50mm sticker` | 13.56 MHz | 15693 / NFC-V | For experiments. Confirm 112 user bytes and unlocked four-byte blocks. |
+| SLIX2 | `NXP SL2S2602 50x50mm ISO15693 sticker` | 13.56 MHz | 15693 / NFC-V | For experiments. Confirm 316 user bytes, counter block 79 and write access. At equal price and antenna design, prefer SLIX2 for overlap tests. |
+| ICODE 3 | `ICODE 3 SL2S3003 23.5 pF inlay` | 13.56 MHz | 15693 / NFC-V | For experiments. Only the 23.5 pF version has SELFAdjust. [The 97 pF version](https://cache.nxp.com/docs/en/data-sheet/SL2S3103.pdf#page=3) lacks it. |
+| UID-OTP | `ICODE UID-OTP SL2 ICS12` | 13.56 MHz | Legacy EPC | One-time programming. Skip for replacement cards. |
+
+**Check the selected size.** `I45 coated paper` and `50 × 50 mm wet inlay` describe the label. `ICODE X` and `ICODE 2` are too ambiguous to confirm SLIX2. One product page can offer a different chip for each size, or mix HF and UHF options.
+
+**Message for a seller offering SLIX2**
+
+> Can you confirm that the 50 × 50 mm option uses NXP ICODE SLIX2 (SL2S2602), 13.56 MHz ISO 15693, with 80 four-byte blocks and 316 user bytes? Is user block 1 writable without a password? Could you send a photo of the chip model and memory size from a scan, with the serial number covered?
 
 **What could help a stack.** Overlapping antennas can shift each other’s tuning. [SLIX2](https://cache.nxp.com/docs/en/data-sheet/SL2S2602.pdf#page=1) tolerates more detuning than SLIX. The 23.5 pF ICODE 3 can adjust its tuning. Both support persistent quiet mode so a reader can temporarily silence tags it has already counted. These features make them candidates for NFC-V experiments. Neither has demonstrated an advantage over ILT-M on DropMix.
 
@@ -70,21 +135,28 @@ For play, search for `DropMix` plus the printed card number or pack name. For ex
 
 ### Other labels you may see
 
-These are **untested on DropMix** for reading, writing and stacking. The search terms identify parts for research. Memory is in bytes. Some speeds require vendor-specific commands.
+These are **untested on DropMix** for reading, writing and stacking. The search terms identify parts for research. Some speeds require vendor-specific commands. Memory is available user space unless marked as a total.
 
-| Search term | Protocol | Link (kbps) | Memory | Inventory (tags/s) |
-| --- | --- | ---: | ---: | ---: |
-| [`ICODE SLIX-L`](https://cache.nxp.com/docs/en/data-sheet/SL2S5002_SL2S5102.pdf#page=10) / [`ICODE SLIX-S`](https://cache.nxp.com/docs/en/data-sheet/SL2S5302_SL2S5402.pdf#page=9) | NFC-V | 53 | 32 / 160 | — |
-| [`ICODE DNA SL2S6002`](https://cache.nxp.com/docs/en/data-sheet/SL2S6002_SDS.pdf#page=2) | NFC-V | 53 | 252 | 90¹ |
-| [`ICODE 3 TagTamper SL2S3003TT`](https://cache.nxp.com/docs/en/data-sheet/SL2S3003_SL2S3003TT.pdf#page=3) | NFC-V | 212 | 300 | 90¹ |
-| [`NTAG 5 Switch`](https://cache.nxp.com/docs/en/data-sheet/NTP5210.pdf#page=3) / [`NTAG 5 Link`](https://cache.nxp.com/docs/en/data-sheet/NTP53x2.pdf#page=3) / [`NTAG 5 Boost`](https://cache.nxp.com/docs/en/data-sheet/NTA5332.pdf#page=3) | NFC-V | 53 | 512 / 2,048 / 2,048 | — |
-| [`ST25TV512` / `ST25TV02K`](https://www.st.com/resource/en/datasheet/st25tv02k.pdf) | NFC-V | 53 | 64 / 256 | — |
-| [`ST25DV04KC` / `ST25DV16KC` / `ST25DV64KC`](https://www.st.com/resource/en/datasheet/st25dv04kc.pdf) | NFC-V | 53 | 512 / 2,048 / 8,192 | — |
-| [`ST LRI2K`](https://www.st.com/resource/en/datasheet/lri2k.pdf) | NFC-V | 53 | 256 | — |
-| [`TI Tag-it HF-I Plus`](https://www.ti.com/lit/ug/scbu004b/scbu004b.pdf#page=12) | NFC-V | 26 | 256 | — |
-| [`ICODE EPC SL2 ICS10` / `ICODE UID SL2 ICS11`](https://media.digikey.com/pdf/data%20sheets/nxp%20pdfs/ht2%20moa3%20s20.pdf#page=3) | Legacy EPC | 53 | 17 / 24 total | — |
+| Search term | Part number or variant | ISO/IEC | Radio family | Link (kbps) | Memory (bytes) | Inventory (tags/s) |
+| --- | --- | --- | --- | ---: | ---: | ---: |
+| [ICODE SLIX-L](https://cache.nxp.com/docs/en/data-sheet/SL2S5002_SL2S5102.pdf#page=10) | SL2S5002 / SL2S5102 | 15693 | NFC-V | 53 | 32 | — |
+| [ICODE SLIX-S](https://cache.nxp.com/docs/en/data-sheet/SL2S5302_SL2S5402.pdf#page=9) | SL2S5302 / SL2S5402 | 15693 | NFC-V | 53 | 160 | — |
+| [ICODE DNA](https://cache.nxp.com/docs/en/data-sheet/SL2S6002_SDS.pdf#page=2) | SL2S6002 | 15693 | NFC-V | 53 | 252 | 90¹ |
+| [ICODE 3 TagTamper](https://cache.nxp.com/docs/en/data-sheet/SL2S3003_SL2S3003TT.pdf#page=3) | SL2S3003TT | 15693 | NFC-V | 212 | 300 | 90¹ |
+| [NTAG 5 Switch](https://cache.nxp.com/docs/en/data-sheet/NTP5210.pdf#page=3) | NTP5210 | 15693 | NFC-V | 53 | 512 | — |
+| [NTAG 5 Link](https://cache.nxp.com/docs/en/data-sheet/NTP53x2.pdf#page=3) | NTP5312 / NTP5332 | 15693 | NFC-V | 53 | 2,048 | — |
+| [NTAG 5 Boost](https://cache.nxp.com/docs/en/data-sheet/NTA5332.pdf#page=3) | NTA5332 | 15693 | NFC-V | 53 | 2,048 | — |
+| [ST25TV](https://www.st.com/resource/en/datasheet/st25tv02k.pdf) | ST25TV512 | 15693 | NFC-V | 53 | 64 | — |
+| [ST25TV](https://www.st.com/resource/en/datasheet/st25tv02k.pdf) | ST25TV02K | 15693 | NFC-V | 53 | 256 | — |
+| [ST25DV](https://www.st.com/resource/en/datasheet/st25dv04kc.pdf) | ST25DV04KC | 15693 | NFC-V | 53 | 512 | — |
+| [ST25DV](https://www.st.com/resource/en/datasheet/st25dv04kc.pdf) | ST25DV16KC | 15693 | NFC-V | 53 | 2,048 | — |
+| [ST25DV](https://www.st.com/resource/en/datasheet/st25dv04kc.pdf) | ST25DV64KC | 15693 | NFC-V | 53 | 8,192 | — |
+| [ST LRI2K](https://www.st.com/resource/en/datasheet/lri2k.pdf) | LRI2K | 15693 | NFC-V | 53 | 256 | — |
+| [TI Tag-it](https://www.ti.com/lit/ug/scbu004b/scbu004b.pdf#page=12) | HF-I Plus | 15693 | NFC-V | 26 | 256 | — |
+| [ICODE EPC](https://media.digikey.com/pdf/data%20sheets/nxp%20pdfs/ht2%20moa3%20s20.pdf#page=3) | SL2 ICS10 | — | Legacy EPC | 53 | 17 total | — |
+| [ICODE UID](https://media.digikey.com/pdf/data%20sheets/nxp%20pdfs/ht2%20moa3%20s20.pdf#page=3) | SL2 ICS11 | — | Legacy EPC | 53 | 24 total | — |
 
-A dash means we lack a comparable inventory rating. Grouped memory sizes follow the model order.
+All rows use 13.56 MHz. A dash means the source gives no comparable rating or ISO code. The legacy tags use the reader’s separate EPC/UID mode.
 
 ## Storage profiles in the prototype
 
