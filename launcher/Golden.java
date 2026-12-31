@@ -1455,29 +1455,28 @@ public final class Golden extends Application implements Application.ActivityLif
             }
 
             void feature(LinearLayout parent, String name, String icon, String caption, int color, int tint) {
-                boolean compare = caption == null, open = topic.equals(name);
+                boolean open = topic.equals(name);
+                if (parent.getChildCount() > 0) space(parent, compact ? 0 : 8, compact ? 7 : 0);
                 LinearLayout item = box(true);
-                if (!compare) {
-                    if (parent.getChildCount() > 0) space(parent, compact ? 0 : 10, compact ? 7 : 0);
-                    GradientDrawable bg = shape(open ? 0xff12333a : PANEL, 12);
-                    bg.setStroke(dp(1), open ? MINT : EDGE);
-                    item.setBackground(bg);
-                    item.setPadding(dp(11), dp(10), dp(11), dp(10));
-                    item.setMinimumHeight(dp(60));
-                } else item.setMinimumHeight(dp(44));
+                GradientDrawable bg = shape(open ? 0xff12333a : PANEL, 12);
+                bg.setStroke(dp(1), open ? MINT : EDGE);
+                item.setBackground(bg);
+                int pad = dp(compact ? 11 : 7);
+                item.setPadding(pad, dp(10), pad, dp(10));
+                item.setMinimumHeight(dp(60));
                 FrameLayout mark = new FrameLayout(a);
-                if (!compare) mark.setBackground(shape(tint, 10));
+                mark.setBackground(shape(tint, 10));
                 mark.addView(new PreviewIcon(a, icon, color),
                         new FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER));
-                item.addView(mark, dp(compare ? 19 : 32), dp(32));
-                space(item, 8, 0);
-                LinearLayout labels = box(false);
-                labels.addView(label(name, compare ? 13 : 14, compare ? MINT : INK, true));
-                if (!compare && compact) labels.addView(label(caption, 13, MUTED, false));
-                item.addView(labels, new LinearLayout.LayoutParams(compare && !compact ? -2 : 0, -2,
-                        compare && !compact ? 0 : 1));
+                int side = dp(compact ? 32 : 28);
+                item.addView(mark, side, side);
                 space(item, 6, 0);
-                PreviewIcon arrow = new PreviewIcon(a, "Chevron", compare || open ? MINT : MUTED);
+                LinearLayout labels = box(false);
+                labels.addView(label(name, 14, INK, true));
+                if (compact) labels.addView(label(caption, 13, MUTED, false));
+                item.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
+                space(item, 4, 0);
+                PreviewIcon arrow = new PreviewIcon(a, "Chevron", open ? MINT : MUTED);
                 if (open) arrow.setRotation(90);
                 item.addView(arrow, dp(16), dp(16));
                 item.setFocusable(true);
@@ -1488,7 +1487,6 @@ public final class Golden extends Application implements Application.ActivityLif
                     render(firmware);
                 });
                 if (compact) parent.addView(item, -1, -2);
-                else if (compare) parent.addView(item, -2, -2);
                 else parent.addView(item, new LinearLayout.LayoutParams(0, -2, 1));
             }
 
@@ -1514,19 +1512,17 @@ public final class Golden extends Application implements Application.ActivityLif
             }
 
             void features(Firmware f) {
-                LinearLayout heading = box(!compact), links = box(!compact);
-                TextView title = label("What Custom adds", 17, INK, true);
-                if (compact) heading.addView(title);
-                else grow(heading, title, 1);
-                feature(heading, "Compare Stock & Custom", "Compare", null, MINT, 0);
-                body.addView(heading, -1, -2);
+                body.addView(label("What Custom adds", 17, INK, true));
+                space(body, 0, 10);
+                LinearLayout links = box(!compact);
                 feature(links, "Clone Card", "Copy", "Write and verify a compatible tag", MINT, 0xff123e41);
                 feature(links, "Mixed stacks", "Series", "Originals and copies in all five slots", 0xffc2a6ff, 0xff352d55);
                 feature(links, "Reader fixes", "Reader", "Card detection and repeat stack reads", 0xff8cbfff, 0xff233753);
+                feature(links, "Compare Firmwares", "Compare", "See Stock and Custom side by side", GOLD, 0xff4b3f31);
                 body.addView(links, -1, -2);
                 if (topic.isEmpty()) return;
                 LinearLayout panel = section(false);
-                if (topic.equals("Compare Stock & Custom")) {
+                if (topic.equals("Compare Firmwares")) {
                     panel.setPadding(0, 0, 0, 0);
                     panel.setBackground(shape(EDGE, 12));
                     panel.setClipToOutline(true);

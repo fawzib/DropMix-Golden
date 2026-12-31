@@ -38,6 +38,8 @@ class Game:
             for x,y in (('X0','R0'),('LR','LR'),('SP','SP'),('PC','PC'))]
         lib = 'lib/'+a('arm64-v8a','armeabi-v7a')+'/libil2cpp.so'
         self.u = u = Uc(a(UC_ARCH_ARM64, UC_ARCH_ARM), UC_MODE_ARM)
+        if not wide:
+            u.reg_write(arm.UC_ARM_REG_FPEXC, 1 << 30)  # IsScanning checks a float cooldown
         u.mem_map(0x200000,0x3200000)
         with ZipFile(APK) as apk:
             code = apk.read(lib)
@@ -85,7 +87,8 @@ class Game:
         self.string(PEER,'synthetic-board-a')
         self.string(VERSION,'C3410_CSR_GTR_PR03')
         self.reads, self.calls = [], []
-        self.stubs = {a(0x1a8029c,0x190ecec):OTA, a(0x1a77a00,0x190469c):1,
+        self.permission = a(0x141ee80,0x117e594)
+        self.stubs = {self.permission:0, a(0x1a8029c,0x190ecec):OTA, a(0x1a77a00,0x190469c):1,
                       a(0x16dd3c4,0x14bfcd0):1, a(0x1a586f8,0x18dedd0):START,
                       a(0x1a562c8,0x18dc240):1909, a(0xb99138,0x798618):0}
         for p in [*self.stubs,self.invoke,self.switch,self.image,self.stock,self.load]:
@@ -227,6 +230,58 @@ class Game:
 
 
 class FirmwareTest(unittest.TestCase):
+    def test_firmware_starts_scan(self):
+        for wide in (False,True):
+            g=Game(wide)
+            scanning=READER+g.addr(0x138,0xcc)
+            scan=g.addr(0x16e662c,0x14cb520)
+            starts=[]
+            def start(cpu,*args):
+                starts.append(cpu.reg_read(g.r0))
+                cpu.mem_write(scanning,b'\1')
+                cpu.reg_write(g.pc,cpu.reg_read(g.lr))
+            g.u.hook_add(UC_HOOK_CODE,start,begin=scan,end=scan)
+            g.put(g.peer,0)
+            self.assertEqual(g.tick(),0)
+            self.assertFalse(starts)  # no permission
+            self.assertEqual(g.get(MAIL+48),0)
+            g.stubs[g.permission]=1
+            g.put(MAIL,0)
+            g.tick()
+            self.assertFalse(starts)
+            g.put(MAIL,1)
+            self.assertEqual((g.tick(),g.tick()),(0,0))
+            self.assertEqual(starts,[READER])
+            self.assertEqual(g.get(MAIL+48),3)
+            g.u.mem_write(scanning,b'\0')
+            g.attach()
+            self.assertEqual((g.tick(),g.tick(2),g.tick(4)),(0,2,3))
+            g.transition(14)
+            g.tick()
+            g.transition(15)
+            self.assertEqual(g.tick(),4)
+            self.assertEqual(starts,[READER])  # final control still connected
+            g.event(g.final)
+            g.put(g.peer,0)
+            self.assertEqual((g.tick(),g.tick()),(4,4))
+            self.assertEqual(starts,[READER,READER])
+            g.u.mem_write(scanning,b'\0')
+            g.transition(1)
+            self.assertEqual(g.tick(),4)
+            self.assertEqual(starts,[READER]*3)
+            self.assertFalse(g.scan_result(0,other=True))
+            self.assertTrue(g.scan_result(0))
+            g.u.mem_write(scanning,b'\0')
+            g.event(g.connect)
+            g.put(g.peer,PEER)
+            g.transition(1)
+            self.assertEqual(g.tick(),4)  # reject the previous link's revision
+            g.consume_revision_request()
+            g.string(VERSION,'C3410_CSR_GTR_'+REVISION)
+            g.event(g.revision)
+            self.assertEqual(g.tick(),5)
+            self.assertEqual(g.calls,[3,4])
+
     def test_reconnect_after_failure(self):
         for wide in (False,True):
             g=Game(wide)
@@ -257,7 +312,7 @@ class FirmwareTest(unittest.TestCase):
             for expected in (1,2,2):
                 g.u.mem_write(failed,b'\1')
                 self.assertEqual(g.tick(),4)
-                self.assertEqual(g.get(MAIL+48),3)
+                self.assertEqual(g.get(MAIL+48),0)  # BLE initialization is not a scan
                 self.assertEqual(starts,[READER]*expected)
                 self.assertEqual(g.tick(),4)
                 self.assertEqual(len(starts),expected)

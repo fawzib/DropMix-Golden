@@ -8,7 +8,7 @@ Edit DG firmware directly in this folder. For a file that is missing, copy it fr
 
 ## DG01 dual reader
 
-**Offline candidate, 2026-12-31.** SHA-256 `5f2649a8ff336b0ead5161ad105dd0524353c741076c805708d4af004a730053`. The signed private APK still contains the preceding build (`73915359…`). The board still uses the [earlier Mode 3 image](#dg01-board-nfc). Do not infer support from the DG01 name. No transfer, installation or physical write was performed for this candidate.
+**Private Golden 2.0, 2026-12-31.** The signed APK bundles DG01 SHA-256 `5f2649a8ff336b0ead5161ad105dd0524353c741076c805708d4af004a730053`. The board last ran the [earlier Mode 3 image](#dg01-board-nfc). Both report DG01. The dual reader has only been tested in simulation.
 
 In **Swaps → Firmware → Switch gameplay mode**, select a mode to save it in Golden. **Saved** shows the local preference. **Active** appears after the connected board confirms it. The board starts each game connection in Maximum Performance. Golden applies Extended Compatibility to the connected board. D8 actions 8 and 9 select the modes outside a writer session. Only the corresponding one-byte B8 or B9 reply confirms the choice. A D8 echo leaves it unconfirmed. A1 and A3 masks keep their original meaning.
 
@@ -54,7 +54,7 @@ foreach ($name in 'deadline','game_wait','trace','mixed','benchmark') {
 
 ### Previous dual reader runs
 
-The following results and fixtures refer to `73915359…`, the build in the signed private APK.
+The following results and fixtures refer to `73915359…`, the build in the previous signed private APK.
 
 The [reader](opt_extra.c) uses the five PR03 check values for the probe and 16, 32, 64 and 128 response windows. Recheck every command against PR03 if these inputs change. [reset_report](packets.c) already clears the cursor and byte count. Removing the duplicate stores and simplifying inventory added no calls or RAM. After linking, padding grew from 124 to 198 of 16,856 words. The largest gap holds seven words. All 235 checked paths retained their frame totals.
 
@@ -268,7 +268,7 @@ The app decides whether an update is newer. [Golden's Android comparison](../../
 
 ## Development APK input
 
-The [private Golden 2.0 APK](../ENGINEERING.md#clone-card-private-build) at `output/2.0/DropMix-Golden.apk` contains DG01 `73915359…`. The 100 ms NFC-V write deadline requires a new APK build.
+The [private Golden 2.0 APK](../ENGINEERING.md#dg01-tablet-update) at `output/2.0/DropMix-Golden.apk` contains DG01 `5f2649a8…` with the 100 ms NFC-V write deadline.
 
 The [APK builder](../../builder/Builder.java) reads this folder's `VERSION`, verifies the filename and SHA-256, and bundles `assets/firmware/custom.img` and `assets/firmware/custom.sha256`. The [Firmware screen](../../launcher/Firmware.java) verifies the bytes again and uses the checked revision for the label and board comparison. Stock uses the PR03 asset in Unity. The repository root `VERSION` controls the app release separately.
 

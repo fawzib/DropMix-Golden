@@ -206,15 +206,23 @@ void poll_menu(void *reader, Addr base, volatile Mail *m, Runtime *s) {
             fresh=0;
         }
     }
-    /* Same path as BoardConnectPanel.RetryConnection. On this tablet the first
-     * connection after DownloadComplete sometimes resets before discovery.
-     * ReconnectAfterFailure clears the failure flag itself once BLE has
-     * deinitialized. Never restart the radio during a transfer or live link. */
-    int searching = m->open && state==1 && !live &&
-        (s->phase==IDLE || s->phase==VERIFY);
-    if (searching && s->retries<2 && RUN(int,0x16eca2c,0x14d3054,reader)) {
-        RUN(void,0x16ee468,0x14d4ef8,reader);
-        if (!RUN(int,0x16eca2c,0x14d3054,reader)) s->retries++;
+    /* BoardConnectPanel.Update starts scans even without a connection failure.
+     * DownloadComplete can stay at 15 until the next OnConnect. Wait for
+     * OnDisconnect to clear the loader peer before searching there. */
+    int searching = 0;
+    if (m->open && !live && ((s->phase==IDLE && state==1) ||
+            (s->phase==VERIFY && (state==1 || (state==15 && !id))))) {
+        if (RUN(int,0x16eca2c,0x14d3054,reader)) { /* IsConnectionFailed */
+            if (s->retries<2) {
+                RUN(void,0x16ee468,0x14d4ef8,reader); /* ReconnectAfterFailure */
+                if (!RUN(int,0x16eca2c,0x14d3054,reader)) s->retries++;
+            }
+        } else if (!id || !id->length) {
+            if (!RUN(int,0x16de7a8,0x14c15f4,reader) && /* IsScanning includes cooldown */
+                    RUN(int,0x141ee80,0x117e594,0)) /* HasBluetoothPermission */
+                RUN(void,0x16e662c,0x14cb520,reader); /* Scan */
+            searching = FIELD(Byte,reader,ABI(0x138,0xcc)); /* active scan only */
+        }
     }
     U req = __atomic_load_n(&m->request,__ATOMIC_ACQUIRE);
     U cmd = req != m->reply && m->attempt==s->session ? m->action : 0;
@@ -310,7 +318,7 @@ void poll_menu(void *reader, Addr base, volatile Mail *m, Runtime *s) {
     m->session=s->session;
     m->link=s->link;
     m->state=STATE;
-    m->ready=searching && (!id || !id->length) ? 3 : live && !fresh && (s->phase==IDLE || s->phase==VERIFY)
+    m->ready=searching ? 3 : live && !fresh && (s->phase==IDLE || s->phase==VERIFY)
         ? 2 : ready && s->phase==IDLE;
     m->sent=STATE==14 ? COUNTER : s->sawFinal ? s->count : 0;
     m->total=s->count;

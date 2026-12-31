@@ -311,7 +311,7 @@ final class Firmware {
     String progress() {
         if (wrongPeer) return "Different board detected. Waiting for the original board…";
         if (phase == VERIFY) {
-            if (state == 15 && !acknowledged) return "Waiting for final response…";
+            if (state == 15 && !acknowledged && !searching) return "Waiting for final response…";
             if (recovery == CHECK_ONLY || recovery == RETRY_FAILED || recovery == RETRY_PENDING) {
                 String status = recovery == CHECK_ONLY ? "No firmware was sent. " :
                         recovery == RETRY_FAILED ? "Retry stopped. " : "Transfer interrupted. ";

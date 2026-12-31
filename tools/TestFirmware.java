@@ -117,6 +117,11 @@ public final class TestFirmware {
         publish(f, Firmware.VERIFY, 15, false, "", 9);
         require(f.locked() && !f.request(Firmware.RESET) && map.getInt(m + 4) == serial, "Resent on resume");
         require(!f.progress().contains("button"), "No button press during final response");
+        map.putInt(m + 48, 3); // Loader disconnected before the final callback.
+        map.putInt(m + 24, frame += 2);
+        f.refresh(10);
+        require(f.progress().contains("Searching") && !f.acknowledged, "Search after loader disconnect");
+        publish(f, Firmware.VERIFY, 15, false, "", 11);
         publish(f, Firmware.VERIFY, 1, true, "", 1500);
         require(f.progress().contains("Searching") && !f.ready(), "Checking for automatic reconnect");
         publish(f, Firmware.VERIFY, 1, true, "", 9500);
