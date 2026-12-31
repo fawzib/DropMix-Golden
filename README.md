@@ -60,7 +60,7 @@ Screenshots are from an Android emulator. [Card scanning and audio on a physical
 
 ## Clone Card preview
 
-**Clone Card is unavailable in the public APK.** It requires the experimental app and matching custom board firmware. These screenshots use a simulated board. Successful writing and playback still need confirmation on hardware.
+**Clone Card is unavailable in the public APK.** It requires the experimental app and [matching custom board firmware](https://github.com/fawzib/DropMix-Golden/wiki/Board-firmware). These screenshots use a simulated board. Successful writing and playback still need confirmation on hardware.
 
 1. In **Swaps → Cards**, press and hold a card, then tap **Clone Card**. The library supplies the card ID. Keep original cards off the board.
 2. Clear the board and place one [blank, writable tag](https://github.com/fawzib/DropMix-Golden/wiki/Clone-Card#before-you-start) in **slot 3** (the middle). Check **Target** and tap **Review write**.
