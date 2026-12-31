@@ -10,6 +10,12 @@
 
 This is the continuing record for the `feature/nfc-stage2` worktree. The experimental code is separate from the published APK. Add dated entries after each meaningful finding or test. Preserve the initial observation when a later test changes its interpretation. Keep tag serial numbers, pairing data, credentials and firmware images out of the log.
 
+## Tag comparison and buying guide
+
+**2026-12-31 · Documentation only.** The [tag guide](TAGS.md#compare-the-chips) and [wiki](https://github.com/fawzib/DropMix-Golden/wiki/NFC-and-RFID-compatibility#compare-the-chips) distinguish chip ratings, reader settings and board results. The [single-card test](#dg01-confirmed-lock-reply) identified ILT-M and received two lock replies. The [stack test](#hardware-and-software-evidence) established a count of two originals. Replacement writes, playback and stack order still need physical tests.
+
+**Checks.** Rendered both guides, compared the tables and checked the links, page references and wiki navigation. No firmware changes or new board tests.
+
 ## Firmware result after reconnect
 
 **2026-12-31 · Android only.** During the diagnostic DG01 reflash, DownloadComplete arrived at 03:15:21.678, the connection returned at 03:15:26.662, Unity rediscovered the application service at 03:15:27.760 and read DG01 at 03:15:30.444. The running revision arrived 8.766 seconds after DownloadComplete, within the existing 30-second verification window. An earlier transfer also exposed a final control write callback error. A final callback can be missing even when reconnection and revision reading succeed.
