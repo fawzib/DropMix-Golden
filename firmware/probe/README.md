@@ -1,6 +1,6 @@
 # DropMix Classic 1K read-only diagnostic
 
-**Classic diagnostic only. Leave the board on PR03.** This directory also contains the separate [factory PR03 C project](stock_c/README.md). The diagnostic described here runs in host tests and provides no installer, tag writer or factory restore.
+**Classic diagnostic only. Leave the board on PR03.** See the separate [factory PR03 C project](../stock_c/README.md). The diagnostic described here runs in host tests and provides no installer, tag writer or factory restore.
 
 The [PR03 target review](PR03.md) identifies the CSR1011 controller, the build label and the limits of the factory update. This diagnostic classifies fresh Type A inventory data from the center slot after the game has started. The stock Bluetooth count messages cannot supply these observations. Current hardware status is **unavailable**.
 

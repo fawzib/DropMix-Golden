@@ -1,6 +1,6 @@
 patch	8	40c95dfdfb2ea9f96ddb079f5704ae9a151c176ea4b8ed13b0e9886ceab2a137	AndroidManifest.xml
 patch	8	0e6f666784c7e92c8cd4147441857b1835dedaab28667307582b558823b1cdc9	classes.dex
-launcher	8	e87e87044752d43a236150f564dcba549c3e822f987ab04f4589700cdc5980bf	classes2.dex
+launcher	8	8260b063bc56d8b6c391db89b570b6f62785e09e4e155f1ff33a2fe82267b4d9	classes2.dex
 firmware	8	firmware.sha256	assets/firmware/custom.img
 firmware	8	firmware.sha256	assets/firmware/custom.sha256
 patch	8	86f442c8f2d279e6e02c1f907b3944551622e2333c392514ea982371a3de7b00	res/color/common_google_signin_btn_text_dark.xml

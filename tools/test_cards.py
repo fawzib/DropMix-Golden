@@ -41,7 +41,7 @@ class CardRuntime:
             "5ef96816671c8daa6e903d5d342f763689c821c8c16c5602fffde2066377d654",  # Golden
             "4613b85feaf290b1f4ffbe54449faf82244ba0e10e7ce849c6377619757cf6f7",
             "6771256e1414cc2eb94ca664abeb8055b9c51b777c4104c504a40a96f8de09bc",
-            "69015647d7284175ddfa3f4d45e87a90051b8e1322071635db45153d7e6a3379",  # Firmware menu and DG revision support
+            "7966f9495c8a340fc1bba3ead0dc991cde3a3280af6ff5a175feff2480f12f28",  # Firmware menu and DG revision support
         }:
             raise ValueError("Unexpected DropMix IL2CPP binary")
         self.u = u = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
@@ -819,7 +819,7 @@ class CardTest(unittest.TestCase):
     def start_arm32(self, code):
         self.assertIn(sha256(code).hexdigest(), {
             "06607748432cd30a53dce95709721b0385a11ab98ebc2ff1f534f58167586829",
-            "a864375a1066ec940c280c69438872e693ae6d8b4d6acbfce8d69b23da2d13b8",  # Firmware menu and DG revision support
+            "112dec7533cd65fb57bf67c78d28a1d146a49c3068aa3d714263c92264189a9d",  # Firmware menu and DG revision support
         })
         u = Uc(UC_ARCH_ARM, UC_MODE_ARM)
         u.mem_map(0x260000, 0x3000000)

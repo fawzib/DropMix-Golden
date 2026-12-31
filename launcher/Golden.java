@@ -396,6 +396,30 @@ public final class Golden extends Application implements Application.ActivityLif
                     stroke(2, 10, 2, 14); stroke(7, 6, 7, 18); stroke(12, 3, 12, 21);
                     stroke(17, 7, 17, 17); stroke(22, 10, 22, 14);
                     break;
+                case "Chip":
+                    path.addRoundRect(5, 5, 19, 19, 3, 3, Path.Direction.CW);
+                    path.addRoundRect(9, 9, 15, 15, 1, 1, Path.Direction.CW);
+                    for (int p = 8; p <= 16; p += 4) {
+                        stroke(p, 2, p, 5); stroke(p, 19, p, 22);
+                        stroke(2, p, 5, p); stroke(19, p, 22, p);
+                    }
+                    break;
+                case "Shield":
+                    stroke(12, 2, 20, 5, 20, 11);
+                    path.quadTo(20, 18, 12, 22);
+                    path.quadTo(4, 18, 4, 11);
+                    path.lineTo(4, 5); path.lineTo(12, 2);
+                    stroke(8, 12, 11, 15, 16, 9);
+                    break;
+                case "Reflash":
+                    path.addArc(3, 3, 21, 21, 5, 321);
+                    stroke(20, 2, 20, 8, 14, 8);
+                    break;
+                case "Upgrade":
+                    stroke(12, 16, 12, 3); stroke(6, 9, 12, 3, 18, 9);
+                    stroke(4, 16, 4, 21, 20, 21, 20, 16);
+                    break;
+                case "Checked": stroke(4, 12, 10, 18, 20, 6); break;
                 case "Swap":
                     stroke(5, 8, 19, 8); stroke(15, 4, 19, 8, 15, 12);
                     stroke(19, 16, 5, 16); stroke(9, 12, 5, 16, 9, 20);
@@ -1059,6 +1083,7 @@ public final class Golden extends Application implements Application.ActivityLif
 
         final class FirmwarePanel extends ScrollView implements Runnable {
             final LinearLayout body = box(false);
+            final TextView percent = label("", 17, MINT, true);
             final ProgressBar bar = new ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal);
             String previous;
 
@@ -1101,12 +1126,15 @@ public final class Golden extends Application implements Application.ActivityLif
                 }
                 String key = f.phase + "/" + f.state + "/" + f.version + "/" + f.selected + "/" +
                         f.customReady + "/" + f.customFailed + "/" + f.ready() + "/" + f.stale +
-                        "/" + f.pending + "/" + f.waiting + "/" + f.acknowledged;
+                        "/" + f.pending + "/" + f.waiting + "/" + f.acknowledged +
+                        "/" + f.reading + "/" + f.wrongPeer + "/" + f.searching + "/" + f.wakeBoard +
+                        "/" + f.recovery;
                 if (!key.equals(previous)) {
                     previous = key;
                     render(f);
                 }
                 if (f.state == 14 && f.total > 0) {
+                    percent.setText(Math.min(100, f.sent * 100 / f.total) + "%");
                     bar.setMax(f.total);
                     bar.setProgress(f.sent);
                     bar.setContentDescription(f.sent + " of " + f.total + " blocks");
@@ -1125,7 +1153,7 @@ public final class Golden extends Application implements Application.ActivityLif
 
             LinearLayout section(boolean horizontal) {
                 LinearLayout panel = box(horizontal);
-                panel.setPadding(dp(14), dp(10), dp(14), dp(10));
+                panel.setPadding(dp(16), dp(14), dp(16), dp(14));
                 panel.setBackground(shape(PANEL, 14));
                 space(body, 0, 8);
                 body.addView(panel, -1, -2);
@@ -1133,12 +1161,55 @@ public final class Golden extends Application implements Application.ActivityLif
             }
 
             void choice(String name, String version, String detail, int cmd, boolean enabled) {
+                boolean current = firmware.installed(version);
+                boolean newer = firmware.updateAvailable(version);
+                int tone = current ? MINT : newer ? GOLD : MUTED;
+                boolean compact = a.getResources().getDisplayMetrics().widthPixels < dp(530);
                 LinearLayout row = section(true), labels = box(false);
-                labels.addView(label(name + "  ·  " + version, 17, INK, true));
+                if (current || newer) {
+                    GradientDrawable border = shape(current ? 0xff122f36 : 0xff332b24, 14);
+                    border.setStroke(dp(1), current ? 0xff26736d : 0xff936e39);
+                    row.setBackground(border);
+                }
+                if (!compact) {
+                    FrameLayout icon = new FrameLayout(a);
+                    icon.setBackground(shape(current ? 0xff18504e : newer ? 0xff574125 : EDGE, 12));
+                    icon.addView(new PreviewIcon(a, cmd == Firmware.CUSTOM ? "Chip" : "Shield", tone),
+                            new FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER));
+                    row.addView(icon, dp(44), dp(44));
+                    space(row, 13, 0);
+                }
+                LinearLayout heading = box(!compact);
+                heading.addView(label(name + (version.isEmpty() ? "" : "  ·  " + version), 17,
+                        current || newer ? tone : INK, true));
+                if (current || newer) {
+                    LinearLayout badge = box(true);
+                    badge.setPadding(dp(7), dp(3), dp(8), dp(3));
+                    badge.setBackground(shape(current ? 0xff18504e : 0xff574125, 8));
+                    badge.addView(new PreviewIcon(a, current ? "Checked" : "Upgrade", tone), dp(14), dp(14));
+                    space(badge, 4, 0);
+                    badge.addView(label(current ? "Installed" : "Update available", 12, tone, true));
+                    space(heading, compact ? 0 : 10, compact ? 4 : 0);
+                    heading.addView(badge, -2, -2);
+                }
+                labels.addView(heading);
+                space(labels, 0, 3);
                 labels.addView(label(detail, 13, MUTED, false));
                 row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
                 space(row, 8, 0);
-                row.addView(action("Install " + name, cmd, enabled), -2, dp(44));
+                String title = (newer ? "Update " : "Reflash ") + name.toLowerCase(Locale.ROOT);
+                int ink = !enabled ? MUTED : current || newer ? BG : INK;
+                LinearLayout button = box(true);
+                button.setGravity(Gravity.CENTER);
+                button.setBackground(shape(enabled && (newer || current) ? tone : EDGE, 11));
+                button.addView(new PreviewIcon(a, newer ? "Upgrade" : "Reflash", ink), dp(18), dp(18));
+                space(button, 7, 0);
+                button.addView(label(title, 14, ink, true));
+                button.setContentDescription(title + " " + version);
+                button.setOnClickListener(v -> send(cmd));
+                button.setFocusable(true);
+                button.setEnabled(enabled);
+                row.addView(button, dp(154), dp(46));
             }
 
             void render(Firmware f) {
@@ -1147,16 +1218,19 @@ public final class Golden extends Application implements Application.ActivityLif
                 if (bar.getParent() != null) ((ViewGroup) bar.getParent()).removeView(bar);
                 boolean running = f.phase == Firmware.TRANSFER || f.phase == Firmware.VERIFY;
                 boolean known = !f.stale && !running && !f.version.isEmpty();
-                String title = known ? "Installed  ·  " + f.revision() : "Board firmware";
-                String subtitle = known ? f.match() : "Connect a board to check its version.";
+                String title = "Board firmware";
+                String subtitle = known ? "Installed  ·  " + f.revision() + "   /   " + f.match()
+                        : "Connect a board to check its version.";
                 if (f.stale) subtitle = f.active() ? "Update status unavailable. Keep the board on."
                         : "Waiting for the game’s board reader…";
                 else if (running) subtitle = "Keep the board on and your device nearby.";
+                else if (f.searching) subtitle = f.connectionHint();
+                else if (f.reading) subtitle = "Reading the version from the board…";
                 else if (f.pending) subtitle = "Waiting for the board…";
                 else if (known && f.phase == Firmware.IDLE && !f.ready() && f.recognized())
                     subtitle = "Waiting for the board to be ready…";
                 body.addView(label(title, 20, INK, true));
-                body.addView(label(subtitle, 14, MUTED, false));
+                body.addView(label(subtitle, 14, known && f.recognized() ? MINT : MUTED, false));
                 if (f.phase == Firmware.IDLE) {
                     String detail = f.customFailed ? "File missing or damaged" :
                             f.customReady ? "Adds additional features" : "Checking file…";
@@ -1165,7 +1239,9 @@ public final class Golden extends Application implements Application.ActivityLif
                     return;
                 }
                 LinearLayout panel = section(false);
-                panel.addView(label(f.choice(), 14, MINT, true));
+                boolean retrying = running && f.recovery == Firmware.RETRY_ACTIVE;
+                panel.addView(label(retrying ? f.choice() + "  ·  Retry 1 of 1" : f.choice(), 14,
+                        retrying ? GOLD : MINT, true));
                 boolean enable = !f.pending && !f.stale;
                 if (f.phase == Firmware.ANYWAY || f.phase == Firmware.PROMPT) {
                     boolean extra = f.phase == Firmware.ANYWAY;
@@ -1179,13 +1255,17 @@ public final class Golden extends Application implements Application.ActivityLif
                     grow(buttons, action(extra ? "Continue" : "Confirm",
                             extra ? Firmware.ACCEPT : Firmware.CONFIRM, enable), 1);
                     panel.addView(buttons, -1, dp(44));
-                } else if (running && !(f.waiting && f.state == 1)) {
-                    String status = f.phase == Firmware.TRANSFER ? f.progress() :
-                            f.state == 15 && !f.acknowledged ? "Waiting for final response…" :
-                            "Reconnecting and checking firmware…";
-                    if (f.waiting) status = "Installation unconfirmed. Waiting for the board to reconnect.";
-                    panel.addView(label(f.stale ? "Installation unconfirmed" : status, 18, INK, true));
-                    if (f.state == 14) panel.addView(bar, -1, dp(20));
+                } else if (running) {
+                    LinearLayout status = box(true);
+                    status.addView(label(f.stale ? "Waiting for update status…" : f.progress(),
+                            18, f.wakeBoard && !f.stale ? GOLD : INK, true),
+                            new LinearLayout.LayoutParams(0, -2, 1));
+                    panel.addView(status, -1, -2);
+                    if (f.state == 14 && !f.stale && f.total > 0) {
+                        if (percent.getParent() != null) ((ViewGroup) percent.getParent()).removeView(percent);
+                        status.addView(percent, -2, -2);
+                        panel.addView(bar, -1, dp(20));
+                    }
                 } else {
                     panel.addView(label(f.result(), 17, INK, true));
                     space(panel, 0, 10);

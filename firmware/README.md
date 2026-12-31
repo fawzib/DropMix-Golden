@@ -12,7 +12,7 @@ Start with the [locked PR03 build and drift checks](baselines/PR03/README.md). K
 
 ## Factory PR03
 
-The [reconstructed C project](probe/stock_c/README.md) builds the complete C3410 PR03 update. All 355 XAP functions and both [8051 programs](probe/stock_8051/README.md) matched the original instructions. The saved file matched all 305,427 bytes. Run `./tools/build_pr03_c.ps1 -CheckOnly` from the NFC worktree to verify it offline. The build uses a private Windows-protected factory profile. The [additional audit](probe/XAP.md#rebuilding-the-stock-application) compares the full file after each function using an independent stock image.
+The [reconstructed C project](stock_c/README.md) builds the complete C3410 PR03 update. All 355 XAP functions and both [8051 programs](stock_c/8051.md) matched the original instructions. The saved file matched all 305,427 bytes. Run `uv run --offline firmware/build.py Standalone -CheckOnly` from the NFC worktree to verify it offline. The build uses a private Windows-protected factory profile. The [additional audit](probe/XAP.md#rebuilding-the-stock-application) compares the full file after each function using an independent stock image.
 
 **Keep the only working board on factory PR03.** The owner’s MIFARE Classic 1K sticker registered no playable card. The [reader and tag compatibility review](TAGS.md) identifies the SLRC610 on the FCC sample. This hardware has no supported NFC-A mode for Classic or NTAG213/215/216.
 
@@ -111,7 +111,7 @@ The [Android Bluetooth client](../launcher/BoardWriter.java) and [CSR access han
 
 ## Reproduce the checks
 
-For stock PR03 use the [C build and verification guide](probe/stock_c/README.md). The checks below exercise the experimental writer and its simulations.
+For stock PR03 use the [C build and verification guide](stock_c/README.md). The checks below exercise the experimental writer and its simulations.
 
 Use the repository's bundled JDK and a C11 compiler on the path. From the project root run `python tools/test_sticker.py -v`. With no system compiler, set `GOLDEN_TEST_ZIG=1` to use the pinned Zig compiler via uv. All vectors and binaries are generated in a temporary directory.
 

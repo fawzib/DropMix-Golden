@@ -15,6 +15,34 @@ import pr03_pipeline as pipeline
 from pr03_play import AH, AL, STACK, Replay, Y
 
 
+class RevisionTests(unittest.TestCase):
+    def test_only_two_digit_dg(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "VERSION"
+            for value in ("DG1", "DG000", "dg01", "DG0X", "PR03", "DG01\nDG02"):
+                path.write_text(value)
+                with self.assertRaises(ValueError):
+                    layout.revision(path.parent)
+
+    def test_revision_change_keeps_one_image(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            folder = root / "custom"
+            folder.mkdir()
+            for version in ("DG01", "DG02"):
+                (folder / "VERSION").write_text(version + "\n")
+                image = root / version / f"C3410_CSR_{version}_update.img"
+                image.parent.mkdir()
+                image.write_bytes(version.encode())
+                checksum = pipeline.digest(image.read_bytes())
+                with contextlib.redirect_stdout(io.StringIO()):
+                    layout.publish(folder, version, image, checksum)
+                self.assertEqual(list(folder.glob("*.img")), [folder / image.name])
+                self.assertEqual((folder / "firmware.sha256").read_text(), f"{checksum}  {image.name}\n")
+            with self.assertRaisesRegex(ValueError, "VERSION changed"):
+                layout.publish(folder, "DG01", image, checksum)
+
+
 class PlacementTests(unittest.TestCase):
     def test_exact_fit_and_fragmentation(self):
         plan = [(10, 18, "a"), (18, 25, "b")]

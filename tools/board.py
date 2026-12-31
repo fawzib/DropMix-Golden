@@ -514,7 +514,11 @@ class Edits:
             """)
         poll = start + len(code)
         code += firmware_menu.compile_method(is64, "firmware_menu.c", "poll_menu")
-        firmware_menu.install(is64, hook, poll)
+        state = start + len(code)
+        code += firmware_menu.compile_method(is64, "firmware_menu.c", "menu_state")
+        scan = start + len(code)
+        code += firmware_menu.compile_method(is64, "firmware_menu.c", "menu_scan")
+        firmware_menu.install(is64, hook, poll, state, scan)
 
         # FirmwareImage.IsLatestFirmwareVersionNewer delegates the two strings
         # here after checking the asset. Keep the original manual prompts.

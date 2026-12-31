@@ -40,7 +40,6 @@
 !/firmware/HANDOFF.md
 !/firmware/TAGS.md
 !/firmware/probe/
-!/firmware/probe/pr03_control.c
 !/firmware/probe/pr03_io_control.asm
 !/firmware/probe/classic_probe.c
 !/firmware/probe/classic_probe.h
@@ -204,10 +203,11 @@
 !/.github/workflows/sign.yml
 
 # Offline, matching C sources. Keep assembly listings and custom images local.
-!/firmware/probe/stock_c/
-!/firmware/probe/stock_c/*.c
-!/firmware/probe/stock_c/*.h
-!/firmware/probe/stock_c/README.md
+!/firmware/build.py
+!/firmware/stock_c/
+!/firmware/stock_c/*.[ch]
+!/firmware/stock_c/README.md
+!/firmware/stock_c/8051.md
 !/tools/pr03_match.py
 !/tools/test_pr03_match.py
 !/tools/build_pr03_c.ps1
@@ -216,10 +216,6 @@
 !/tools/test_pr03_frames.py
 
 # Separate processor sources and read-only C translation tools.
-!/firmware/probe/stock_8051/
-!/firmware/probe/stock_8051/*.c
-!/firmware/probe/stock_8051/*.h
-!/firmware/probe/stock_8051/README.md
 !/tools/pr03_aux_c.py
 !/tools/test_pr03_aux_c.py
 !/tools/pr03_io_c.py
@@ -244,7 +240,7 @@
 !/tools/build_layout.ps1
 !/tools/pr03_layout.py
 !/tools/test_pr03_layout.py
-!/tools/test_dg01.py
+!/tools/test_dg.py
 !/tools/firmware_versions.c
 
 # One active firmware. Only its source and review files belong in Git.
@@ -253,8 +249,4 @@
 !/firmware/custom/firmware.sha256
 !/firmware/custom/changes.json
 !/firmware/custom/README.md
-!/firmware/custom/pr03_control.c
-!/firmware/custom/stock_c/
-!/firmware/custom/stock_c/*.[ch]
-!/firmware/custom/stock_8051/
-!/firmware/custom/stock_8051/*.[ch]
+!/firmware/custom/*.[ch]

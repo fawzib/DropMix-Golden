@@ -36,7 +36,7 @@ class FirmwareTest(unittest.TestCase):
             classes, _ = compile_launcher(Path(tmp), "TestFirmware.java")
             subprocess.run([JDK / "java", "-cp", f"{classes}{os.pathsep}{STUBS}",
                             "com.hasbro.dropmix.preservation.TestFirmware",
-                            ROOT / "firmware/custom/C3410_CSR_DG01_update.img"], check=True)
+                            ROOT / "firmware/custom"], check=True)
 
 
 class LayoutTest(unittest.TestCase):

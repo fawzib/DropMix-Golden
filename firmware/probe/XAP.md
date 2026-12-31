@@ -10,14 +10,14 @@ Use the [locked C build and comparison workflow](../baselines/PR03/README.md). I
 
 ## Rebuilding the stock application
 
-The [PR03 C project](stock_c/README.md) reproduces the full C3410 update. Use PowerShell in the NFC worktree. The [build script](../../tools/build_pr03_c.ps1) reads the local XAP toolchain settings and the protected factory profile for this Windows account. No board, APK, original firmware image or recovered assembly listing is needed for the default build.
+The [PR03 C project](../stock_c/README.md) reproduces the full C3410 update. Use PowerShell in the NFC worktree. The [build script](../../tools/build_pr03_c.ps1) reads the local XAP toolchain settings and the protected factory profile for this Windows account. No board, APK, original firmware image or recovered assembly listing is needed for the default build.
 
 ```powershell
 # Verify in memory.
-.\tools\build_pr03_c.ps1 -CheckOnly
+uv run --offline firmware/build.py Standalone -CheckOnly
 
 # Save a new verified stock image in a dated folder.
-.\tools\build_pr03_c.ps1
+uv run --offline firmware/build.py Standalone
 ```
 
 The default build checks [371 reference digests](../../tools/pr03_functions.sha256), 12 switch tables, six XUV regions, the transfer hash and the full file hash. For a direct comparison after **each** function, pass the independent frozen image. The audit also verifies the final image built from the protected profile.
@@ -25,13 +25,13 @@ The default build checks [371 reference digests](../../tools/pr03_functions.sha2
 ```powershell
 $root = Join-Path $env:LOCALAPPDATA 'DropMix-Golden\stock-rebuild'
 $image = Join-Path $root 'PR03\C3410_CSR_PR03_update.img'
-.\tools\build_pr03_c.ps1 -CheckOnly -ReferenceImage $image
+uv run --offline firmware/build.py Standalone -CheckOnly -ReferenceImage $image
 ```
 
 | Contents of the current build | Size | Source |
 | --- | ---: | --- |
-| XAP application and SDK callbacks | 16,856 words | 355 C functions including the 19 in [pr03_control.c](pr03_control.c) |
-| Auxiliary and I/O processors | 725 words | [Two C programs](stock_8051/README.md) of 912 and 534 bytes plus two length words |
+| XAP application and SDK callbacks | 16,856 words | 355 C functions including the 19 in [pr03_control.c](../stock_c/pr03_control.c) |
+| Auxiliary and I/O processors | 725 words | [Two C programs](../stock_c/8051.md) of 912 and 534 bytes plus two length words |
 | Program header | 8 words | Two relocated A05 pointers and six bitmap words |
 | Reconstructed data | 1,445 words | [Data definitions](../../tools/pr03_data_control.py) including 48 configuration words |
 | Private factory settings | 27 words | [Protected profile](../../tools/pr03_profile.py) for the other four configuration fields |

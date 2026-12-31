@@ -18,21 +18,59 @@ def compile_method(wide, source, entry):
             "-target", "arm-linux-android", "-mcpu=cortex_a8", "-marm"]
         subprocess.run([sys.executable, "-m", "ziglang", "cc", *arch, "-Oz", "-ffreestanding",
                         "-fno-stack-protector", "-fno-jump-tables", "-fno-vectorize",
-                        "-fno-slp-vectorize", "-Wall", "-Werror", "-c",
+                        "-fno-slp-vectorize", "-ffunction-sections", "-Wall", "-Werror", "-c",
                         Path(__file__).with_name(source), "-o", obj], check=True)
         with obj.open("rb") as stream:
             elf = ELFFile(stream)
             symbol, = elf.get_section_by_name(".symtab").get_symbol_by_name(entry)
-            if (symbol["st_value"] or elf.get_section_by_name(".rel.text") or
-                    elf.get_section_by_name(".rela.text")):
+            section = elf.get_section(symbol["st_shndx"])
+            if (symbol["st_value"] or elf.get_section_by_name(".rel" + section.name) or
+                    elf.get_section_by_name(".rela" + section.name)):
                 raise ValueError(f"{entry} must be self-contained and position independent")
-            return elf.get_section_by_name(".text").data()
+            return section.data()
 
 
-def install(wide, hook, poll):
+def install(wide, hook, poll, state, scan):
     # BSS, immediately after the existing map pointer. link, revisionLink,
     # finalReply, loadingCustom. No peer information is published to Android.
     if wide:
+        # Both OTA write helpers pass the payload length in w5. Control
+        # operations are single bytes. Data blocks are 20 or 16 bytes.
+        for site in (0x1a76cd0, 0x1a7cf8c):
+            hook(site, "bl #0x1c9b2e8", """
+                cmp w5,#20
+                b.eq packet
+                cmp w5,#16
+                b.ne original
+            packet:
+                adrp x9,#0x2d92000
+                str w5,[x9,#0x478]
+            original:
+                b #0x1c9b2e8
+            """, "bl")
+        # Scan callback, after the game's signal threshold. The reader holds
+        # the address from this result separately from the displayed name.
+        hook(0x16e1cd0, "ldrh w8,[x22,#0x10]", f"""
+            ldrh w0,[x22,#0x10]
+            ldr x1,[x19,#0x118]
+            adrp x2,#0x2d92000
+            add x2,x2,#0x468
+            bl #{scan}
+            mov w8,w0
+            b #0x16e1cd4
+        """)
+        hook(0x1a77268, "stp x28,x27,[sp,#-0x60]!", f"""
+            stp x0,x2,[sp,#-32]!
+            stp x29,x30,[sp,#16]
+            adrp x2,#0x2d92000
+            add x2,x2,#0x468
+            bl #{state}
+            mov w1,w0
+            ldp x29,x30,[sp,#16]
+            ldp x0,x2,[sp],#32
+            stp x28,x27,[sp,#-0x60]!
+            b #0x1a7726c
+        """)
         hook(0x16ddcdc, "stp d9,d8,[sp,#-0x40]!", f"""
             stp x0,x1,[sp,#-32]!
             stp x29,x30,[sp,#16]
@@ -76,8 +114,7 @@ def install(wide, hook, poll):
             stp x22,x21,[sp,#-0x30]!
             b #0x1a7c2fc
         """)
-        # ReadImageFile() normally calls TextAsset.get_text. Only during a
-        # synchronous Custom load use il2cpp_string_new_len on verified bytes.
+        # All reads during a confirmed Custom session use its verified bytes.
         hook(0x1a57f10, "bl #0xc45e40", """
             adrp x9,#0x2d92000
             ldr w10,[x9,#0x474]
@@ -92,6 +129,36 @@ def install(wide, hook, poll):
             b #0xc45e40
         """, "bl")
     else:
+        for site in (0x1903694, 0x190ae2c):
+            hook(site, "bl #0x1b90218", """
+                ldr ip,[sp,#4]
+                cmp ip,#20
+                cmpne ip,#16
+                bne original
+                relative ip 2824d0c
+                push {r0,r1}
+                mov r0,#1
+                str r0,[ip,#16]
+                pop {r0,r1}
+            original:
+                b #0x1b90218
+            """, "bl")
+        hook(0x14c5764, "ldrh r0,[r8,#8]", f"""
+            ldrh r0,[r8,#8]
+            ldr r1,[r4,#0xb8]
+            relative r2 2824d0c
+            bl #{scan}
+            b #0x14c5768
+        """)
+        hook(0x1903d4c, "push {r4,r5,r6,r7,r8,sb,sl,fp,lr}", f"""
+            push {{r0,r2,r3,lr}}
+            relative r2 2824d0c
+            bl #{state}
+            mov r1,r0
+            pop {{r0,r2,r3,lr}}
+            push {{r4,r5,r6,r7,r8,sb,sl,fp,lr}}
+            b #0x1903d50
+        """)
         hook(0x14c08a0, "push {r4,r5,r6,sl,fp,lr}", f"""
             push {{r0,r1,r4,lr}}
             relative r3 2824d0c

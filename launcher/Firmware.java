@@ -21,16 +21,18 @@ final class Firmware {
     static final int IDLE = 0, ANYWAY = 1, PROMPT = 2, TRANSFER = 3, VERIFY = 4,
             COMPLETE = 5, UNCERTAIN = 6, FAILED = 7;
     static final int STOCK = 1, CUSTOM = 2, ACCEPT = 3, CONFIRM = 4, CANCEL = 5, RESET = 6;
+    static final int CHECK_ONLY = 1, RETRY_PENDING = 2, RETRY_ACTIVE = 3, RETRY_FAILED = 4;
     private static final String PREFIX = "C3410_CSR_GTR_";
     private final ByteBuffer map;
     // A volatile read-modify-write separates direct buffer accesses on ARM,
     // including Android versions without VarHandle support.
     private final AtomicInteger fence = new AtomicInteger();
     private int sequence, reply, link, session;
-    private long lastFrame, checkingSince;
+    private long lastFrame, checkingSince, searchingSince = -1;
     private boolean connected, listening;
-    int phase, state, sent, total, selected;
-    boolean acknowledged, stale, pending, waiting, customReady, customFailed;
+    int phase, state, sent, total, selected, recovery;
+    boolean acknowledged, stale, pending, waiting, customReady, customFailed, reading, wrongPeer;
+    boolean searching, wakeBoard;
     String version = "";
     volatile String customVersion = "";
 
@@ -82,13 +84,22 @@ final class Firmware {
         if (on) {
             lastFrame = now;
             sequence = map.getInt(MAIL + 24);
+            version = "";
+            reading = true;
+            searching = wakeBoard = false;
+            searchingSince = -1;
             connected = stale = false;
+            if (phase == IDLE && !pending) {
+                map.putInt(MAIL + 120, map.getInt(MAIL + 120) + 1);
+                fence.incrementAndGet();
+            }
         }
         map.putInt(MAIL, on ? 1 : 0);
     }
 
     boolean active() { return phase != IDLE || pending; }
-    boolean locked() { return active() && phase < COMPLETE && !stale && !waiting; }
+    boolean loaderGap() { return phase == TRANSFER && (state == 1 || state == 16); }
+    boolean locked() { return active() && phase < COMPLETE && !waiting && (!stale || phase == TRANSFER); }
 
     boolean recognized() { return version.matches("(?i)" + PREFIX + "(DG[0-9]{2}|PR[0-9]+)"); }
 
@@ -107,7 +118,7 @@ final class Firmware {
             case ACCEPT: if (phase != ANYWAY) return false; break;
             case CONFIRM: if (phase != PROMPT) return false; break;
             case CANCEL: if (phase != ANYWAY && phase != PROMPT) return false; break;
-            case RESET: if (phase < COMPLETE && !(waiting && state == 1)) return false; break;
+            case RESET: if (phase < COMPLETE) return false; break;
             default: return false;
         }
         map.putInt(MAIL + 8, action);
@@ -123,7 +134,8 @@ final class Firmware {
     void refresh(long now) {
         int seq = map.getInt(MAIL + 24);
         stale = now - lastFrame > 3500;
-        waiting = phase == VERIFY && now - checkingSince >= 30000;
+        boolean checking = phase == VERIFY || loaderGap();
+        waiting = checking && now - checkingSince >= 30000;
         if (!listening || seq == sequence || (seq & 1) != 0) return;
         fence.incrementAndGet();
         int response = map.getInt(MAIL + 28), next = map.getInt(MAIL + 32);
@@ -131,6 +143,8 @@ final class Firmware {
         int step = map.getInt(MAIL + 44), ok = map.getInt(MAIL + 48);
         int count = map.getInt(MAIL + 52), chunks = map.getInt(MAIL + 56);
         int ack = map.getInt(MAIL + 60);
+        int other = map.getInt(MAIL + 116);
+        int recoveryStep = map.getInt(MAIL + 124);
         StringBuilder text = new StringBuilder();
         for (int i = 0; i < 48; i++) {
             int c = map.get(MAIL + 64 + i) & 255;
@@ -150,16 +164,39 @@ final class Firmware {
         sent = count;
         total = chunks;
         connected = ok == 1;
+        reading = ok == 2;
+        searching = ok == 3;
+        if (!searching) searchingSince = -1;
+        else if (searchingSince < 0) searchingSince = now;
+        wakeBoard = searching && now - searchingSince >= 8000;
+        wrongPeer = other != 0;
+        recovery = recoveryStep;
         acknowledged = ack == 1;
         version = text.toString();
-        if (next == VERIFY && phase != VERIFY) checkingSince = now;
         phase = next;
-        waiting = phase == VERIFY && now - checkingSince >= 30000;
+        if (!checking) checkingSince = now;
+        waiting = (phase == VERIFY || loaderGap()) && now - checkingSince >= 30000;
         if (phase == IDLE && !pending) selected = 0;
     }
 
     String revision() {
         return version.regionMatches(true, 0, PREFIX, 0, PREFIX.length()) ? version.substring(PREFIX.length()) : version;
+    }
+
+    boolean installed(String target) {
+        return !stale && recognized() && version.equalsIgnoreCase(PREFIX + target);
+    }
+
+    // Switching between Custom and Stock is a choice, not a pending update.
+    boolean updateAvailable(String target) {
+        if (stale || !recognized() || !target.matches("(DG|PR)[0-9]{2}")) return false;
+        String current = revision();
+        if (!current.regionMatches(true, 0, target, 0, 2)) return false;
+        try {
+            return Integer.parseInt(target.substring(2)) > Integer.parseInt(current.substring(2));
+        } catch (NumberFormatException ignored) {
+            return false;
+        }
     }
 
     String match() {
@@ -178,6 +215,12 @@ final class Firmware {
 
     String result() {
         if (phase == FAILED) return "Update failed. Check the board connection before trying again.";
+        if (!stale && phase == UNCERTAIN && !version.isEmpty()) {
+            if (recovery == CHECK_ONLY)
+                return "No firmware was sent. Board reports " + revision() + ".";
+            if (recovery == RETRY_FAILED)
+                return "Retry stopped. Board reports " + revision() + ". Choose firmware to try again.";
+        }
         if (stale || phase != COMPLETE || !acknowledged || version.isEmpty())
             return "Installation unconfirmed. Reconnect to check the running version.";
         String target = selected == CUSTOM ? customVersion : STOCK_VERSION;
@@ -186,7 +229,29 @@ final class Firmware {
         return "Transfer complete. Board reports " + revision() + ".";
     }
 
+    String connectionHint() {
+        return wakeBoard ? "Press the DropMix button once to reconnect. Keep this screen open."
+                : "Searching for the board… Keep your device close to it.";
+    }
+
     String progress() {
+        if (wrongPeer) return "Different board detected. Waiting for the original board…";
+        if (phase == VERIFY) {
+            if (state == 15 && !acknowledged) return "Waiting for final response…";
+            if (recovery == CHECK_ONLY || recovery == RETRY_FAILED || recovery == RETRY_PENDING) {
+                String status = recovery == CHECK_ONLY ? "No firmware was sent. " :
+                        recovery == RETRY_FAILED ? "Retry stopped. " : "Transfer interrupted. ";
+                if (wakeBoard) return status + connectionHint();
+                if (recovery == RETRY_PENDING)
+                    return status + "Reconnecting to retry " + choice() + " once…";
+                return status + "Checking the installed version…";
+            }
+            if (searching) return connectionHint();
+            if (reading) return "Reading the version from the board…";
+            if (waiting) return "Installation unconfirmed. Waiting for the board to reconnect.";
+            return "Reconnecting and checking firmware…";
+        }
+        if (loaderGap()) return "Still waiting for the firmware loader. Keep the board on.";
         switch (state) {
             case 4: return "Preparing board…";
             case 5: case 6: return "Checking board compatibility…";

@@ -16,7 +16,11 @@ from unicorn import arm_const as arm, arm64_const as arm64
 from make_patch import APK, BUILD, ROOT
 
 STOCK = (ROOT / "firmware/baselines/PR03/C3410_CSR_PR03_update.img").read_bytes()
-RAW = (ROOT / "firmware/custom/C3410_CSR_DG01_update.img").read_bytes()
+FOLDER = ROOT / "firmware/custom"
+REVISION = (FOLDER / "VERSION").read_text("ascii").strip()
+IMAGE = f"C3410_CSR_{REVISION}_update.img"
+RAW = (FOLDER / IMAGE).read_bytes()
+MANIFEST = (FOLDER / "firmware.sha256").read_text("ascii").strip()
 CUSTOM = "assets/firmware/custom.img"
 MAPPING, READER, DISPLAY, OTA = 0x3000000, 0x3100000, 0x3101000, 0x3102000
 MAIL, PEER, VERSION, WIDGET = MAPPING + 0x50008, 0x3110000, 0x3111000, 0x3112000
@@ -53,6 +57,7 @@ class Game:
             with ZipFile(os.environ['GOLDEN_APK']) as built:
                 assert sha256(built.read(lib)).hexdigest()==self.digest
                 assert built.read(CUSTOM)==RAW
+                assert built.read("assets/firmware/custom.sha256").decode("ascii").strip()==MANIFEST
         self.late = a(0x16ddcdc,0x14c08a0)
         self.connect = a(0x1a80164,0x190eb98)
         self.revision = a(0x16ec758,0x14d2d04)
@@ -74,7 +79,7 @@ class Game:
             self.put(DISPLAY+(3+i)*w,v)
         self.put(self.state,1)
         self.put(MAIL,1)
-        u.mem_write(MAIL+112,b'DG01')
+        u.mem_write(MAIL+112,REVISION.encode('ascii'))
         # ShowUpdatePrompt's IL2CPP metadata is initialized by the game.
         u.mem_write(a(0x2d06ffc,0x190def8+self.get(0x190e134)), b'\1')
         self.string(PEER,'synthetic-board-a')
@@ -106,6 +111,8 @@ class Game:
                         self.addr(0x1a7817c,0x1905008))
             return
         if pc==self.switch:
+            if getattr(self, 'guarding', False):
+                return
             assert arg==OTA
             self.calls.append(arg1)
             self.put(self.state,arg1)
@@ -139,6 +146,76 @@ class Game:
         self.put(self.peer,PEER)
         self.event(self.revision)
 
+    def transition(self, state):
+        # Execute the emitted state hook up to Unity's original prologue.
+        self.guarding = True
+        try:
+            self.u.reg_write(self.sp,0x3300000)
+            self.u.reg_write(self.r0,OTA)
+            self.u.reg_write(self.r0+1,state)
+            self.u.emu_start(self.switch,self.switch+4,count=10000)
+            assert self.u.reg_read(self.pc)==self.switch+4
+            assert self.u.reg_read(self.r0)==OTA
+            actual = self.u.reg_read(self.r0+1)
+            self.put(self.state,actual)
+            return actual
+        finally:
+            self.guarding = False
+
+    def packet(self, length, second=False):
+        # Execute each write call through the native adapter boundary.
+        site=self.addr(0x1a7cf8c,0x190ae2c) if second else self.addr(0x1a76cd0,0x1903694)
+        stop=self.addr(0x1c9b2e8,0x1b90218)
+        self.u.reg_write(self.sp,0x3300000)
+        if self.wide:
+            self.u.reg_write(self.r0+5,length)
+        else:
+            self.put(0x3300004,length)
+        self.u.emu_start(site,stop,count=80)
+        assert self.u.reg_read(self.pc)==stop and self.u.reg_read(self.lr)==site+4
+        assert self.u.reg_read(self.sp)==0x3300000
+
+    def scan_result(self, flags, other=False, signal=-40):
+        # Execute the actual signal comparison, scan decision and both exits.
+        a,u=self.addr,self.u
+        obj=PEER+0x300
+        self.string(obj,'other-board' if other else 'synthetic-board-a')
+        self.put(READER+a(0x118,0xb8),obj)
+        self.put(WIDGET+a(16,8),flags)
+        for register,value in ((self.sp,0x3300000),(self.r0+a(19,4),READER),
+                               (self.r0+a(22,8),WIDGET),(self.r0+a(20,10),signal),
+                               (self.r0,-70)):
+            u.reg_write(register,value)
+        accept,reject=a(0x16e1ce4,0x14c5778),a(0x16e1aa4,0x14c54f8)
+        stop=u.hook_add(UC_HOOK_CODE,lambda cpu,*_:cpu.emu_stop(),begin=reject,end=reject)
+        try:
+            u.emu_start(a(0x16e1cb8,0x14c5748),accept,count=1000)
+            assert u.reg_read(self.pc) in (accept,reject)
+            assert self.get(WIDGET+a(16,8))==flags
+            return u.reg_read(self.pc)==accept
+        finally:
+            u.hook_del(stop)
+
+    def consume_revision_request(self):
+        # Real LateUpdate branch through dispatch of the firmware read.
+        # Supply Unity's metadata, an available read queue and a delegate.
+        a, u = self.addr, self.u
+        for i,(wide,small) in enumerate(((0x2c1dfd0,0x2776808),(0x2c1a6e8,0x2774b94),
+                                         (0x2b9afe0,0x2734fd0),(0x2be7a48,0x275b534),
+                                         (0x2c38080,0x278386c))):
+            self.put(a(wide,small),START+16*i)
+            self.put(START+16*i,START+256+16*i)
+        for entry,result in ((a(0x16dee1c,0x14c1e30),0),(a(0xeeba2c,0xb48164),WIDGET),
+                             (a(0x1fdf7d8,0x1f791fc),0)):
+            if entry not in self.stubs:
+                self.stubs[entry]=result
+                u.hook_add(UC_HOOK_CODE,self.runtime,begin=entry,end=entry)
+        u.reg_write(self.r0+a(19,4),READER)
+        stop=a(0x16df2d4,0x14c2420)
+        u.emu_start(a(0x16de238,0x14c0ef8),stop,count=80)
+        assert u.reg_read(self.pc)==stop
+        assert [u.reg_read(self.r0+i) for i in range(4)]==[READER,START+304,START+320,WIDGET]
+
     def tick(self,action=0,size=len(RAW)):
         if action:
             self.u.mem_write(MAIL+4,struct.pack('<5I',self.get(MAIL+4)+1,action,
@@ -150,6 +227,208 @@ class Game:
 
 
 class FirmwareTest(unittest.TestCase):
+    def test_reconnect_after_failure(self):
+        for wide in (False,True):
+            g=Game(wide)
+            failed=READER+g.addr(0xea,0x92)
+            initialized=READER+g.addr(0x114,0xb4)
+            init=g.addr(0x16de4ac,0x14c127c)
+            starts=[]
+            def initialize(cpu,*args):
+                starts.append(cpu.reg_read(g.r0))
+                cpu.reg_write(g.pc,cpu.reg_read(g.lr))
+            g.u.hook_add(UC_HOOK_CODE,initialize,begin=init,end=init)
+            self.assertEqual((g.tick(),g.tick(2),g.tick(4)),(0,2,3))
+            g.put(g.peer,0)
+            g.u.mem_write(failed,b'\1')
+            g.transition(9)
+            self.assertEqual(g.tick(),3)
+            g.transition(15)
+            g.event(g.final)
+            g.transition(1)
+            g.u.mem_write(initialized,b'\1')
+            self.assertEqual(g.tick(),4)
+            self.assertFalse(starts)
+            g.u.mem_write(initialized,b'\0')
+            g.put(MAIL,0)
+            self.assertEqual(g.tick(),4)
+            self.assertFalse(starts)
+            g.put(MAIL,1)
+            for expected in (1,2,2):
+                g.u.mem_write(failed,b'\1')
+                self.assertEqual(g.tick(),4)
+                self.assertEqual(g.get(MAIL+48),3)
+                self.assertEqual(starts,[READER]*expected)
+                self.assertEqual(g.tick(),4)
+                self.assertEqual(len(starts),expected)
+            g.u.mem_write(failed,b'\0')
+            g.string(VERSION,'C3410_CSR_GTR_'+REVISION)
+            g.attach()
+            self.assertEqual(g.tick(),5)
+            self.assertEqual(g.u.mem_read(MAIL+78,4),REVISION.encode())
+            self.assertEqual(g.reads,['custom','stock'])
+
+    def test_loader_game_name(self):
+        for wide in (False,True):
+            g=Game(wide)
+            self.assertEqual(g.tick(),0)
+            for flags in (0,1,256,257):
+                self.assertEqual(g.scan_result(flags), flags!=256)
+            self.assertEqual(g.tick(2),2)
+            self.assertEqual(g.tick(4),3)
+            self.assertFalse(g.scan_result(256))
+            g.transition(7)
+            g.put(g.peer,0)
+            g.transition(9)
+            for flags in (256,257):
+                self.assertTrue(g.scan_result(flags))
+                self.assertFalse(g.scan_result(flags,other=True))
+                for signal in (-71,-70,127):
+                    self.assertFalse(g.scan_result(flags,signal=signal))
+            g.transition(15)
+            self.assertTrue(g.scan_result(0))
+            self.assertFalse(g.scan_result(0,other=True))
+
+    def test_reopen_reads_board(self):
+        for wide in (False, True):
+            g=Game(wide)
+            self.assertEqual(g.tick(),0)
+            for ticket, version in enumerate((REVISION,'PR03'),1):
+                g.put(MAIL+120,ticket)
+                self.assertEqual(g.tick(),0)
+                self.assertEqual(g.get(MAIL+48),2)
+                self.assertEqual(g.u.mem_read(MAIL+64,1),b'\0')
+                flag=READER+g.addr(0x154,0xe8)
+                self.assertEqual(g.u.mem_read(flag,1),b'\1')
+                g.consume_revision_request()
+                self.assertEqual(g.tick(2),0)
+                self.assertEqual(g.u.mem_read(flag,1),b'\0')
+                g.string(VERSION,'C3410_CSR_GTR_'+version)
+                g.event(g.revision)
+                self.assertEqual(g.tick(),0)
+                self.assertEqual(g.get(MAIL+48),1)
+                self.assertEqual(g.u.mem_read(MAIL+78,4),version.encode())
+            self.assertEqual(g.reads,[])
+
+    def test_no_packet_only_checks_revision(self):
+        for wide in (False,True):
+            for source in (1,2):
+                g=Game(wide)
+                self.assertEqual(g.tick(),0)
+                if source==1:
+                    self.assertEqual((g.tick(1),g.tick(3)),(1,2))
+                else:
+                    self.assertEqual(g.tick(2),2)
+                self.assertEqual(g.tick(4),3)
+                g.packet(1)
+                g.packet(1,True)
+                for state in (7,8,9,16,1):
+                    self.assertEqual(g.transition(state),state)
+                self.assertEqual(g.tick(),4)
+                self.assertEqual(g.get(MAIL+124),1)
+                self.assertEqual(g.u.mem_read(MAIL+64,1),b'\0')
+                g.consume_revision_request()
+                self.assertFalse(g.scan_result(1))
+                self.assertTrue(g.scan_result(0))
+                self.assertEqual(g.transition(10),16) # late loader cannot start any image
+                g.transition(1)
+                self.assertEqual(g.tick(),4)
+                g.event(g.revision)
+                self.assertEqual(g.tick(),6)
+                self.assertEqual(g.u.mem_read(MAIL+78,4),b'PR03')
+                self.assertEqual(g.calls.count(4),1)
+                self.assertEqual(g.tick(6),0)
+                self.assertEqual(g.transition(10),16)
+
+    def test_no_unattended_stock(self):
+        for wide in (False,True):
+            g=Game(wide)
+            self.assertEqual(g.transition(10),16)
+            self.assertEqual(g.transition(14),16)
+            self.assertEqual(g.reads,[])
+            g.transition(3) # Settings confirms Stock on the current board
+            self.assertEqual(g.transition(4),4)
+            self.assertEqual(g.transition(10),10)
+            g.transition(16)
+            g.transition(1)
+            self.assertEqual(g.transition(10),16)
+
+    def test_retry_after_application_return(self):
+        for wide in (False,True):
+            g=Game(wide)
+            self.assertEqual((g.tick(),g.tick(2),g.tick(4)),(0,2,3))
+            g.transition(14)
+            g.packet(20)
+            g.transition(16)
+            g.transition(1)
+            self.assertEqual(g.tick(),4)
+            self.assertEqual(g.get(MAIL+124),2)
+            g.event(g.revision)
+            self.assertEqual(g.tick(),3)
+            self.assertEqual(g.get(MAIL+124),3)
+            self.assertEqual(g.reads,['custom','custom'])
+            self.assertEqual(g.calls,[3,4,3,4]) # already idle when the old display is dismissed
+            g.transition(14)
+            g.packet(16,True)
+            g.transition(16)
+            g.transition(1)
+            self.assertEqual(g.tick(),4)
+            self.assertEqual(g.get(MAIL+124),4)
+            self.assertEqual(g.transition(10),16)
+            g.transition(1)
+            g.event(g.revision)
+            self.assertEqual(g.tick(),6)
+            self.assertEqual(g.calls.count(4),2)
+            self.assertEqual(g.u.mem_read(MAIL+78,4),b'PR03')
+
+    def test_interrupted_loader_ownership(self):
+        for wide in (False, True):
+            for selected in (1,2):
+                g=Game(wide)
+                self.assertEqual(g.tick(),0)
+                if selected==1:
+                    self.assertEqual(g.tick(1),1)
+                    self.assertEqual(g.tick(3),2)
+                else:
+                    self.assertEqual(g.tick(2),2)
+                self.assertEqual(g.tick(4),3)
+                self.assertEqual(g.transition(7),7)
+                self.assertEqual(g.transition(14),14)
+                g.packet(20,True) # first write outstanding, zero callbacks
+                g.put(g.peer,0)
+                for state in (16,1):
+                    self.assertEqual(g.transition(state),state)
+                self.assertEqual(g.tick(6),4)
+                self.assertEqual(g.get(MAIL+124),2)
+                g.put(MAIL,0)
+                self.assertEqual(g.tick(),4)
+                g.put(MAIL,1)
+                g.event(g.connect)
+                g.put(g.peer,PEER)
+                g.string(PEER,'a-different-loader')
+                self.assertEqual(g.transition(10),16)
+                self.assertEqual(g.tick(),4)
+                self.assertEqual(g.get(MAIL+116),1)
+                g.string(PEER,'synthetic-board-a')
+                g.event(g.connect)
+                g.transition(1)
+                for state in (10,12,13,14):
+                    self.assertEqual(g.transition(state),state)
+                    self.assertEqual(g.tick(),3)
+                self.assertEqual(g.get(MAIL+116),0)
+                self.assertEqual(g.get(MAIL+124),3)
+                self.assertEqual(g.reads,['custom' if selected==2 else 'stock'])
+                self.assertEqual(g.get(g.addr(0x2d92474,0x2824d18)),selected==2)
+                self.assertEqual(g.transition(15),15)
+                g.event(g.final)
+                g.event(g.connect)
+                g.transition(1)
+                self.assertEqual(g.tick(),4)
+                g.string(VERSION,'C3410_CSR_GTR_'+(REVISION if selected==2 else 'PR03'))
+                g.event(g.revision)
+                self.assertEqual(g.tick(),5)
+                self.assertEqual(g.get(g.addr(0x2d92474,0x2824d18)),0)
+
     def test_custom_transfer(self):
         # Retain the stock probe's original APK, metadata and profile checks.
         # Run the new TextAsset selection and control callback inside its
@@ -164,32 +443,68 @@ class FirmwareTest(unittest.TestCase):
         with ZipFile(APK) as base:
             meta = base.read(METADATA)
         code = Game(True)
-        for address, size in ((0x29e2070, 65536), (0x1a57f10, 4), (0x1a7c2f8, 4)):
+        self.assertEqual((code.tick(),code.tick(2),code.tick(4)),(0,2,3))
+        for address, size in ((0x29e2070, 65536), (0x1a57f10, 4), (0x1a7c2f8, 4),
+                              (0x1a76cd0,4), (0x1a7cf8c,4)):
             d.u.mem_write(address, bytes(code.u.mem_read(address, size)))
         mapping = 0x4300000
         d.u.mem_map(mapping, 0xb0000)
         d.u.mem_write(mapping+0x50100, RAW)
         d.put(0x2d92460, mapping)
-        d.put(0x2d92470, 1 << 32)  # no final reply, loadingCustom set
+        d.put(0x2d92470, code.get(0x2d92474) << 32)
         def string_at(address, size, _):
             self.assertEqual((address, size), (mapping+0x50100, len(RAW)))
             return d.string(bytes(d.u.mem_read(address, size)).decode('ascii'))
         d.stub[0xed6760] = string_at
         d.image(app, RAW.decode('ascii'), meta)
-        d.put(0x2d92470, 0)
         self.assertEqual(d.run(0x1a562c8, d.IMAGE), 1909)
         d.begin(profile[-1])
+        code.put(code.peer,0)
+        code.transition(d.word(24))
+        self.assertEqual(code.tick(),3)
         d.reopened()
+        d.complete()
+        self.assertEqual(d.get(0x2d92478),0) # application selector and controls
+        d.transfer('interrupted')
+        self.assertEqual(d.word(0x40),954)
+        self.assertEqual(d.get(0x2d92478),20)
+        code.put(code.peer,PEER)
+        code.transition(14)
+        code.put(0x2d92478,20)
+        code.put(code.peer,0)
+        self.assertEqual(d.requests[-1],16)
+        code.transition(16)
+        self.assertEqual(code.tick(),4)
+        self.assertEqual(code.get(MAIL+124),2)
+        d.u.mem_write(d.UPDATER+24,struct.pack('<I',16))
+        d.run(d.entry(16,1),d.UPDATER)
+        self.assertEqual(d.word(24),1)
+        code.transition(1)
+        self.assertEqual(code.tick(),4)
+        self.assertEqual(code.reads,['custom'])
+        self.assertEqual(code.get(0x2d92474),1)
+        # Drop only the outstanding request from the disconnected mock link.
+        d.io=None
+        d.reads.clear()
+        self.assertTrue(d.offer('Dropmix OTA'))
+        d.dispatch(0)
+        d.service(d.loader)
+        d.fields=d.expected()
+        code.put(code.peer,PEER)
+        self.assertEqual(code.transition(10),10)
+        self.assertEqual(code.get(0x2d92474),1)
         d.complete()
         received = d.transfer('normal')
         self.assertEqual(d.word(0x40), 1909)
-        self.assertEqual(d.get(0x2d92470), 1)
+        self.assertEqual(d.get(0x2d92470), (1 << 32) | 1)
+        expected=b''.join(struct.pack('<H',int(r.split()[1],16)) for r in RAW.splitlines()[1:])
+        self.assertEqual(received,expected)
         self.assertEqual(len(received), 38176)
         d.rediscover(profile)
 
     def test_reference(self):
         self.assertEqual(sha256(STOCK).hexdigest(),'05e99d0952c2746ab6ee5a98972f66d8ed50bc680048dc4bee53d8893e936b78')
-        self.assertEqual(sha256(RAW).hexdigest(),'419b387083ad15617368c2b9b1f3c8408b3fd9416af73d8cbb78b7567f897c06')
+        self.assertEqual(MANIFEST, sha256(RAW).hexdigest() + '  ' + IMAGE)
         self.assertNotEqual(RAW,STOCK)
         with ZipFile(APK) as base:
             parts = sorted((p for p in base.namelist() if 'sharedassets0.assets.split' in p),
@@ -250,7 +565,7 @@ class FirmwareTest(unittest.TestCase):
             self.assertEqual(d.tick(1),1)
             self.assertEqual(d.tick(5),0)
             self.assertEqual(d.calls,[])
-            self.assertEqual(d.tick(2),2)  # PR03 -> DG01 goes straight to confirmation
+            self.assertEqual(d.tick(2),2)  # PR03 -> Custom goes straight to confirmation
             self.assertEqual(d.u.mem_read(d.newer,1),b'\0')
             self.assertEqual(d.tick(5),0)
             self.assertEqual(d.calls,[3,1])
@@ -259,7 +574,7 @@ class FirmwareTest(unittest.TestCase):
     def test_reinstall_and_stale_connection(self):
         for wide in (False,True):
             d=Game(wide)
-            d.string(VERSION,'C3410_CSR_GTR_DG01')
+            d.string(VERSION,'C3410_CSR_GTR_'+REVISION)
             self.assertEqual(d.tick(),0)
             self.assertEqual(d.tick(2),1)
             self.assertEqual(d.tick(3),2)
@@ -283,22 +598,25 @@ class FirmwareTest(unittest.TestCase):
                 self.assertEqual(d.tick(4),3)
                 if fail:
                     d.put(d.state,16)
-                    self.assertEqual(d.tick(),7)
+                    self.assertEqual(d.tick(),4)
+                    d.put(d.state,1)
+                    d.event(d.revision)
+                    self.assertEqual(d.tick(),6)
                 else:
                     d.put(d.state,15)
                     self.assertEqual(d.tick(),4)
                     d.event(d.final)
-                    d.put(d.state,10)
-                    self.assertEqual(d.tick(),3)
-                    self.assertEqual(d.get(MAIL+60),0)
-                    d.put(d.state,15)
-                    self.assertEqual(d.tick(),4)
-                    d.event(d.final)
+                    self.assertEqual(d.transition(10),16)
                     d.put(d.state,1)
                     d.string(PEER,'synthetic-board-b')
                     d.attach()
-                    self.assertEqual(d.tick(),6)
+                    self.assertEqual(d.tick(),4)
+                    self.assertEqual(d.get(MAIL+116),1)
                     self.assertEqual(d.u.mem_read(MAIL+64,1),b'\0')
+                    self.assertEqual(d.reads,['custom'])
+                    d.string(PEER,'synthetic-board-a')
+                    d.attach()
+                    self.assertEqual(d.tick(),5)
                 self.assertEqual(d.reads,['custom','stock'])
 
     def test_both_sources(self):
@@ -326,7 +644,7 @@ class FirmwareTest(unittest.TestCase):
                 self.assertEqual(d.tick(),4)
                 d.event(d.connect)
                 self.assertEqual(d.tick(),4)  # revision from prior link
-                d.string(VERSION,'C3410_CSR_GTR_'+('DG01' if source==2 else 'PR03'))
+                d.string(VERSION,'C3410_CSR_GTR_'+(REVISION if source==2 else 'PR03'))
                 d.event(d.revision)
                 self.assertEqual(d.tick(),5 if source==2 else 6)
                 self.assertEqual(d.tick(6),0)

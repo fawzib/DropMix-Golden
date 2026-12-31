@@ -12,7 +12,7 @@ In the [tablet session](ENGINEERING.md#tablet-and-settings-delivery-checks--2026
 
 ## Three physical acceptance tests
 
-**Stock build verified.** The [PR03 C build](probe/stock_c/README.md) reproduced the complete factory file. These hardware tests concern recovery and the separate GD01 writer. A physical transfer has not been attempted. Capture the exact input digest, loader handoff, complete transfer and final response, then reconnect and check ordinary operation on a fresh startup. A same-version report alone cannot prove a transfer or rollback.
+**Stock build verified.** The [PR03 C build](stock_c/README.md) reproduced the complete factory file. These hardware tests concern recovery and the separate GD01 writer. A physical transfer has not been attempted. Capture the exact input digest, loader handoff, complete transfer and final response, then reconnect and check ordinary operation on a fresh startup. A same-version report alone cannot prove a transfer or rollback.
 
 **Proposed order, none run.** The recovery, reader and controller reviews agree on doing these in order and stopping after any failed stage. Record the board revision, APK version, firmware identifier, observed events and pass or fail for each run. Keep serials and private device data out of the log.
 
