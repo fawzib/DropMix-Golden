@@ -6,12 +6,63 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import java.util.concurrent.Executor;
 
 /** One foreground client. DG commands require a live firmware revision read.
  * The original experimental Golden service keeps its own protocol. */
 final class BoardWriter extends BluetoothGattCallback {
+    // One instance per opt-in. Retired instances reject queued work, even after re-enabling.
+    static final class CloneLog {
+        private static final int HALF = 5_000_000;
+        private final File current, previous;
+        private final Executor worker;
+        private volatile boolean active = true;
+
+        CloneLog(File directory, Executor worker) {
+            current = new File(directory, "clone.log");
+            previous = new File(directory, "clone.previous.log");
+            this.worker = worker;
+        }
+
+        void record(String event) {
+            if (!active) return;
+            long time = System.currentTimeMillis();
+            worker.execute(() -> append((time + " " + event + "\n").getBytes(StandardCharsets.UTF_8)));
+        }
+
+        private synchronized void append(byte[] line) {
+            if (!active || line.length > HALF) return;
+            try {
+                // Rotate before appending so the two files together never exceed 10 MB.
+                if (current.length() + line.length > HALF) {
+                    if (previous.exists() && !previous.delete()) return;
+                    if (!current.renameTo(previous)) return;
+                }
+                try (FileOutputStream out = new FileOutputStream(current, true)) {
+                    out.write(line);
+                }
+            } catch (IOException | SecurityException unavailable) {
+                // Storage failures must never change a radio transaction.
+            }
+        }
+
+        synchronized boolean clear() {
+            active = false;
+            return remove(current) & remove(previous);
+        }
+
+        private static boolean remove(File file) {
+            try { return file.delete() || !file.exists(); }
+            catch (SecurityException unavailable) { return false; }
+        }
+    }
+
     enum Step { READY, SCAN, INFO, WAIT, CHECK, CONFIRM, WRITE, VERIFY, RETRY, DONE, ERROR }
     interface Screen { void show(Step step, String message, int previous); }
 
@@ -46,6 +97,8 @@ final class BoardWriter extends BluetoothGattCallback {
     private static final String UNSUPPORTED="This board has no Golden NFC reader. Connect a board running the custom firmware in Swaps → Firmware.";
     private static final String INVALID="The board returned an invalid NFC report. Reconnect and check the bundled custom firmware.";
     private final Screen screen;
+    private CloneLog log;
+    private boolean rawRequested;
     private final int printed;
     private final Handler main=new Handler(Looper.getMainLooper());
     private BluetoothGatt link;
@@ -65,6 +118,11 @@ final class BoardWriter extends BluetoothGattCallback {
     };
     private final Runnable poll=this::pump;
     private final Runnable timeout=() -> stop(LOST);
+
+    BoardWriter(int printed, Screen screen, CloneLog log) {
+        this(printed, screen);
+        this.log = log;
+    }
 
     BoardWriter(int printed, Screen screen) {
         if (printed<=0 || printed>65535) throw new IllegalArgumentException();
@@ -198,8 +256,11 @@ final class BoardWriter extends BluetoothGattCallback {
             // Action 6 approves this review. Older boards ignore it and stay in REVIEW.
             int action=op==BEGIN ? (legacy ? 5 : 7) : op==PREVIEW ? 6 : op==COMMIT ? 3 : op==EXIT ? 4 : 0;
             if (action==0) { stop(INVALID); return; }
+            // Only the approved Mode 3 write can request a raw failure reply.
+            // Older DG builds ignore this field on COMMIT. Approval always uses the real print.
+            rawRequested=op==COMMIT && phase==WRITING && profile>=3 && log!=null && log.active;
             bytes=ByteBuffer.allocate(8).put((byte)0xd8).put((byte)action)
-                    .putShort((short)printed).putInt((int)session).array();
+                    .putShort((short)(rawRequested ? 0 : printed)).putInt((int)session).array();
         }
         watch(op);
         if (!write(control,bytes)) operationFailed();
@@ -417,12 +478,18 @@ final class BoardWriter extends BluetoothGattCallback {
         }
         int kind=data[8]&255;
         if (kind>4 || (legacy && kind==1) || (kind>=2)!=extended) return false;
-        if (kind>=3 && chipFamily(data)!=kind) return false;
+        // Only a stopped write may replace the already reviewed PC/model with FIFO bytes.
+        boolean raw=state==17 && (data[3]==23 || data[3]==24);
+        if (raw) {
+            if (!rawRequested || data.length!=19 || (data[17]!=5 && data[17]!=6)) return false;
+        } else if (kind>=3 && chipFamily(data)!=kind) return false;
         if (!legacy) dual=true;
         // A stopped write carries diagnostics in place of the print and EPC prefix.
         if (state==17 && (phase!=WRITING || checkOnly || kind<3 || data.length!=19)) return false;
         if (phase==PLAY) report(kind,state,data);
         else if (kind!=profile) return false;
+        if (log!=null && phase!=PLAY && state!=17)
+            log.record("board status="+state+" family="+kind);
         String type=tagType(kind);
         if (phase==REVIEW && accepted && (state==2 || state==3)) {
             phase=COPY_FAILED;
@@ -479,7 +546,8 @@ final class BoardWriter extends BluetoothGattCallback {
             case 8: reason="The tag or its contents changed. No write was sent."; break;
             case 9: reason="Write unverified. This board did not report the cause. The tag may be partly written. Scan again to check it."; break;
             case 17:
-                reason=writeFailure(data);
+                if (log!=null) logFailure(data,raw);
+                reason=writeFailure(data,raw);
                 if (reason==null) return false;
                 break;
             case 13: reason=extended && chipFamily(data)>=3
@@ -499,8 +567,24 @@ final class BoardWriter extends BluetoothGattCallback {
         return true;
     }
 
-    private static String writeFailure(byte[] data) {
-        int word=data[2]&255, step=data[3]&255;
+    private void logFailure(byte[] data, boolean raw) {
+        int step=(data[3]&255)-(raw ? 16 : 0);
+        String entry="board status=17 family="+(data[8]&255)+" epcWord="+(data[2]&255)+" step="+step;
+        if (step>=5 && step<=8) {
+            // Byte 16 is the decoded tag code only on step 8. Otherwise it is the reader error.
+            entry+=String.format(java.util.Locale.ROOT," irq=%02X %s=%02X length=%d rxBitCtrl=%02X",
+                    data[15]&255,step==8 ? "tagCode" : "readerError",data[16]&255,data[17]&255,data[18]&255);
+        }
+        String fifo=step==7 || step==8 ? "unavailable" : "incomplete";
+        if (raw) {
+            fifo="";
+            for (int i=0;i<data[17];i++) fifo+=String.format(java.util.Locale.ROOT,"%02X",data[9+i]&255);
+        }
+        log.record(entry+" fifo="+fifo);
+    }
+
+    private static String writeFailure(byte[] data, boolean raw) {
+        int word=data[2]&255, step=(data[3]&255)-(raw ? 16 : 0);
         if (word<1 || word>6) return null;
         String why;
         switch (step) {
@@ -515,6 +599,12 @@ final class BoardWriter extends BluetoothGattCallback {
             case 8:
                 // GS1 HF Annex I. Only a complete error frame with the matching handle reaches here.
                 if ((data[15]&30)!=28 || data[17]!=6 || (data[18]&0x77)!=1) return null;
+                // Decode the 1-bit header and 8-bit code independently before claiming a lock.
+                int code=((data[9]&127)<<1) | ((data[10]&255)>>7);
+                if (raw && (data[9]>=0 || code!=(data[16]&255))) {
+                    why="The raw reply disagrees with the board’s tag error. Protection status is unknown.";
+                    break;
+                }
                 switch (data[16]&255) {
                     case 3: why="The tag rejected the memory address or identifier length."; break;
                     case 4: why="The tag reported that this memory is locked."; break;

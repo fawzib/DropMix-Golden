@@ -8,7 +8,9 @@ Edit DG firmware directly in this folder. For a file that is missing, copy it fr
 
 ## DG01 dual reader
 
-**Private preview, 2027-01-01.** The [Swaps and light update](../ENGINEERING.md#swaps-playback-and-center-light) bundles the same DG01 `e1748ebc…` as the [automatic recovery preview](../ENGINEERING.md#dg01-automatic-reader-recovery). No reflash is needed for this app change. Use [the checksum](firmware.sha256) to identify the image. Recovery has only been tested in simulation.
+**Private preview, 2027-01-01.** This [diagnostic build](../ENGINEERING.md#clone-card-reply-logging) includes the [Swaps and light update](../ENGINEERING.md#swaps-playback-and-center-light) and [automatic recovery](../ENGINEERING.md#dg01-automatic-reader-recovery). Use [the checksum](firmware.sha256) to distinguish it from earlier DG01 images. The new replies have only been tested in simulation.
+
+**About → Clone Card logging** starts off. It records writer events locally, up to 10 MB total. Turning it off deletes both files immediately. Retrieve them first. Earlier DG01 builds return decoded status only. Raw replies require the matching image on the board. For an intentional update with fresh batteries, use **Swaps → Firmware → Reflash custom** and check for **Transfer complete**. The revision label alone cannot distinguish these builds. Never test a write on an original card.
 
 **After a reader error**, let the game or Clone Card scan again. This preview retries reader setup automatically. If a write was interrupted, use **Scan again** to check the tag. The board never retries the write. If every slot stays silent, clear the board and try one original in Freestyle. Persistent hardware faults or older previews may still require a power cycle.
 
@@ -36,6 +38,18 @@ The [reader](opt_extra.c) uses one-slot inventory with a UID mask. On collision 
 A3 counts and XOR, A4 identities and A5 prints use the same records. Sequential placement and lifting use the game's own history. If several cards appear at once the game uses enumeration order, native then NFC-V. Radio inventory cannot measure physical height. The game consumes six identity bytes after the print. The reader folds the manufacturer into the serial so common serial suffixes remain distinct. Identical UIDs and some cross-manufacturer collisions remain indistinguishable. Golden selects catalog prints. Firmware recognizes any nonzero `DG` print and leaves unknown IDs to the game's catalog lookup. No NFC-V collection support is established.
 
 ### Dual reader offline runs
+
+**Clone Card reply logging, 2027-01-01.** See [the review record](../ENGINEERING.md#clone-card-reply-logging). The private replay supplies synthetic reader replies.
+
+```powershell
+$base = "$env:LOCALAPPDATA/DropMix-Golden/firmware-builds"
+$tests = "$base/20270101T0232Z-raw"
+$saved = "$base/20270101T024726.193909Z-layout-custom"
+foreach ($name in 'air','raw','m3_faults','app_raw','app_check','led_states') {
+    uv run --offline --python 3.14.6 --with pycparser==3.0 --with unicorn==2.1.4 python -B "$tests/$name.py" $saved "$saved/C3410_CSR_DG01_update.img"
+    if ($LASTEXITCODE) { throw $name }
+}
+```
 
 **Automatic reader recovery, 2027-01-01.** [Review and results](../ENGINEERING.md#dg01-automatic-reader-recovery). The first replay reproduces the earlier lock. The saved-image tests cover repeated failures, fresh probes, interrupted writes and gameplay in both modes. The private scripts use simulated registers and tags.
 
@@ -174,7 +188,8 @@ After installing this APK, use **Swaps → Firmware → Reflash custom** to load
 * Action 3 compares all 12 TID bytes plus the previous PC and up to 10 EPC bytes. Short records are padded for comparison. A different prior length, missing catalog match or nonzero content alone never blocks a supported chip. [BlockWrite](https://www.gs1.org/sites/default/files/docs/epc/epcglobal_hf_2_0_3-standard-20110905r3.pdf#page=82) addresses EPC words 6 down to 1, one word per command, length last. The new field contains PC 2800h, two zero bytes, the selected print and six bytes from this tag's serial.
 * Status 15 requests another field cycle. The second action 3 only verifies the expected TID and identifier. Status 5 confirms the readback. RF playback, details, stacking and collection remain separate hardware tests. Action 4 exits. No automatic rewrite, radio switch or reboot.
 
-* Status 17 is a stopped action 5 write. Bytes 2 and 3 replace the old print with the failing EPC word (6 down to 1) and failure step. For steps 5–8 bytes 15–18 replace the preview with IRQ0, Error or a validated tag code, FIFO length and RxBitCtrl. Ignore those four bytes for earlier steps. Action 1 keeps status 9. Older firmware also returns 9 without a cause. Both stop without an automatic retry.
+* A Mode 3 action 3 with a zero print requests diagnostics after action 6 approves the actual nonzero print. The session, reviewed tag, contents, write sequence and verification checks still apply. Only a complete failed reply changes the 19-byte report. Bit 4 in byte 3 marks step 7 or 8 (wire value 23 or 24). Starting at byte 9, read exactly the FIFO length in byte 17, five or six bytes. These replace PC and model. Ignore byte 14 for a five-byte reply. Only one bit in the last byte is valid. Android checks the raw header and error code against the board on step 8. A disagreement leaves protection unknown. A matching code 4 is a lock report for that word and says nothing about permanence.
+* Status 17 is a stopped Mode 3 write after action 5 or 7. Bytes 2 and 3 replace the old print with the failing EPC word (6 down to 1) and failure step. For steps 5–8 bytes 15–18 replace the preview with IRQ0, Error or a validated tag code, FIFO length and RxBitCtrl. Ignore those four bytes for earlier steps. Action 1 keeps status 9. Older firmware also returns 9 without a cause. Both stop without an automatic retry.
 
 | Step | Evidence |
 | --- | --- |

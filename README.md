@@ -44,6 +44,8 @@ Choose any of the 440 cards in the preview app. The board uses Custom firmware t
 
 **Data verified** means the board read back the expected ID. Successful writing, playback and stacking with replacement tags [have only been demonstrated in simulation](https://github.com/fawzib/DropMix-Golden/wiki/NFC-chip-reference#what-we-tested). See the [illustrated Clone Card guide](https://github.com/fawzib/DropMix-Golden/wiki/Clone-Card) for tag requirements and troubleshooting.
 
+For troubleshooting, turn on **About → Clone Card logging** before opening Clone Card. Logs stay on the device and use up to 10 MB. Turning logging off deletes them immediately.
+
 ## Install and play
 
 **Keep DropMix installed when updating** to preserve your mixes, collection and swaps. Leave the [SD card](https://github.com/fawzib/DropMix-Golden/wiki/Install-and-update#sd-card-storage) inserted if you use one. For a test or personal copy, [check the signer first](https://github.com/fawzib/DropMix-Golden/wiki/Install-and-update#choose-the-right-update).

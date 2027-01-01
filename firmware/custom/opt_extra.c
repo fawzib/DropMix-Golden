@@ -1304,27 +1304,29 @@ word custom_begin(register word *b, register word *p)
     return 1;
 }
 
-word custom_token(word *b);
-word custom_token(register word *b)
+word custom_action(word *b);
+word custom_action(register word *b)
 {
     if (!SESSION) return 0;
-    /* Only an explicit screen approval for this reviewed print can skip ARM. */
-    if (b[1] == APPROVE && (!native_probe || b[2] != CENTER[TARGET] ||
-                            b[3] != CENTER[TARGET+1])) return 0;
-    return b[4] == CENTER[RESPONSE+4] && b[5] == CENTER[RESPONSE+5] &&
-           b[6] == CENTER[RESPONSE+6] && b[7] == CENTER[RESPONSE+7] ? b[1] : 0;
-}
-
-word custom_action(word action);
-word custom_action(register word action)
-{
-    if (action == CANCEL) scan_context.options[0] = 0;
-    if (((action == ARM && !dual_probe) || action == APPROVE) && status_code == REVIEW &&
-        (CENTER[TARGET] | CENTER[TARGET+1]))
-        status_code = action == ARM ? ARMED : AUTHORIZED;
-    if (action != COMMIT || scan_timer_id) return 0;
+    if (b[4] != CENTER[RESPONSE+4] || b[5] != CENTER[RESPONSE+5] ||
+        b[6] != CENTER[RESPONSE+6] || b[7] != CENTER[RESPONSE+7]) return 0;
+    if (b[1] == CANCEL) {
+        scan_context.options[0] = 0;
+        return 0;
+    }
+    if (status_code == REVIEW && (CENTER[TARGET] | CENTER[TARGET+1])) {
+        /* Only explicit approval for this reviewed print can skip ARM. */
+        if (b[1] == APPROVE && native_probe && b[2] == CENTER[TARGET] &&
+            b[3] == CENTER[TARGET+1]) status_code = AUTHORIZED;
+        if (b[1] == ARM && !dual_probe) status_code = ARMED;
+        return 0;
+    }
+    if (b[1] != COMMIT || scan_timer_id) return 0;
     if (status_code != AUTHORIZED && status_code != READBACK) return 0;
     CENTER[REQUEST+2] = status_code; /* Save the COMMIT phase before incoming sets BUSY. */
+    /* Zero in place of the already approved nonzero print requests
+     * diagnostics. A3 ignores this request scratch word. */
+    CENTER[REQUEST+6] = b[2] | b[3];
     return 1;
 }
 
@@ -1353,7 +1355,7 @@ void incoming(Access *event)
             return;
         }
         scan_context.options[0] = 0xd702;
-    } else if (!custom_action(custom_token(b))) return;
+    } else if (!custom_action(b)) return;
     status_code = BUSY;
     CENTER[OLD_COUNT] = scan_buffer.count[2];
     CENTER[OLD_MASK] = scan_context.mask;
@@ -1489,33 +1491,21 @@ void custom_public(word *p);
 void custom_public(register word *p)
 {
     word i;
-    word n = (p[1] >> 2) & 62;
+    word n = (fifo[0] >> 2) & 62;
     word valid = p[REQUEST+4-TYPE];
-    if (p[TID-TYPE] != 0xe2) valid = 0;
-    for (i = 0; i < 4; ++i, ++p) {
-        p[3] = valid ? p[TID-TYPE] : 0;
-        p[7] = i < n ? p[EPC+2-TYPE] : 0;
-    }
-}
-
-/* p points at TYPE. Keep the print independent of chip support. Compare
- * the old contents on commit even when they contain no game number. */
-word custom_header(word *p);
-word custom_header(register word *p)
-{
+    /* Keep the print independent of chip support. */
+    *p = 2;
     p[1] = fifo[0];
     p[2] = fifo[1];
     if (fifo[0] == 0x28) {
         p[RESPONSE+2-TYPE] = fifo[4];
         p[RESPONSE+3-TYPE] = fifo[5];
     }
-    custom_public(p);
-    *p = 2;
-    if (!CENTER[REQUEST+4]) return native_probe ? MODEL_UNREAD : MULTIPLE;
-    *p = custom_model(p+(TID-TYPE));
-    if (*p < 3) return UNSUPPORTED;
-    custom_copy(p+(ORIGINAL-TYPE), p+(TID-TYPE), 24);
-    return REVIEW;
+    if (p[TID-TYPE] != 0xe2) valid = 0;
+    for (i = 0; i < 4; ++i, ++p) {
+        p[3] = valid ? p[TID-TYPE] : 0;
+        p[7] = i < n ? p[EPC+2-TYPE] : 0;
+    }
 }
 
 /* Standard single-word BlockWrite. Address only EPC words 1 through 6.
@@ -1533,11 +1523,14 @@ void custom_payload(register word *d)
 word custom_success(word *f);
 word custom_success(register word *f)
 {
+    /* The error flag adds one byte ahead of the 16-bit handle. Keep
+     * the FIFO intact for a diagnostic report, including the last bit. */
+    word error = f[0] >> 7;
     write_step = BAD_ACK;
-    if ((f[0] >> 7) != reply_size - 5) return 0;
-    f += reply_size - 5;
-    if (((f[0] << 9) | (f[1] << 1) | (f[2] >> 7)) != inventory.handle) return 0;
-    if (reply_size == 5) return 1;
+    if (error != reply_size - 5) return 0;
+    f += error;
+    if (((((f[0] << 8) | f[1]) << 1) | (f[2] >> 7)) != inventory.handle) return 0;
+    if (!error) return 1;
     tx[1] = ((f[-1] << 1) | (f[0] >> 7)) & 255;
     write_step = TAG_ERROR;
     return 0;
@@ -1549,8 +1542,15 @@ word custom_fault(void)
 {
     if (!native_probe) return UNVERIFIED;
     CENTER[RESPONSE+2] = inventory.index;
-    CENTER[RESPONSE+3] = write_step;
     if (write_step >= BAD_FRAME) custom_copy(CENTER+TYPE+7, tx, 4);
+    /* Only custom_success has a complete 5/6-byte FIFO. On failure
+     * reuse the reviewed PC/model fields, never expose a partial read
+     * (it could still contain the outgoing command). No extra RF work. */
+    if (write_step >= BAD_ACK && !CENTER[REQUEST+6]) {
+        write_step += 16;
+        custom_copy(CENTER+TYPE+1, fifo, reply_size);
+    }
+    CENTER[RESPONSE+3] = write_step;
     return WRITE_STOPPED;
 }
 
@@ -1602,8 +1602,18 @@ word custom_native(word details)
     CENTER[REQUEST+4] = details;
     if (family == 1 || !custom_epc(reply_size)) return MULTIPLE;
     custom_copy(CENTER+EPC, fifo, 12);
-    if (CENTER[REQUEST+2] == PROBE) return custom_header(CENTER+TYPE);
-    if (!CENTER[REQUEST+4]) return native_probe ? MODEL_UNREAD : MULTIPLE;
+    if (CENTER[REQUEST+2] == PROBE) {
+        custom_public(CENTER+TYPE);
+        if (!CENTER[REQUEST+4]) goto unread;
+        family = custom_model(CENTER+TID);
+        if (family < 3) return UNSUPPORTED;
+        custom_copy(CENTER+ORIGINAL, CENTER+TID, 24);
+        return REVIEW;
+    }
+    if (!CENTER[REQUEST+4]) {
+unread:
+        return native_probe ? MODEL_UNREAD : MULTIPLE;
+    }
     /* ORIGINAL holds the full TID followed by IMAGE. The first COMMIT checks
      * the old identifier. custom_image replaces it with the expected result,
      * so the READBACK COMMIT verifies the same tag without writing again. */

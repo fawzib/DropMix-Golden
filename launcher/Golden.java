@@ -52,6 +52,7 @@ public final class Golden extends Application implements Application.ActivityLif
     private boolean loadingFirmware;
     private Swaps swaps;
     private SharedPreferences prefs;
+    BoardWriter.CloneLog cloneLog;
     private String saved;
     private final ExecutorService decoder = Executors.newSingleThreadExecutor();
     private final LruCache<String, Bitmap> covers = new LruCache<>(48);
@@ -77,6 +78,7 @@ public final class Golden extends Application implements Application.ActivityLif
             }
         }, media);
         prefs = getSharedPreferences("golden_swaps", MODE_PRIVATE);
+        if (prefs.contains("cloneLogging")) setCloneLogging(prefs.getBoolean("cloneLogging", false));
         try (InputStream first = getAssets().open(prefix + 243);
              InputStream second = getAssets().open(prefix + 244);
              InputStream level = getAssets().open("bin/Data/level0.split4")) {
@@ -153,6 +155,24 @@ public final class Golden extends Application implements Application.ActivityLif
         }
         storageDialog = dialog.show();
         storageDialog.setOnDismissListener(d -> { if (storageDialog == d) storageDialog = null; });
+    }
+
+    boolean setCloneLogging(boolean enabled) {
+        // Persist opt-out first. A pending false value retries cleanup after a storage failure.
+        if (!enabled) prefs.edit().putBoolean("cloneLogging", false).apply();
+        if (cloneLog == null) {
+            File directory = getExternalFilesDir(null);
+            if (directory == null || !directory.isDirectory()) return false;
+            cloneLog = new BoardWriter.CloneLog(directory, decoder);
+        }
+        if (enabled) {
+            prefs.edit().putBoolean("cloneLogging", true).apply();
+            return true;
+        }
+        boolean cleared = cloneLog.clear();
+        cloneLog = null;
+        if (cleared) prefs.edit().remove("cloneLogging").apply();
+        return cleared;
     }
 
     private File mixFile() throws IOException {
@@ -2466,7 +2486,7 @@ public final class Golden extends Application implements Application.ActivityLif
 
             BoardPanel(Swaps.Card card) {
                 this.card = card;
-                boardWriter = new BoardWriter(card.cti, this);
+                boardWriter = new BoardWriter(card.cti, this, cloneLog);
                 FrameLayout root = new FrameLayout(a);
                 page = sheet(root, new Dialog(a, android.R.style.Theme_Material_NoActionBar_Fullscreen) {
                     @Override public void dismiss() {
@@ -2533,7 +2553,7 @@ public final class Golden extends Application implements Application.ActivityLif
                 }, -1, -1);
                 page.setOnCancelListener(d -> stopBoardSession());
                 page.setOnDismissListener(d -> {
-                    Log.i("GoldenBoard", "close print=" + card.cti + " phase=" + phase);
+                    if (cloneLog != null) cloneLog.record("close phase=" + phase);
                     stopBoardSession();
                     if (phase == BoardWriter.Step.WRITE || phase == BoardWriter.Step.VERIFY)
                         Toast.makeText(a, "Verification was not confirmed. Check the card before reuse.", Toast.LENGTH_LONG).show();
@@ -2564,13 +2584,12 @@ public final class Golden extends Application implements Application.ActivityLif
                     text = "Move your card to the middle slot (3). If it’s already there, lift it, clear the board and try again.";
                 if (help != null && (next == BoardWriter.Step.ERROR || next == BoardWriter.Step.RETRY
                         || next == BoardWriter.Step.CONFIRM || next == BoardWriter.Step.DONE)) help.dismiss();
-                // Log only the public print number and the UI status. Omit tag identifiers,
-                // radio packets, Bluetooth addresses and any previous tag contents.
+                // Deduplicate the UI locally. Never log this preview or its tag contents.
                 String report = boardWriter.profile + "/" + boardWriter.scanState + "/" + boardWriter.pc
                         + "/" + boardWriter.modelCode + "/" + boardWriter.epcHex;
                 if (next == phase && text.equals(note) && old == previous && report.equals(lastReport)) return;
                 lastReport = report;
-                Log.i("GoldenBoard", "writer print=" + card.cti + " phase=" + next + " " + text.replace('\n', ' '));
+                if (cloneLog != null) cloneLog.record("phase=" + next + " scan=" + boardWriter.scanState);
                 phase = next;
                 note = text;
                 old = previous;
@@ -3003,7 +3022,6 @@ public final class Golden extends Application implements Application.ActivityLif
                 boardPanel = new BoardPanel(card);
                 boardPanel.page.show();
                 boardPanel.boardWriter.detect(a);
-                Log.i("GoldenBoard", "open print=" + card.cti);
             });
             grow(options, write, 1);
             if (picking) {
