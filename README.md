@@ -39,7 +39,7 @@ Choose any of the 440 cards in the preview app. The board uses Custom firmware t
 | [![24K Magic card details with the purple Clone Card button](docs/screenshots/clone-card.png)](docs/screenshots/clone-card.png) | [![Clone Card showing one NFC-V tag in the center slot and a warning that writing replaces block 1](docs/screenshots/clone-review.png)](docs/screenshots/clone-review.png) |
 
 1. In **Swaps → Cards**, press and hold a card, then tap **Clone Card**. Saved swaps don’t change the selected ID.
-2. Remove all cards. Place one [blank, writable tag](https://github.com/fawzib/DropMix-Golden/wiki/NFC-and-RFID-compatibility#which-tags-work) in **slot 3** (the middle). Check **Target** and tap **Review write**. This step leaves the tag unchanged.
+2. Remove all cards. While **Swaps** is open, cards won’t start music. In **Clone Card**, look for the blue pulse on the empty center slot. Place one [blank, writable tag](https://github.com/fawzib/DropMix-Golden/wiki/NFC-and-RFID-compatibility#which-tags-work) in **slot 3** (the middle). Check **Target** and tap **Review write**. This step leaves the tag unchanged.
 3. **Confirm overwrite** starts writing immediately and can erase data. Keep the tag still until **Data verified** appears. For NFC-V, tap **Enable Extended Compatibility** when prompted.
 
 **Data verified** means the board read back the expected ID. Successful writing, playback and stacking with replacement tags [have only been demonstrated in simulation](https://github.com/fawzib/DropMix-Golden/wiki/NFC-chip-reference#what-we-tested). See the [illustrated Clone Card guide](https://github.com/fawzib/DropMix-Golden/wiki/Clone-Card) for tag requirements and troubleshooting.

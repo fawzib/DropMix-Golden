@@ -487,6 +487,78 @@ class Edits:
             code += assemble(True, address, source) if is64 else arm32(address, source)
 
         collection.install(is64, hook, patch)
+
+        # Swaps is a dialog over the live home screen. In the validated
+        # 18-byte A3 handler, present an empty board to both passes (lifts
+        # and placements). Keep the 2/3-byte header, BLE polling and the
+        # independent Clone Card replies intact. Firmware.OVERLAY = 0x50088.
+        # Only Clone Card owns the lights. Skip the normal color frame at
+        # SendBytes, still letting BoardLightController finish its update.
+        if is64:
+            hook(0x16e6d6c, "ldrb w8, [x19, #0x18]", """
+                adrp x8, #0x2d92000
+                ldr x8, [x8, #0x460]
+                cbz x8, resume
+                add x8, x8, #0x50000
+                ldrb w8, [x8, #0x88]
+                cbz w8, resume
+                ldr w8, [sp, #0x10]
+                add x8, x21, x8
+                stur xzr, [x8, #0x22]
+                stur xzr, [x8, #0x29]
+            resume:
+                ldrb w8, [x19, #0x18]
+                b #0x16e6d70
+            """)
+            hook(0x143f3f4, "bl #0x16e0634", """
+                adrp x8, #0x2d92000
+                ldr x8, [x8, #0x460]
+                cbz x8, send
+                add x8, x8, #0x50000
+                ldrb w8, [x8, #0x88]
+                cmp w8, #2
+                b.ne send
+                ret
+            send:
+                b #0x16e0634
+            """, "bl")
+        else:
+            hook(0x14cbdf0, "ldrb r0, [r4, #0xc]", """
+                relative r0 2824d08
+                ldr r0, [r0]
+                cmp r0, #0
+                beq resume
+                add r0, r0, #0x50000
+                ldrb r0, [r0, #0x88]
+                cmp r0, #0
+                beq resume
+                ldr r0, [fp, #-0x3c]
+                ldr r0, [r0]
+                ldr r1, [fp, #-0x4c]
+                add r0, r0, r1
+                add r0, r0, #0x12
+                mov r1, #15
+                mov ip, #0
+            clear:
+                strb ip, [r0], #1
+                subs r1, r1, #1
+                bne clear
+            resume:
+                ldrb r0, [r4, #0xc]
+                b #0x14cbdf4
+            """)
+            hook(0x11a5b18, "bl #0x14c3ae8", """
+                relative ip 2824d08
+                ldr ip, [ip]
+                cmp ip, #0
+                beq send
+                add ip, ip, #0x50000
+                ldrb ip, [ip, #0x88]
+                cmp ip, #2
+                bxeq lr
+            send:
+                b #0x14c3ae8
+            """, "bl")
         # Menu_CardCacheSettings.ToggleUseSDCard (method index 54133).
         # Hand off the tap before the legacy recursive mover can delete
         # individual files. Java confirms and stages a verified switch.

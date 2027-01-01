@@ -29,6 +29,7 @@ final class BoardWriter extends BluetoothGattCallback {
     private int initialProbesLeft=3;
     private BluetoothGattCharacteristic lights;
     private int cue;
+    private static final int SLOT_DIM_BLUE=0xff001144;
     private static final int LIGHT=6;
     static final int SLOT_BLUE=0xff44aaff, SLOT_MINT=0xff55eedd, SLOT_AMBER=0xffffbb44;
     private final boolean checkOnly;
@@ -554,7 +555,10 @@ final class BoardWriter extends BluetoothGattCallback {
         reviewing=false;
         screen.show(available ? Step.READY : Step.INFO,message,old);
         // Publish the scan immediately. A pending light acknowledgement resumes the refresh.
-        if (!closing && (scanState==0 || !light(available ? SLOT_MINT : scanState==6 ? SLOT_BLUE : SLOT_AMBER)))
+        // Renew blue on each empty scan even if the board missed its optional light tick.
+        // A dim phase keeps the center visible without scheduling a competing GATT timer.
+        int blue=cue==SLOT_BLUE ? SLOT_DIM_BLUE : SLOT_BLUE;
+        if (!closing && (scanState==0 || !light(available ? SLOT_MINT : scanState==6 ? blue : SLOT_AMBER)))
             main.postDelayed(refresh,1000);
         return true;
     }

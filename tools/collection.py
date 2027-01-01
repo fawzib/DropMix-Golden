@@ -7,6 +7,8 @@ scan.map after the two swap banks: +4 home, +5 collection dirty, +6 UI dirty,
 # BluetoothBoardReader's final List<CardTag> before CardSlots.SetSlotStack.
 # Both ABIs use 24-byte tags. Read all entries, including CTI-only scans,
 # and preserve the list, GUIDs, caller arguments and normal play path.
+# A detail reply already in flight when Swaps opens can outlive the summary.
+# Drop that placement before collection and playback, but always deliver lifts.
 SCAN64 = """
     adrp x8, #0x2d92000
     ldr x8, [x8, #0x460]
@@ -15,6 +17,12 @@ SCAN64 = """
     ldr x9, [x2, #16]
     cbz x9, done
     ldr w10, [x2, #24]
+    cbz w10, done
+    add x11, x8, #0x50000
+    ldrb w11, [x11, #0x88]
+    cbz w11, collect
+    ret
+collect:
     ldr w11, [x9, #24]
     cmp w10, w11
     b.hi done
@@ -48,6 +56,13 @@ SCAN32 = """
     cmp r5, #0
     beq done
     ldr r6, [r2, #12]
+    cmp r6, #0
+    beq done
+    add r7, r4, #0x50000
+    ldrb r7, [r7, #0x88]
+    cmp r7, #0
+    popne {r4, r5, r6, r7}
+    bxne lr
     ldr r7, [r5, #12]
     cmp r6, r7
     bhi done

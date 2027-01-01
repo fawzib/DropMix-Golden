@@ -40,7 +40,7 @@ typedef struct {
     U length, handoff, wrongPeer, refreshed, retries;
     U recovery, checkedLink, settings, refusedLink;
 } Runtime;
-_Static_assert(sizeof(Runtime) <= 256 && sizeof(Mail) <= 248, "layout");
+_Static_assert(sizeof(Runtime) <= 256 && sizeof(Mail) <= 128 /* Firmware.OVERLAY follows */, "layout");
 
 INLINE int same(Runtime *s, String *id) {
     if (!id || id->length <= 0 || (U)id->length != s->length) return 0;

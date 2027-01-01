@@ -22,6 +22,8 @@ final class Firmware {
     static final String MANIFEST = "firmware/custom.sha256";
     // The scan banks and ownership region keep their existing sizes and offsets.
     static final int MAIL = Swaps.SIZE, IMAGE = 0x50100, MAP_SIZE = 0xb0000;
+    // First byte after the Unity mailbox. 0 game, 1 Swaps, 2 Clone Card.
+    static final int OVERLAY = MAIL + 128;
     static final int IDLE = 0, ANYWAY = 1, PROMPT = 2, TRANSFER = 3, VERIFY = 4,
             COMPLETE = 5, UNCERTAIN = 6, FAILED = 7;
     static final int STOCK = 1, CUSTOM = 2, ACCEPT = 3, CONFIRM = 4, CANCEL = 5, RESET = 6;

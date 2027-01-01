@@ -1008,23 +1008,13 @@ word custom_mode(word protocol)
     mode_ok = custom_send(2, 0);
     if (protocol) {
         custom_settings(fill_buffer);
-        return custom_send(0, 0) & mode_ok;
-    }
-    if (mode_ok) {
+        if (!(custom_send(0, 0) & mode_ok)) return 0;
+        scan_mode &= EXTENDED;
+    } else if (mode_ok) {
         custom_tune(fifo);
         custom_settings(fifo);
     }
     return mode_ok;
-}
-
-void custom_recover(void);
-void custom_recover(void)
-{
-    /* The next selected slot has a freshly enabled field. Retry
-     * only native setup once per slot. Until every check passes leave
-     * native play available, with no NFC-V inventory or writes. */
-    if (fill_buffer[0] != 0xffff && custom_mode(7))
-        scan_mode &= EXTENDED;
 }
 
 word custom_exit(word outcome);
@@ -1185,13 +1175,27 @@ word custom_records(word *data)
     }
 }
 
+word custom_card(void);
+word custom_vscan(word *data);
+word custom_vscan(word *data)
+{
+    /* Share the radio transition between Extended inventory and a panel
+     * request. The saved register map skips 34h, leaving word 8 free to
+     * hold the record pointer until setup finishes. Null selects the panel. */
+    fill_buffer[8] = (word)data;
+    if (!custom_settings(0)) return BAD_READ;
+    if (!custom_mode(0)) return custom_exit(BAD_READ);
+    return custom_exit(fill_buffer[8] ? custom_records((word *)fill_buffer[8]) : custom_card());
+}
+
 word custom_stack(word *data, word result);
 word custom_stack(word *data, word result)
 {
     /* The center workspace belongs to Clone Card until it leaves. */
     if (SESSION) return result;
-    if ((!result || result == NO_CARDS || result == 0xa006) && custom_settings(0) &&
-        !custom_exit(custom_mode(0) ? custom_records(data) : BAD_READ))
+    /* For a non-detail scan A002 is the sole error. Zero, NO_CARDS
+     * and the 35-record limit all still require the NFC-V check. */
+    if (result != 0xa002 && !custom_vscan(data))
         return inventory.count ? 0 : NO_CARDS;
     inventory.count = 0xff;
     return 0xa002;
@@ -1222,7 +1226,6 @@ word custom_write(void)
     return WRITTEN;
 }
 
-word custom_card(void);
 word custom_card(void)
 {
     register word result;
@@ -1241,13 +1244,6 @@ word custom_card(void)
     return custom_write();
 }
 
-word custom_vscan(void);
-word custom_vscan(void)
-{
-    if (!custom_settings(0)) return BAD_READ;
-    return custom_exit(custom_mode(0) ? custom_card() : BAD_READ);
-}
-
 /* Before a Mode 3 commit the second family must be absent. For an ISO
  * commit, do the native poll first. Cancel on an ambiguous response. */
 word custom_ready(void);
@@ -1258,7 +1254,7 @@ word custom_ready(void)
     status_code = MULTIPLE;
     if (scan_mode & RADIO_FAULT) return 0;
     if (dual_probe && family != 1) {
-        state = custom_vscan();
+        state = custom_vscan(0);
         if (state == NO_TAG) return 1;
         if (state == REVIEW || state == LOCKED) {
             CENTER[REQUEST+5] = state;
@@ -1274,7 +1270,7 @@ void custom_scan(void);
 void custom_scan(void)
 {
     if (family == 1) {
-        status_code = CENTER[REQUEST+2] == AUTHORIZED ? custom_vscan() : CENTER[REQUEST+5];
+        status_code = CENTER[REQUEST+2] == AUTHORIZED ? custom_vscan(0) : CENTER[REQUEST+5];
         return;
     }
     status_code = CENTER[REQUEST+2] == PROBE ? NO_TAG : CHANGED;
@@ -1334,13 +1330,14 @@ word custom_action(register word action)
 
 void incoming(Access *event)
 {
+    register word length = event->length;
     register word *b = event->payload;
     opcode = b[0];
     if (opcode != 0xd8) {
-        game_parse(b, event->length);
+        game_parse(b, length);
         return;
     }
-    if (event->length != 8) return;
+    if (length != 8) return;
     /* One connection only. Echo a distinct acknowledgement on GAME
      * command reads. Old DG builds echo D8 or a stale writer reply. */
     if ((b[1] | 1) == 9 && !SESSION) {
@@ -1620,13 +1617,17 @@ word custom_native(word details)
  * slots and the retry budget. Preserve the factory retry and exit order. */
 word scan_slot(word *mask, word *count, word *data, word *options, word detailed)
 {
+    /* The caller passes its local mask unchanged for the whole sweep. */
+    register word selected = *mask;
     register word result = 0;
 
-    if (scan_mode & RADIO_FAULT) custom_recover();
-    if (*mask == PANEL && !custom_ready()) goto finish;
+    /* A fresh field allows one native restore per later slot. Until
+     * it passes, keep native play available and suppress NFC-V and writes. */
+    if ((scan_mode & RADIO_FAULT) && fill_buffer[0] != 0xffff) custom_mode(7);
+    if (selected == PANEL && !custom_ready()) goto finish;
     clear_irq();
     if (!inventory_round(0) && irq != 1 && !(*read_reg_0d() & 128) && !reader_error_flag()) {
-        if (*mask == PANEL) {
+        if (selected == PANEL) {
             custom_scan();
             goto finish;
         }
@@ -1635,11 +1636,11 @@ word scan_slot(word *mask, word *count, word *data, word *options, word detailed
         result = NO_CARDS;
         goto complete;
     }
-    if (*mask == PANEL) goto reply;
+    if (selected == PANEL) goto reply;
     inventory.retries = 0;
     inventory.count = 0;
     inventory.collision = 0;
-    inventory.rounds = (*mask & 128) ? 16u << ((*mask >> 5) & 3) : 128;
+    inventory.rounds = (selected & 128) ? 16u << ((selected >> 5) & 3) : 128;
     inventory.max_retries = inventory.rounds == 16 ? 10 : inventory.rounds == 32 ? 7 : 5;
     clear_irq();
     {
@@ -1655,7 +1656,7 @@ reply:
                     inventory.handle = reply_handle();
                     wait_pin(900);
                     if (irq == 1) {
-                        if (*mask == PANEL) {
+                        if (selected == PANEL) {
                             read_fifo(fifo, custom_size(*read_fifo_length()));
                             status_code = custom_native(detail_if_selected(CENTER+TID, &inventory.handle, fifo, 0));
                         } else if (*read_fifo_length() > 11) {
@@ -1663,7 +1664,7 @@ reply:
                              * response in the same slot invalidates a one-card review. */
                             if (inventory.count && SESSION) scan_context.options[0] = 0;
                             read_fifo(fifo, 12);
-                            if (detailed == 1) {
+                            if (detailed) {
                                 if (detail_if_selected(data, &inventory.handle, fifo + 6, options)) {
                                     inventory.count = 1;
                                     result = 0xa007;
@@ -1682,7 +1683,7 @@ reply:
                     }
                 }
             }
-            if (*mask == PANEL) goto finish;
+            if (selected == PANEL) goto finish;
             if (result) break;
             if (++inventory.index != inventory.rounds) {
                 next_slot();

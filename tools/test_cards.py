@@ -42,6 +42,7 @@ class CardRuntime:
             "4613b85feaf290b1f4ffbe54449faf82244ba0e10e7ce849c6377619757cf6f7",
             "6771256e1414cc2eb94ca664abeb8055b9c51b777c4104c504a40a96f8de09bc",
             "c28503b99756626d0ae73763f347f497c0ca514a2b23f8128938e3db149e6f1e",  # Firmware menu and DG revision support
+            "cf239a5b36c3f070bd98618f34c169b7f76a891efb7252ba6b774893ff79208b",  # Swaps input and Clone Card lights
         }:
             raise ValueError("Unexpected DropMix IL2CPP binary")
         self.u = u = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
@@ -637,6 +638,17 @@ class CardTest(unittest.TestCase):
             cpu.mem_write(items + 3 * ptr, struct.pack("<I", len(tags)))
             data = b"".join(struct.pack("<I4xQ8x", tag, i) for i, tag in enumerate(tags))
             cpu.mem_write(items + 4 * ptr, data)
+            # Ignore a placement already queued at menu entry, then allow
+            # the same physical stack to reach the game after dismissal.
+            for overlay in (1, 2):
+                cpu.mem_write(SHARED + 0x50088, bytes([overlay]))
+                cpu.reg_write(sp, RETURN)
+                cpu.reg_write(arg, stack)
+                cpu.emu_start(scan, scan + 4, count=64)
+                self.assertEqual(cpu.reg_read(pc), scan + 4)
+                self.assertEqual(cpu.reg_read(sp), RETURN)
+                self.assertEqual(cpu.mem_read(owned + 45134, 1), b"\1")
+            cpu.mem_write(SHARED + 0x50088, b"\0")
             for dirty in (1, 0):
                 cpu.mem_write(SHARED + 0x40005, b"\0")
                 cpu.reg_write(sp, RETURN)
@@ -820,6 +832,7 @@ class CardTest(unittest.TestCase):
         self.assertIn(sha256(code).hexdigest(), {
             "06607748432cd30a53dce95709721b0385a11ab98ebc2ff1f534f58167586829",
             "b19437e4e95955ff5a05565e1099d8c088b3d539d40e3046aeb77e47e3a5b0a6",  # Firmware menu and DG revision support
+            "72619742124b53eab6bdcd2e25fdd4b22d7f2e3342762a10909d3dd9c2ec66eb",  # Swaps input and Clone Card lights
         })
         u = Uc(UC_ARCH_ARM, UC_MODE_ARM)
         u.mem_map(0x260000, 0x3000000)

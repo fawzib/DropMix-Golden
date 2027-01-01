@@ -1035,6 +1035,14 @@ public final class Golden extends Application implements Application.ActivityLif
             first = second = null;
             setName = null;
             dialog = new Dialog(a, android.R.style.Theme_Material_NoActionBar_Fullscreen) {
+                @Override protected void onStart() {
+                    super.onStart();
+                    shared.put(Firmware.OVERLAY, (byte) 1);
+                }
+                @Override protected void onStop() {
+                    shared.put(Firmware.OVERLAY, (byte) 0);
+                    super.onStop();
+                }
                 @Override public void onBackPressed() {
                     if (!goBack()) super.onBackPressed();
                 }
@@ -2466,8 +2474,15 @@ public final class Golden extends Application implements Application.ActivityLif
                         stopBoardSession();
                         super.dismiss();
                     }
+                    @Override protected void onStart() {
+                        super.onStart();
+                        shared.put(Firmware.OVERLAY, (byte) 2);
+                    }
                     @Override protected void onStop() {
                         stopBoardSession();
+                        // The parent can already be gone during activity teardown.
+                        if (shared.get(Firmware.OVERLAY) == 2)
+                            shared.put(Firmware.OVERLAY, (byte) 1);
                         super.onStop();
                     }
                 });

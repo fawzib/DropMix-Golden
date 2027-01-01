@@ -231,6 +231,41 @@ class Game:
 
 
 class FirmwareTest(unittest.TestCase):
+    def test_swaps_and_clone(self):
+        for wide in (False, True):
+            g = Game(wide)
+            a, u = g.addr, g.u
+            summary, frame = a(0x16e6d6c,0x14cbdf0), a(0x143f3f4,0x11a5b18)
+            send = a(0x16e0634,0x14c3ae8)
+            packet, stack = 0x3200000, 0x3201000
+            data = packet + 4*g.width
+            u.reg_write(g.sp, stack)
+            if wide:
+                u.reg_write(arm64.UC_ARM64_REG_X21, packet)
+                u.reg_write(arm64.UC_ARM64_REG_X19, READER)
+            else:
+                u.reg_write(arm.UC_ARM_REG_FP, stack)
+                u.reg_write(arm.UC_ARM_REG_R4, READER)
+                g.put(stack-0x3c, stack+32)
+                g.put(stack+32, packet)
+            # A card stays down while the menus open and close. Only the
+            # validated A3 body changes. Preserve both possible headers.
+            for overlay in (0,1,2,1,0):
+                g.put(MAIL+128, overlay)
+                for prefix in (2,3):
+                    raw = bytes(range(1,20))
+                    u.mem_write(data, raw)
+                    g.put(stack+a(16,-0x4c), prefix-2)
+                    u.emu_start(summary,summary+4,count=100)
+                    self.assertEqual(u.reg_read(g.pc),summary+4)
+                    expected = raw[:prefix]+bytes(15)+raw[prefix+15:] if overlay else raw
+                    self.assertEqual(u.mem_read(data,len(raw)),expected)
+                # The game color frame yields to Clone Card only.
+                stop = frame+4 if overlay==2 else send
+                u.emu_start(frame,stop,count=32)
+                self.assertEqual(u.reg_read(g.pc),stop)
+                self.assertEqual(u.reg_read(g.lr),frame+4)
+
     def test_firmware_starts_scan(self):
         for wide in (False,True):
             g=Game(wide)

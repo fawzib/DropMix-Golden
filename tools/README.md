@@ -80,6 +80,10 @@ To restore, choose **Restore**, pick a trusted backup, review its contents and t
 
 Golden 1.2 uses [Golden.java](../launcher/Golden.java) to add the [Swaps menu](https://github.com/fawzib/DropMix-Golden/wiki/Card-swaps) to the game window. [Swaps.java](../launcher/Swaps.java) reads all 440 original catalog entries. Pairs and on/off settings live in app preferences. The APK contains no preset pairs.
 
+The Swaps dialog writes 1 at `0x50088` in `scan.map`. Clone Card writes 2. Closing the last dialog restores 0. On both ARM builds the game sees an empty A3 summary while Swaps is open. The collection hook drops a delayed placement and passes removals. Only Clone Card takes over normal slot lighting. Its writer alternates blue levels with empty probes using the existing GATT queue. The board connection, firmware transfer and gameplay mode stay live.
+
+For a hardware check, move one original between slots in Swaps, open Clone Card on an empty board and check both lights on slot 3. Leave without approving a write. Close Swaps and confirm normal playback and removal on every slot. Repeat in both modes.
+
 ### Card art and set matching
 
 The card preview joins each printed card to its source by Source CID. The printed card supplies the set, number, part and scoring power. The source supplies the artwork, artist, illustrator, instruments, tempo, bars, key, mode, genre and year. Wild cards list distinct instruments. Missing values stay hidden. Baffler omits the set total because its 16 cards have nonconsecutive printed numbers through #20.
