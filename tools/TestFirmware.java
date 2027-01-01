@@ -31,6 +31,12 @@ public final class TestFirmware {
         f.refresh(time);
     }
 
+    static void link(Firmware f, int status, long time) {
+        map.putInt(m + 48, status);
+        map.putInt(m + 24, frame += 2);
+        f.refresh(time);
+    }
+
     static void reject(Firmware f, byte[] input, byte[] manifest) throws Exception {
         try {
             f.readCustom(new ByteArrayInputStream(input), new ByteArrayInputStream(manifest));
@@ -52,6 +58,10 @@ public final class TestFirmware {
         require(map.get(m-1) == 2 && map.getInt(m+4) == 0, "Relaunch did not isolate commands");
         f.listen(true, 0);
         require(!f.request(Firmware.CUSTOM) && !f.request(Firmware.STOCK), "No board");
+        link(f, 4, 0);
+        require(f.connectionHint().contains("Connecting") && !f.ready(), "Link pending");
+        link(f, 3, 0);
+        require(f.connectionHint().contains("Retrying automatically"), "Scan resumed after timeout");
         f.prepared(f.readCustom(new ByteArrayInputStream(data), new ByteArrayInputStream(manifest)));
         publish(f, Firmware.IDLE, 1, false, custom, 1);
         require(f.ready() && f.revision().equals(version) && f.match().equals("Matches Custom"), "Golden version");
@@ -95,6 +105,12 @@ public final class TestFirmware {
         publish(f, Firmware.PROMPT, 3, false, PR03, 5);
         require(f.request(Firmware.CONFIRM) && !f.request(Firmware.CONFIRM), "Confirm exactly once");
         publish(f, Firmware.TRANSFER, 9, false, "", 5);
+        link(f, 3, 5);
+        require(f.progress().contains("Searching for the firmware loader"), "Loader scan");
+        link(f, 4, 5);
+        require(f.progress().contains("Connecting to the firmware loader"), "Loader link pending");
+        link(f, 3, 5);
+        require(f.progress().contains("Retrying the loader") && f.locked(), "Loader retry");
         map.putInt(m + 124, Firmware.CHECK_ONLY);
         publish(f, Firmware.VERIFY, 1, false, "", 5);
         require(f.locked() && !f.request(Firmware.RESET) && f.progress().contains("No firmware was sent"),
@@ -117,14 +133,18 @@ public final class TestFirmware {
         publish(f, Firmware.VERIFY, 15, false, "", 9);
         require(f.locked() && !f.request(Firmware.RESET) && map.getInt(m + 4) == serial, "Resent on resume");
         require(!f.progress().contains("button"), "No button press during final response");
-        map.putInt(m + 48, 3); // Loader disconnected before the final callback.
-        map.putInt(m + 24, frame += 2);
-        f.refresh(10);
-        require(f.progress().contains("Searching") && !f.acknowledged, "Search after loader disconnect");
+        link(f, 4, 9); // Loader disconnected before the final callback.
+        require(f.progress().contains("Connecting to the board"), "Return to application");
+        link(f, 3, 10);
+        require(f.progress().contains("Retrying") && !f.acknowledged, "Retry after loader disconnect");
         publish(f, Firmware.VERIFY, 15, false, "", 11);
         publish(f, Firmware.VERIFY, 1, true, "", 1500);
         require(f.progress().contains("Searching") && !f.ready(), "Checking for automatic reconnect");
-        publish(f, Firmware.VERIFY, 1, true, "", 9500);
+        link(f, 5, 9500);
+        require(f.progress().contains("closer") && !f.wakeBoard && !f.ready(), "Board still advertising");
+        link(f, 3, 9600);
+        require(!f.wakeBoard, "Wait for fresh sightings before asking for a button press");
+        link(f, 3, 17600);
         require(f.progress().contains("Press the DropMix button once") && f.locked(), "Board wake guidance");
         publish(f, Firmware.VERIFY, 15, false, "", 30999);
         require(!f.wakeBoard, "No stale wake prompt");
@@ -138,12 +158,22 @@ public final class TestFirmware {
         map.putInt(m + 52, 1909);
         map.putInt(m + 56, 1909);
         publish(f, Firmware.UNCERTAIN, 1, false, custom, 31003);
-        require(f.result().contains("Running " + version) && f.result().contains("could not be verified")
+        require(f.versionConfirmed() && f.result().contains("from PR03 to " + version)
                 && !f.result().contains("Transfer complete") && !f.result().contains("Reconnect to check")
                 && !f.acknowledged && map.getInt(m + 4) == serial, "Recovered version without final reply");
+        publish(f, Firmware.IDLE, 1, false, custom, 31003);
+        require(f.request(Firmware.CUSTOM), "Reflash the same revision");
+        publish(f, Firmware.UNCERTAIN, 1, false, custom, 31003);
+        require(f.versionConfirmed() && f.result().contains(version + " before and after")
+                && f.result().contains("which build") && !f.result().contains("Transfer complete"),
+                "A matching label alone cannot verify a reflash");
+        map.putInt(m + 124, Firmware.CHECK_ONLY);
+        publish(f, Firmware.UNCERTAIN, 1, false, custom, 31003);
+        require(!f.versionConfirmed() && f.result().contains("No firmware was sent"), "No false success");
+        map.putInt(m + 124, 0);
         map.putInt(m + 116, 1);
         publish(f, Firmware.UNCERTAIN, 1, false, custom, 31004);
-        require(f.result().contains("unconfirmed"), "Ignore a different board");
+        require(!f.versionConfirmed() && f.result().contains("unconfirmed"), "Ignore a different board");
         map.putInt(m + 116, 0);
         publish(f, Firmware.UNCERTAIN, 1, false, PR03, 31005);
         require(f.result().equals("Expected " + version + ". Board reports PR03."), "Missing reply and mismatch");
@@ -154,11 +184,11 @@ public final class TestFirmware {
         publish(f, Firmware.COMPLETE, 1, true, PR03, 31003);
         require(f.result().equals("Expected " + version + ". Board reports PR03."), "Stock is not Custom");
         publish(f, Firmware.COMPLETE, 1, true, custom, 31003);
-        require(f.result().equals("Transfer complete. Board reports " + version + "."), "Custom result");
+        require(f.versionConfirmed() && f.result().equals("Transfer complete"), "Custom result");
         publish(f, Firmware.IDLE, 1, false, custom, 31003);
         require(f.request(Firmware.STOCK), "Restore stock");
         publish(f, Firmware.COMPLETE, 1, true, PR03, 31003);
-        require(f.result().equals("Transfer complete. Board reports PR03."), "Stock result");
+        require(f.versionConfirmed() && f.result().equals("Transfer complete"), "Stock result");
         publish(f, Firmware.IDLE, 1, false, PR03, 31004);
         map.putInt(m+24, frame + 1);
         f.refresh(35000);

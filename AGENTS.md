@@ -2,6 +2,8 @@
 
 Keep every change tiny and focused. Reuse existing code, touch only what the request requires and skip unrelated cleanup, new abstractions and speculative features.
 
+Keep the relevant wiki guide current when behavior changes. Explain non-obvious decisions and constraints in comments beside the code they govern. Use Git history to trace changes and the engineering log for firmware test evidence.
+
 ## Custom firmware
 
 Use `git worktree list` to find `DropMix-Golden-NFC` on `feature/nfc-stage2`. **Edit firmware only in `firmware/custom/` in that checkout.** Use this one folder for every DG revision. Read its `README.md` and `changes.json` first. Check for local changes. The GD01 writer experiment is separate.
@@ -15,7 +17,7 @@ Use `git worktree list` to find `DropMix-Golden-NFC` on `feature/nfc-stage2`. **
 
 ## Board firmware and NFC work
 
-For separate NFC writer work, read `NFC-ENGINEERING.local.md` when present. Locate `feature/nfc-stage2` with `git worktree list`. In that checkout read `firmware/HANDOFF.md` and the newest `firmware/ENGINEERING.md` entries before editing. Check for uncommitted and untracked work. Keep gameplay and release behavior intact. Record changes and tests in the log, distinguish hardware evidence from simulations and update the handoff when decisions or commands change.
+For separate NFC writer work, read `NFC-ENGINEERING.local.md` when present. Locate `feature/nfc-stage2` with `git worktree list`. Check for uncommitted and untracked work. In that checkout read `firmware/README.md` and the newest `firmware/ENGINEERING.md` entries before editing. Keep gameplay and release behavior intact. Update the relevant build or test guide when commands change. Record changes, tests and remaining unknowns in the log, distinguishing hardware observations from simulations.
 
 Keep the verified C3410 PR03 build fixed. In the NFC checkout, read `firmware/baselines/PR03/README.md` and run `uv run --offline firmware/build.py Stock -CheckOnly` before firmware changes. The original C, compiler settings, SDK files, assembly generation, image packager, function digests and factory image are pinned. Never regenerate the lock or relax a stock check to accept custom code. Keep the private Windows profile, device data, proprietary toolchain and candidate images out of Git.
 

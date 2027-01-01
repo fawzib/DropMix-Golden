@@ -26,17 +26,6 @@ void prepare_frame(word **frame)
     *frame = &light_frame[2];
 }
 
-void submit_frame(register word *frame, register word *length, register word command)
-{
-    if (*length > FRAME_SIZE)
-        *length = FRAME_SIZE;
-    light_frame[0] = command;
-    light_frame[1] = *length;
-    for (light_index = 0; light_index < *length; light_index++)
-        light_frame[light_index + 2] = frame[light_index];
-    submit_lights(light_frame, *length + 2);
-}
-
 void setup_outputs(void)
 {
     pin_mode(LIGHT_ENABLE, 0);

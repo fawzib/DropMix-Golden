@@ -41,23 +41,3 @@ void prepare_report(void)
     report.phase = 1;
     clear_segments();
 }
-
-word make_packet(register word *prefix)
-{
-    word first;
-    word *out = report.result;
-    word length;
-    *out = *prefix;
-    out++;
-    first = report.phase == START;
-    length = chunk_length(&first);
-    *out = length;
-    out++;
-    if (first == 1) {
-        *out = report.command;
-        out++;
-        select_segment();
-    }
-    copy_packet(out, (length & ~CONTINUATION) - first);
-    return (length & ~CONTINUATION) + 2;
-}

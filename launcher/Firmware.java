@@ -39,8 +39,9 @@ final class Firmware {
     private boolean connected, listening;
     int phase, state, sent, total, selected, recovery;
     boolean acknowledged, stale, pending, waiting, customReady, customFailed, reading, wrongPeer;
-    boolean searching, wakeBoard;
+    boolean searching, detected, connecting, retrying, wakeBoard;
     String version = "";
+    private String beforeUpdate = "";
     volatile String customVersion = "";
 
     Firmware(ByteBuffer buffer) {
@@ -93,7 +94,7 @@ final class Firmware {
             sequence = map.getInt(MAIL + 24);
             version = "";
             reading = true;
-            searching = wakeBoard = false;
+            searching = detected = connecting = retrying = wakeBoard = false;
             searchingSince = -1;
             connected = stale = false;
             if (phase == IDLE && !pending) {
@@ -120,6 +121,7 @@ final class Firmware {
             case CUSTOM: if (!customReady) return false; // fall through
             case STOCK:
                 if (!ready()) return false;
+                beforeUpdate = revision();
                 selected = action;
                 break;
             case ACCEPT: if (phase != ANYWAY) return false; break;
@@ -176,10 +178,15 @@ final class Firmware {
         total = chunks;
         connected = ok == 1;
         reading = ok == 2;
-        searching = ok == 3;
-        if (!searching) searchingSince = -1;
+        detected = ok == 5;
+        searching = ok == 3 || detected;
+        // Unity resumes scanning after a failed Android connection. This is
+        // a link retry, independent of the single interrupted-transfer retry.
+        retrying = searching && phase == next && (connecting || retrying);
+        connecting = ok == 4;
+        if (!searching || detected) searchingSince = -1;
         else if (searchingSince < 0) searchingSince = now;
-        wakeBoard = searching && now - searchingSince >= 8000;
+        wakeBoard = searchingSince >= 0 && next != TRANSFER && now - searchingSince >= 8000;
         wrongPeer = other != 0;
         recovery = recoveryStep;
         acknowledged = ack == 1;
@@ -280,47 +287,61 @@ final class Firmware {
 
     String choice() { return selected == CUSTOM ? "Custom " + customVersion : "Stock " + STOCK_VERSION; }
 
+    // Unity publishes these results only after a fresh read from the same board.
+    // A matching version alone cannot distinguish two builds with the same label.
+    private boolean hasTransferResult() {
+        if (stale || wrongPeer || !recognized() || (selected != CUSTOM && selected != STOCK)) return false;
+        if (phase == COMPLETE) return acknowledged;
+        return phase == UNCERTAIN && !acknowledged && state == 1 && total > 0 && sent == total
+                && (recovery == 0 || recovery == RETRY_ACTIVE);
+    }
+
+    boolean versionConfirmed() {
+        return hasTransferResult() && installed(selected == CUSTOM ? customVersion : STOCK_VERSION);
+    }
+
     String result() {
         if (phase == FAILED) return "Update failed. Check the board connection before trying again.";
-        String target = selected == CUSTOM ? customVersion : STOCK_VERSION;
+        if (hasTransferResult()) {
+            String target = selected == CUSTOM ? customVersion : STOCK_VERSION;
+            if (!installed(target)) return "Expected " + target + ". Board reports " + revision() + ".";
+            if (acknowledged) return "Transfer complete";
+            if (beforeUpdate.equalsIgnoreCase(revision()))
+                return "The board reported " + revision() + " before and after the reflash. "
+                        + "Without the board’s final reply, Golden can’t tell which build is running.";
+            return "The version changed from " + beforeUpdate + " to " + revision() + ". "
+                    + "Golden didn’t receive the board’s final transfer confirmation.";
+        }
         if (!stale && !wrongPeer && phase == UNCERTAIN && !version.isEmpty()) {
             if (recovery == CHECK_ONLY)
                 return "No firmware was sent. Board reports " + revision() + ".";
             if (recovery == RETRY_FAILED)
                 return "Retry stopped. Board reports " + revision() + ". Choose firmware to try again.";
-            // After DownloadComplete, Unity only publishes UNCERTAIN with a fresh
-            // revision from the same board on a new link if the final reply was lost.
-            if (state == 1 && total > 0 && sent == total && recognized()) {
-                if (!installed(target)) return "Expected " + target + ". Board reports " + revision() + ".";
-                return "Board reconnected. Running " + revision() + ".\n"
-                        + "The final acknowledgement was missing, so the exact build could not be verified.";
-            }
         }
-        if (stale || wrongPeer || phase != COMPLETE || !acknowledged || version.isEmpty())
-            return "Installation unconfirmed. Reconnect to check the running version.";
-        if (!version.equalsIgnoreCase(PREFIX + target))
-            return "Expected " + target + ". Board reports " + revision() + ".";
-        return "Transfer complete. Board reports " + revision() + ".";
+        return "Installation unconfirmed. Reconnect to check the running version.";
     }
 
     String connectionHint() {
-        return wakeBoard ? "Press the DropMix button once to reconnect. Keep this screen open."
-                : "Searching for the board… Keep your device close to it.";
+        if (connecting) return "Connecting to the board…";
+        if (detected) return "Board detected. Move your device closer to connect automatically.";
+        if (wakeBoard) return "Press the DropMix button once to reconnect. Keep this screen open.";
+        if (retrying) return "Retrying automatically… Move your device closer to the board.";
+        return "Searching for the board… Keep your device close to it.";
     }
 
     String progress() {
         if (wrongPeer) return "Different board detected. Waiting for the original board…";
         if (phase == VERIFY) {
-            if (state == 15 && !acknowledged && !searching) return "Waiting for final response…";
+            if (state == 15 && !acknowledged && !searching && !connecting) return "Waiting for final response…";
             if (recovery == CHECK_ONLY || recovery == RETRY_FAILED || recovery == RETRY_PENDING) {
                 String status = recovery == CHECK_ONLY ? "No firmware was sent. " :
                         recovery == RETRY_FAILED ? "Retry stopped. " : "Transfer interrupted. ";
-                if (wakeBoard) return status + connectionHint();
+                if (wakeBoard || detected || retrying || connecting) return status + connectionHint();
                 if (recovery == RETRY_PENDING)
                     return status + "Reconnecting to retry " + choice() + " once…";
                 return status + "Checking the installed version…";
             }
-            if (searching) return connectionHint();
+            if (searching || connecting) return connectionHint();
             if (reading) return "Reading the version from the board…";
             if (waiting) return "Still waiting for the board. The version will be checked automatically.";
             return "Reconnecting and checking firmware…";
@@ -329,7 +350,13 @@ final class Firmware {
         switch (state) {
             case 4: return "Preparing board…";
             case 5: case 6: return "Checking board compatibility…";
-            case 7: case 8: case 9: return "Connecting to the firmware loader…";
+            case 7: case 8: return "Switching to the firmware loader…";
+            case 9:
+                if (connecting) return "Connecting to the firmware loader…";
+                if (detected) return connectionHint();
+                if (retrying) return "Retrying the loader connection… Move your device closer.";
+                if (searching) return "Searching for the firmware loader… Keep your device close.";
+                return "Waiting for the firmware loader…";
             case 10: case 11: return "Checking firmware loader…";
             case 12: case 13: return "Preparing board settings…";
             case 14: return "Transferring firmware";

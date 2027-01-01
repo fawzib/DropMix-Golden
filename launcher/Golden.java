@@ -1250,6 +1250,7 @@ public final class Golden extends Application implements Application.ActivityLif
                         f.customReady + "/" + f.customFailed + "/" + f.ready() + "/" + f.stale +
                         "/" + f.pending + "/" + f.waiting + "/" + f.acknowledged +
                         "/" + f.reading + "/" + f.wrongPeer + "/" + f.searching + "/" + f.wakeBoard +
+                        "/" + f.detected + "/" + f.connecting + "/" + f.retrying +
                         "/" + f.recovery + "/" + extended + "/" + modeStatus + "/" + (modeClient != null);
                 if (!key.equals(previous)) {
                     previous = key;
@@ -1561,14 +1562,14 @@ public final class Golden extends Application implements Application.ActivityLif
                 }
                 if (bar.getParent() != null) ((ViewGroup) bar.getParent()).removeView(bar);
                 boolean running = f.phase == Firmware.TRANSFER || f.phase == Firmware.VERIFY;
-                boolean known = !f.stale && !running && !f.version.isEmpty();
+                boolean known = !f.stale && !f.wrongPeer && !running && !f.version.isEmpty();
                 String title = "Board firmware";
                 String subtitle = known ? "Installed  ·  " + f.revision() + "   /   " + f.match()
                         : "Connect a board to check its version.";
                 if (f.stale) subtitle = f.active() ? "Update status unavailable. Keep the board on."
                         : "Waiting for the game’s board reader…";
                 else if (running) subtitle = "Keep the board on and your device nearby.";
-                else if (f.searching) subtitle = f.connectionHint();
+                else if (f.searching || f.connecting) subtitle = f.connectionHint();
                 else if (f.reading) subtitle = "Reading the version from the board…";
                 else if (f.pending) subtitle = "Waiting for the board…";
                 else if (known && f.phase == Firmware.IDLE && !f.ready() && f.recognized())
@@ -1624,10 +1625,11 @@ public final class Golden extends Application implements Application.ActivityLif
                     return;
                 }
                 body.addView(label(title, 20, INK, true));
-                body.addView(label(subtitle, 14, known && f.recognized() ? MINT : MUTED, false));
+                boolean confirmed = f.versionConfirmed();
+                if (!confirmed) body.addView(label(subtitle, 14, known && f.recognized() ? MINT : MUTED, false));
                 LinearLayout panel = section(false);
                 boolean retrying = running && f.recovery == Firmware.RETRY_ACTIVE;
-                panel.addView(label(retrying ? f.choice() + "  ·  Retry 1 of 1" : f.choice(), 14,
+                if (!confirmed) panel.addView(label(retrying ? f.choice() + "  ·  Retry 1 of 1" : f.choice(), 14,
                         retrying ? GOLD : MINT, true));
                 boolean enable = !f.pending && !f.stale;
                 if (f.phase == Firmware.ANYWAY || f.phase == Firmware.PROMPT) {
@@ -1656,7 +1658,33 @@ public final class Golden extends Application implements Application.ActivityLif
                 } else {
                     Log.i("GoldenFirmware", "Update result phase=" + f.phase + " acknowledged=" + f.acknowledged
                             + " running=" + (f.recognized() && !f.stale && !f.wrongPeer ? f.revision() : "unknown"));
-                    panel.addView(label(f.result(), 17, INK, true));
+                    if (confirmed) {
+                        GradientDrawable glow = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                                new int[]{0xff123b41, PANEL});
+                        glow.setCornerRadius(dp(14));
+                        glow.setStroke(dp(1), 0xff26736d);
+                        panel.setBackground(glow);
+                        LinearLayout row = box(true);
+                        TextView version = label(f.revision(), 32, MINT, true);
+                        version.setLetterSpacing(.04f);
+                        version.setShadowLayer(dp(9), 0, 0, 0x6656e6d2);
+                        version.setContentDescription("Running " + f.revision());
+                        row.addView(version, -2, -2);
+                        space(row, 14, 0);
+                        row.addView(new PreviewIcon(a, "Checked", GOLD), dp(20), dp(20));
+                        space(row, 6, 0);
+                        row.addView(label(f.acknowledged ? f.result() : "Version confirmed", 17, INK, true),
+                                new LinearLayout.LayoutParams(0, -2, 1));
+                        if (!compact) row.addView(new Artwork(true, false), dp(104), dp(44));
+                        panel.addView(row, -1, -2);
+                        if (!f.acknowledged) {
+                            space(panel, 0, 6);
+                            panel.addView(label(f.result(), 14, INK, false));
+                        }
+                        version.setScaleX(.85f);
+                        version.setScaleY(.85f);
+                        version.animate().scaleX(1).scaleY(1).setDuration(280).start();
+                    } else panel.addView(label(f.result(), 17, INK, true));
                     space(panel, 0, 10);
                     panel.addView(action("Back to firmware", Firmware.RESET, enable), -1, dp(44));
                 }

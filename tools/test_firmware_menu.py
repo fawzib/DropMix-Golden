@@ -88,7 +88,8 @@ class Game:
         self.string(VERSION,'C3410_CSR_GTR_PR03')
         self.reads, self.calls = [], []
         self.permission = a(0x141ee80,0x117e594)
-        self.stubs = {self.permission:0, a(0x1a8029c,0x190ecec):OTA, a(0x1a77a00,0x190469c):1,
+        self.found = a(0x16de7c8,0x14c1620)
+        self.stubs = {self.permission:0, self.found:0, a(0x1a8029c,0x190ecec):OTA, a(0x1a77a00,0x190469c):1,
                       a(0x16dd3c4,0x14bfcd0):1, a(0x1a586f8,0x18dedd0):START,
                       a(0x1a562c8,0x18dc240):1909, a(0xb99138,0x798618):0}
         for p in [*self.stubs,self.invoke,self.switch,self.image,self.stock,self.load]:
@@ -253,22 +254,55 @@ class FirmwareTest(unittest.TestCase):
             self.assertEqual((g.tick(),g.tick()),(0,0))
             self.assertEqual(starts,[READER])
             self.assertEqual(g.get(MAIL+48),3)
+            g.stubs[g.found]=1
+            self.assertFalse(g.scan_result(0,signal=-80))
+            self.assertEqual(g.tick(),0)
+            self.assertEqual(g.get(MAIL+48),5)
             g.u.mem_write(scanning,b'\0')
             g.attach()
             self.assertEqual((g.tick(),g.tick(2),g.tick(4)),(0,2,3))
+            g.transition(9)
+            self.assertEqual(g.tick(),3)  # application still attached
+            g.put(g.peer,0)
+            cooldown=READER+g.addr(0x140,0xd4)
+            connecting=READER+g.addr(0xe8,0x90)
+            g.u.mem_write(cooldown,struct.pack('<f',0.5))
+            self.assertEqual(g.tick(),3)
+            self.assertEqual(starts,[READER])
+            g.put(cooldown,0)
+            self.assertFalse(g.scan_result(256,other=True))
+            self.assertEqual((g.tick(),g.tick()),(3,3))
+            self.assertEqual(g.get(MAIL+48),3)  # wrong board
+            self.assertFalse(g.scan_result(256,signal=-80))
+            self.assertEqual(g.tick(),3)
+            self.assertEqual(g.get(MAIL+48),5)
+            self.assertTrue(g.scan_result(256))
+            g.u.mem_write(scanning,b'\0')
+            g.u.mem_write(connecting,b'\1')
+            self.assertEqual(g.tick(),3)
+            self.assertEqual(g.get(MAIL+48),4)
+            self.assertEqual(starts,[READER]*2)
+            g.u.mem_write(connecting,b'\0')  # attempt ended before OnConnect
+            g.stubs[g.found]=0
+            self.assertEqual((g.tick(),g.tick()),(3,3))
+            self.assertEqual(g.get(MAIL+48),3)
+            self.assertEqual(starts,[READER]*3)
+            self.assertEqual(g.reads,['custom'])
+            g.u.mem_write(scanning,b'\0')
+            g.put(g.peer,PEER)
             g.transition(14)
             g.tick()
             g.transition(15)
             self.assertEqual(g.tick(),4)
-            self.assertEqual(starts,[READER])  # final control still connected
+            self.assertEqual(starts,[READER]*3)  # final control still connected
             g.event(g.final)
             g.put(g.peer,0)
             self.assertEqual((g.tick(),g.tick()),(4,4))
-            self.assertEqual(starts,[READER,READER])
+            self.assertEqual(starts,[READER]*4)
             g.u.mem_write(scanning,b'\0')
             g.transition(1)
             self.assertEqual(g.tick(),4)
-            self.assertEqual(starts,[READER]*3)
+            self.assertEqual(starts,[READER]*5)
             self.assertFalse(g.scan_result(0,other=True))
             self.assertTrue(g.scan_result(0))
             g.u.mem_write(scanning,b'\0')

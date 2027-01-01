@@ -94,12 +94,10 @@ word setup_peripheral(void)
 
 word peripheral_finish(register word limit)
 {
-    if (last_command == 0xd7) {
-        /* Bound a stalled panel transfer, retaining the factory game wait. */
-        while (!*completion && ++limit) {}
-    } else {
-        while (!*completion && limit) wait_cycle();
-    }
+    /* PR03 waits one NOP per sample but never expires. Bound a missing
+     * completion on both the reader and lights by 16-bit wrap, including
+     * panel setup and field shutdown outside the tag command itself. */
+    while (!*completion && ++limit) wait_cycle();
     *(volatile word *)0xe823 = 0;
     bus_busy = 0;
     return !!limit;
@@ -107,9 +105,10 @@ word peripheral_finish(register word limit)
 
 word send(word *data, word length, word sync)
 {
-    peripheral_disable();
-    peripheral_enable();
+    /* Avoid resetting an active transfer, including the reader burst. */
     if (!bus_busy) {
+        peripheral_disable();
+        peripheral_enable();
         peripheral_pack(data, length);
         if (sync == 1) {
             transfer_limit = 87;
@@ -238,10 +237,27 @@ void status_update(word light, word color)
     submit_lights(light_frame, 22);
 }
 
+/* Keep the frame and packet loops in this size-optimized unit to fit
+ * the panel cue. PR03 callers only use light_index after submission. */
+void submit_frame(register word *frame, register word *length, register word command)
+{
+    word n = *length;
+    if (n > FRAME_SIZE)
+        *length = n = FRAME_SIZE;
+    light_frame[0] = command;
+    light_frame[1] = n;
+    for (word i = 0; i < n; i++)
+        light_frame[i + 2] = *frame++;
+    submit_lights(light_frame, n + 2);
+    light_index = n;
+}
+
 void clear_frame(void)
 {
-    for (light_index = 0; light_index < 22; light_index++)
-        light_frame[light_index] = 0;
+    word i;
+    for (i = 0; i < 22; i++)
+        light_frame[i] = 0;
+    light_index = i;
 }
 
 void button_init(void)
@@ -296,6 +312,7 @@ void light_tick(word timer)
     if (light_timer == timer) {
         switch (mode) {
         case ROTATE: rotate_step(); break;
+        case IDLE: status_step(); return; /* No pending PR03 animation to advance. */
         case WALK: status_step(); break;
         case PATTERN: pattern_step(); break;
         case BLINK: blink_step(); break;
@@ -367,26 +384,6 @@ void light_pattern(void)
     period = 100000UL;
     status_update(position + 1, 0xf00);
     light_timer = arm_light_timer(1, &period);
-}
-
-void status_step(void)
-{
-    word *frame;
-    word length;
-    prepare_frame(&frame);
-    word *pair = frame + 2 * (4 - position);
-    pair[0] = pair[10] = 15;
-    pair[1] = pair[11] = 0xfff;
-    length = FRAME_SIZE;
-    submit_frame(frame, &length, FRAME_COMMAND);
-    if (position) {
-        position--;
-        period = 200000UL;
-        light_timer = arm_light_timer(1, &period);
-    } else {
-        period = 0;
-        mode = IDLE;
-    }
 }
 
 void rotate_step(void)
@@ -621,13 +618,14 @@ void ota_write(Access *event)
 enum { UID = 79, BLOCK = 87, CARD = 91, TARGET = 93, PREVIEW = 67, REQUEST = 103, RESPONSE = REQUEST+8, TYPE = RESPONSE+8,
        OLD_COUNT = TYPE+11, OLD_MASK, OLD_CMD, TID, EPC = TID+12, ORIGINAL = EPC+12, IMAGE = ORIGINAL+12 };
 enum { PROBE = 1, ARM, COMMIT, CANCEL, NATIVE_PROBE, APPROVE, DUAL };
-enum { BUSY = 1, REVIEW, ARMED, AUTHORIZED, WRITTEN, NO_TAG, BAD_READ, CHANGED, UNVERIFIED, RESTORE_ERROR, LOCKED = 12,
+enum { BUSY = 1, REVIEW, ARMED, AUTHORIZED, WRITTEN, NO_TAG, BAD_READ, CHANGED, UNVERIFIED, LOCKED = 12,
        UNSUPPORTED = 13, MULTIPLE, READBACK, MODEL_UNREAD, WRITE_STOPPED };
 #define CENTER scan_buffer.slots[2]
 #define PANEL 0x104
 /* unpack_record now keeps the low byte local. No other PR03 routine
- * uses its former scratch word. The preference lasts one connection. */
+ * uses its former scratch word. A fault must never enable NFC-V. */
 #define scan_mode low_byte
+enum { EXTENDED = 1, RADIO_FAULT = 2 };
 #define SESSION (scan_context.options[0] == 0xd702)
 #define status_code CENTER[RESPONSE+1]
 #define family CENTER[TYPE]
@@ -640,10 +638,41 @@ enum { BUSY = 1, REVIEW, ARMED, AUTHORIZED, WRITTEN, NO_TAG, BAD_READ, CHANGED, 
 
 #include "game.h"
 
+void status_step(void)
+{
+    word *frame;
+    word length;
+    prepare_frame(&frame);
+    if (mode == IDLE) {
+        /* Only the empty panel can use the paired center LEDs. Opening
+         * a game link resets alternate_end before the first blue frame. */
+        light_timer = 0;
+        if (!SESSION || status_code != NO_TAG) return;
+        frame[4] = frame[14] = 0x10;
+        frame[5] = frame[15] = (alternate_end ^= 15);
+    } else {
+        word *pair = frame + 2 * (4 - position);
+        pair[0] = pair[10] = 15;
+        pair[1] = pair[11] = 0xfff;
+    }
+    length = FRAME_SIZE;
+    submit_frame(frame, &length, FRAME_COMMAND);
+    if (mode == IDLE) return;
+    if (position) {
+        position--;
+        period = 200000UL;
+        light_timer = arm_light_timer(1, &period);
+    } else {
+        period = 0;
+        mode = IDLE;
+    }
+}
+
 void open_game(word *cid, word flags)
 {
-    /* A reconnect cannot repair an incomplete radio restore. */
-    if (scan_mode != RESTORE_ERROR) scan_mode = 0;
+    /* Golden reapplies the preference on reconnect. Keep a pending
+     * register check until it passes, even across reader_start. */
+    scan_mode &= RADIO_FAULT;
     scan_context.options[0] = 0;
     connection = *cid;
     result_code = 0;
@@ -849,7 +878,7 @@ void custom_tune(register word *p)
 {
     p[0] = p[1] = 0x7b;
     p[2] = 8;
-    p[3] = p[4] = p[8] = 0;
+    p[3] = p[4] = 0;
     p[5] = 0x88;
     p[6] = 0xa9;
     p[7] = 15;
@@ -902,17 +931,10 @@ enum { V_WRITE_SIZE = 15 };
 word custom_wait(void);
 word custom_wait(void)
 {
-    if (send_size == V_WRITE_SIZE) {
-        for (tx[5] = 8192; --tx[5]; ) {
-            if (!read_reg(6, tx)) return 0;
-            if (tx[0] & 18) return 1;
-            if (!read_reg(0x0e, &reg) || !(reg & 16)) return 0;
-        }
-        return 0;
-    }
-    for (tx[5] = 512; --tx[5]; ) {
+    for (tx[5] = send_size == V_WRITE_SIZE ? 8192 : 512; --tx[5]; ) {
         if (!read_reg(6, tx)) return 0;
         if (tx[0] & 18) return 1;
+        if (send_size == V_WRITE_SIZE && (!read_reg(0x0e, &reg) || !(reg & 16))) return 0;
     }
     write_step = (tx[0] & 8) ? NO_REPLY : NO_TX;
     return 0;
@@ -952,11 +974,13 @@ word custom_send(word size, word want)
     return custom_fifo();
 }
 
-/* The reader callback runs synchronously. Only fill_nvm uses this 16-word
- * work area, and it always initializes all 16 words before use. Save the
- * antenna's 14 settings here. No game record doubles as writer scratch. */
+/* Retain the 13 native settings at their register offsets across a
+ * failed restore. Only fill_nvm shares this area. It fills every word
+ * with FFFF, which cannot be a saved register byte (see scan_slot). */
 #include "support.h"
+/* The inventory budget and protocol change never run together. */
 #define remaining_v fill_buffer[14]
+#define mode_ok fill_buffer[14]
 #define outcome_v fill_buffer[15]
 
 word custom_settings(word *settings);
@@ -964,10 +988,13 @@ word custom_settings(word *settings)
 {
     word i;
     for (i = 0x2c; i < 0x3a; i++) {
+        /* SLRC610 table 149. LoadProtocol leaves RxSofD alone. Preserve
+         * its interrupt enables and never restore live detection flags. */
+        if (i == 0x34) continue;
         if (!settings) {
             if (!read_reg(i, fill_buffer+(i-0x2c))) return 0;
-        } else if (!write_reg(i, settings) || !read_reg(i, &reg) ||
-                   reg != *settings++) return 0;
+        } else if (!write_reg(i, settings+(i-0x2c)) || !read_reg(i, &reg) ||
+                   reg != settings[i-0x2c]) mode_ok = 0;
     }
     return 1;
 }
@@ -976,21 +1003,40 @@ word custom_mode(word protocol);
 word custom_mode(word protocol)
 {
     fifo[0] = fifo[1] = protocol;
-    if (!custom_send(2, 0)) return 0;
-    if (!protocol) {
-        custom_tune(fifo);
-        return custom_settings(fifo);
+    /* Record any failure, but keep restoring later registers and idle
+     * the radio even if LoadProtocol or a single readback failed. */
+    mode_ok = custom_send(2, 0);
+    if (protocol) {
+        custom_settings(fill_buffer);
+        return custom_send(0, 0) & mode_ok;
     }
-    return custom_settings(fill_buffer);
+    if (mode_ok) {
+        custom_tune(fifo);
+        custom_settings(fifo);
+    }
+    return mode_ok;
+}
+
+void custom_recover(void);
+void custom_recover(void)
+{
+    /* The next selected slot has a freshly enabled field. Retry
+     * only native setup once per slot. Until every check passes leave
+     * native play available, with no NFC-V inventory or writes. */
+    if (fill_buffer[0] != 0xffff && custom_mode(7))
+        scan_mode &= EXTENDED;
 }
 
 word custom_exit(word outcome);
 word custom_exit(word outcome)
 {
     outcome_v = outcome;
-    remaining_v = custom_mode(7);
-    if (!custom_send(0, 0) || !remaining_v) return scan_mode = RESTORE_ERROR;
-    return outcome_v;
+    /* Retry only native setup and cleanup, never the tag operation. */
+    if (custom_mode(7) || custom_mode(7)) return outcome_v;
+    /* Remember the requested mode. An incomplete probe may refresh,
+     * but a possible write must stop for a new review and approval. */
+    scan_mode |= RADIO_FAULT;
+    return outcome_v == WRITTEN || outcome_v == UNVERIFIED ? UNVERIFIED : MULTIPLE;
 }
 
 /* A completed transmission with no reply is distinct from a reader error.
@@ -1142,8 +1188,9 @@ word custom_records(word *data)
 word custom_stack(word *data, word result);
 word custom_stack(word *data, word result)
 {
-    if (scan_mode != RESTORE_ERROR &&
-        (!result || result == NO_CARDS || result == 0xa006) && custom_settings(0) &&
+    /* The center workspace belongs to Clone Card until it leaves. */
+    if (SESSION) return result;
+    if ((!result || result == NO_CARDS || result == 0xa006) && custom_settings(0) &&
         !custom_exit(custom_mode(0) ? custom_records(data) : BAD_READ))
         return inventory.count ? 0 : NO_CARDS;
     inventory.count = 0xff;
@@ -1155,7 +1202,7 @@ word custom_write(void)
 {
     custom_copy(CENTER+BLOCK, fifo+2, 4);
     if (CENTER[REQUEST+2] == PROBE) {
-        custom_copy(CENTER+PREVIEW, CENTER+UID, 12);
+        custom_copy(CENTER+PREVIEW, CENTER+UID, 12); /* Eight UID bytes plus the old block. */
         return custom_block(CENTER+RESPONSE+2);
     }
     if (fifo[1]) return LOCKED;
@@ -1207,13 +1254,9 @@ word custom_ready(void);
 word custom_ready(void)
 {
     word state;
-    last_command = 0xd7;
     if (!SESSION || status_code != BUSY || game_state != 4) return 0;
-    if (scan_mode == RESTORE_ERROR) {
-        status_code = RESTORE_ERROR;
-        return 0;
-    }
     status_code = MULTIPLE;
+    if (scan_mode & RADIO_FAULT) return 0;
     if (dual_probe && family != 1) {
         state = custom_vscan();
         if (state == NO_TAG) return 1;
@@ -1244,8 +1287,9 @@ word custom_begin(word *b, word *p);
 word custom_begin(register word *b, register word *p)
 {
     word i;
-    /* FE is a non-game header, not 254 records. */
-    if (scan_timer_id || (scan_buffer.count[2] > 5 && scan_buffer.count[2] != 0xfe)) return 0;
+    /* FE (non-game) and FF (unavailable) have no reportable records.
+     * Neither may strand the next probe behind a nonexistent stack. */
+    if (scan_timer_id || (scan_buffer.count[2] > 5 && scan_buffer.count[2] < 0xfe)) return 0;
     p[REQUEST] = 0xa3;
     p[REQUEST+1] = PANEL;
     p[REQUEST+2] = PROBE;
@@ -1257,8 +1301,10 @@ word custom_begin(register word *b, register word *p)
     p[CARD+1] = 'G';
     p[TARGET] = b[2];
     p[TARGET+1] = b[3];
-    for (i = 4; i < 8; i++)
-        p[RESPONSE+i] = b[i];
+    /* Echo all four session bytes in the reply. */
+    p += RESPONSE+4;
+    b += 4;
+    for (i = 4; i; --i) *p++ = *b++;
     return 1;
 }
 
@@ -1282,7 +1328,7 @@ word custom_action(register word action)
         status_code = action == ARM ? ARMED : AUTHORIZED;
     if (action != COMMIT || scan_timer_id) return 0;
     if (status_code != AUTHORIZED && status_code != READBACK) return 0;
-    CENTER[REQUEST+2] = status_code;
+    CENTER[REQUEST+2] = status_code; /* Save the COMMIT phase before incoming sets BUSY. */
     return 1;
 }
 
@@ -1298,9 +1344,9 @@ void incoming(Access *event)
     /* One connection only. Echo a distinct acknowledgement on GAME
      * command reads. Old DG builds echo D8 or a stale writer reply. */
     if ((b[1] | 1) == 9 && !SESSION) {
-        if (scan_mode == RESTORE_ERROR) return;
-        scan_mode = b[1];
-        opcode = 0xb0 + scan_mode;
+        /* A mode selection cannot bypass a pending radio check. */
+        scan_mode = (scan_mode & RADIO_FAULT) | (b[1] & EXTENDED);
+        opcode = 0xb0 + b[1];
         return;
     }
     if (b[1] == PROBE || (b[1] | 2) == DUAL) {
@@ -1331,37 +1377,40 @@ word custom_press(word press)
 
 void align_bits(word *data, word size)
 {
-    word i;
-    for (i = 0; i < size; i++)
-        data[i] = ((data[i] << 1) | (data[i + 1] >> 7)) & 255;
+    /* Read the next byte before advancing, including the final carry. */
+    while (size--) {
+        *data = ((*data << 1) | (data[1] >> 7)) & 255;
+        data++;
+    }
 }
 
 word detail_if_selected(word *data, word *handle, word *id, word *target)
 {
-    word i;
+    word i, n;
     /* wait_pin can time out with IRQ set by its final sample. */
-    if (request_handle(handle) == 1 || irq == 1) {
+    if (request_handle(handle) || irq) {
         if (target) {
             for (i = 0; i != 6; i++)
                 if ((target[i] ^ id[i]) & 255) return 0;
         }
-        read_reg(5, &tx[0]);
-        read_reg(5, &tx[1]);
-        *handle = (tx[1] & 255) | (tx[0] << 8);
+        if (!read_reg(5, &tx[0]) || !read_reg(5, &tx[1])) return 0;
+        /* read_reg returns one byte per successful transfer. */
+        *handle = tx[1] | (tx[0] << 8);
         /* A panel request reads the 12-byte TID. Native A6 reads 32 User bytes. */
         if (!target) {
             tx[1] = 0x80;
             tx[2] = 0;
             tx[3] = 0x60;
+            n = 12;
         } else {
             tx[1] = 0xc0;
             tx[2] = 1;
             tx[3] = 0;
+            n = 32;
         }
-        if (read_detail(handle) == 1 || irq == 1) {
-            word n = target ? 32 : 12;
+        if (read_detail(handle) || irq) {
             for (i = 0; i <= n; i++)
-                read_reg(5, &data[i]);
+                if (!read_reg(5, &data[i])) return 0;
             if (!target && ((data[0] & 128) || !read_reg(10, &reg) || reg)) return 0;
             align_bits(data, n);
             return 1;
@@ -1375,8 +1424,9 @@ word inventory_round(word slots)
     enable_bit();
     set_receiver(0);
     fifo[0] = 0x8e;
+    /* Only 0 (probe) or 16, 32, 64 and 128 windows reach this call. */
     fifo[1] = slots == 0 ? 0 : slots <= 32 ? 2 : 3;
-    fifo[2] = !slots || slots == 16 || slots == 64 ? 0 : 128;
+    fifo[2] = slots & (32 | 128) ? 128 : 0;
     fifo[2] |= (check_bits(fifo, 17) & 31) << 2;
     write_reg(5, &fifo[0]);
     write_reg(5, &fifo[1]);
@@ -1557,6 +1607,9 @@ word custom_native(word details)
     custom_copy(CENTER+EPC, fifo, 12);
     if (CENTER[REQUEST+2] == PROBE) return custom_header(CENTER+TYPE);
     if (!CENTER[REQUEST+4]) return native_probe ? MODEL_UNREAD : MULTIPLE;
+    /* ORIGINAL holds the full TID followed by IMAGE. The first COMMIT checks
+     * the old identifier. custom_image replaces it with the expected result,
+     * so the READBACK COMMIT verifies the same tag without writing again. */
     if (family < 3 || !custom_equal(CENTER+TID, CENTER+ORIGINAL, 24)) return CHANGED;
     if (CENTER[REQUEST+2] == READBACK) return WRITTEN;
     custom_image(CENTER+TID);
@@ -1569,6 +1622,7 @@ word scan_slot(word *mask, word *count, word *data, word *options, word detailed
 {
     register word result = 0;
 
+    if (scan_mode & RADIO_FAULT) custom_recover();
     if (*mask == PANEL && !custom_ready()) goto finish;
     clear_irq();
     if (!inventory_round(0) && irq != 1 && !(*read_reg_0d() & 128) && !reader_error_flag()) {
@@ -1610,7 +1664,7 @@ reply:
                             if (inventory.count && SESSION) scan_context.options[0] = 0;
                             read_fifo(fifo, 12);
                             if (detailed == 1) {
-                                if (detail_if_selected(data, &inventory.handle, fifo + 6, options) == 1) {
+                                if (detail_if_selected(data, &inventory.handle, fifo + 6, options)) {
                                     inventory.count = 1;
                                     result = 0xa007;
                                 }
@@ -1646,7 +1700,8 @@ reply:
         }
     }
 complete:
-    if (scan_mode >= 9 && !detailed && !SESSION)
+    /* Only a healthy Extended session appends NFC-V records. */
+    if (scan_mode == EXTENDED && !detailed)
         result = custom_stack(data, result);
     *count = inventory.count;
     return result;
@@ -1906,10 +1961,17 @@ void schedule_scan(word delay, word enable)
 {
     /* A queued panel timer belongs to the game if a game command arrives first. */
     if (enable == 1) {
-        if (last_command == 0xd8 && scan_timer_id) return;
+        word command = last_command;
+        if (command == 0xd8 && scan_timer_id) return;
         register unsigned long duration = delay;
         register void (*callback)(word) = scan_timer;
         scan_timer_id = rom_TimerCreate(duration, 1, callback);
+        /* Give the reader the first available timer. A panel request
+         * may borrow one more of the ten PR03 slots for one light tick. */
+        if (command == 0xd8 && !light_timer && mode == IDLE) {
+            register void (*light)(word) = light_callback;
+            light_timer = rom_TimerCreate(350000UL, 1, light);
+        }
     } else {
         rom_TimerDelete(scan_timer_id);
         scan_timer_id = 0;
@@ -2208,6 +2270,24 @@ word battery_percent(void)
 
 enum { START = 2, MORE = 3, LAST = 4, INVALID = 5, CONTINUATION = 0x80 };
 
+/* first is 0 or 1. Only the first chunk carries a command byte. */
+word make_packet(register word *prefix)
+{
+    word first;
+    word *out = report.result;
+    word length;
+    out[0] = *prefix;
+    first = report.phase == START;
+    length = chunk_length(&first);
+    out[1] = length;
+    if (first) {
+        out[2] = report.command;
+        select_segment();
+    }
+    copy_packet(out + 2 + first, (length & ~CONTINUATION) - first);
+    return (length & ~CONTINUATION) + 2;
+}
+
 word begin_report(word *out, word size, word command)
 {
     reset_report();
@@ -2296,11 +2376,13 @@ void drive_reader(word enabled)
 
 word exchange_reader(word *data, word length, word sync)
 {
-    if (!bus_busy) {
-        send(data, length, sync);
+    /* send already checks bus_busy. Never unpack a previous card after
+     * a timed-out burst. FF is invalid for a native game record. */
+    if (send(data, length, sync)) {
         unpack_record(data, length);
         return 1;
     }
+    data[0] = 0xff;
     return 0;
 }
 
@@ -2675,9 +2757,8 @@ void show_first_light(Startup *state)
 {
     word *frame;
     prepare_frame(&frame);
-    frame[0] = 0;
-    frame[1] = 15;
     /* prepare_frame already cleared all 20 bytes. */
+    frame[1] = 15;
     report_length = 20;
     submit_frame(frame, &report_length, 0x80);
 }
@@ -2701,13 +2782,10 @@ void flash_step(Startup *state)
 }
 
 /* Both lights on the physical slot turn green at or above the threshold.
- * In the display frame slot zero comes last in each bank. */
+ * In each bank slot zero comes last. prepare_frame clears the high bytes. */
 #define LIGHT_PAIR(n) \
     if (state->cards->count[n] >= minimum) { \
-        frame[8 - 2*(n)] = 0; \
-        frame[9 - 2*(n)] = 0xf0; \
-        frame[18 - 2*(n)] = 0; \
-        frame[19 - 2*(n)] = 0xf0; \
+        frame[9 - 2*(n)] = frame[19 - 2*(n)] = 0xf0; \
     }
 
 void count_lights(Startup *state, word minimum)
