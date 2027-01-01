@@ -1,5 +1,5 @@
 {
-  "purpose": "Opt in to addressed ISO 15693 block 1 review, confirmed write and readback alongside Mode 3. Use a 100 ms SLRC610 Timer0 deadline only for confirmed NFC-V writes and stop polling on completion or error. Keep the original poll limit for all other frames. Keep gameplay Mode 3 by default. Extended scans append ISO tags to the same five stacks. Reject repeated identities, accept empty FE/FF probes and distinguish busy readers from legacy replies. Leave live RxSofD flags alone and isolate radio faults from native gameplay. Restore every saved setting and retry only native setup once. If both attempts fail, keep native play available and retry verified native setup before each subsequent slot. Resume the requested mode and allow fresh probes only after recovery. Never repeat a tag write. For a diagnostic Mode 3 commit only, return the completed FIFO bytes in a stopped write report in place of PC and model. Combine token and action checks and consolidate the Mode 3 public header and reply checks to fit the layout. Bound stalled transfers, reject stale FIFO data and allocate the scan timer before the center light tick. Reuse the five PR03 inventory check values and avoid resetting the report cursor and byte count twice. Compact equivalent routines including display, packet and attribute routing for space and verify helper fragments.",
+  "purpose": "Opt in to addressed ISO 15693 block 1 review, confirmed write and readback alongside Mode 3. Use a 100 ms SLRC610 Timer0 deadline only for confirmed NFC-V writes and stop polling on completion or error. Keep the original poll limit for all other frames. Keep gameplay Mode 3 by default. Inline report initialization into its two callers, fold panel button approval and tag model checks into their callers and share the end light update for space. Retire superseded reviews and interrupted panel work without taking the gameplay timer or retrying a write. Reject failed native inventory launches and incomplete receive interrupts as evidence of an empty field. Hold one mode confirmation across gameplay scans in the former unpack high-byte scratch word. Consume it on the first command read and discard it on any newer D8 or new game connection. Preserve the latest PR03 command echo and writer replies. Encode the existing boolean CCCD flags directly as indication bits for space. Extended scans append ISO tags to the same five stacks. Reject repeated identities, accept empty FE/FF probes and distinguish busy readers from legacy replies. Leave live RxSofD flags alone and isolate radio faults from native gameplay. Restore every saved setting and retry only native setup once. If both attempts fail, keep native play available and retry verified native setup before each subsequent slot. Resume the requested mode and allow fresh probes only after recovery. Never repeat a tag write. For a diagnostic Mode 3 commit only, return the completed FIFO bytes in a stopped write report in place of PC and model. Combine token and action checks and consolidate the Mode 3 public header and reply checks to fit the layout. Bound stalled transfers, reject stale FIFO data and allocate the scan timer before the center light tick. Reuse the five PR03 inventory check values and avoid resetting the report cursor and byte count twice. Compact equivalent routines including display, packet and attribute routing for space and verify helper fragments.",
   "functions": [
     "xap.AppProcessLmEvent",
     "xap.AppProcessSystemEvent",
@@ -24,6 +24,7 @@
     "xap.classify_press",
     "xap.clear_counts",
     "xap.clear_frame",
+    "xap.clear_segments",
     "xap.clear_slot_status",
     "xap.close_link",
     "xap.combine_prints",
@@ -95,6 +96,7 @@
     "xap.peripheral_unpack",
     "xap.postpone_interval",
     "xap.prepare_discovery",
+    "xap.prepare_report",
     "xap.press_allowed",
     "xap.read_battery",
     "xap.read_changed_config",
@@ -114,6 +116,7 @@
     "xap.request_interval",
     "xap.request_transfer",
     "xap.reset_button_action",
+    "xap.reset_report",
     "xap.restart_idle_timer",
     "xap.restore_subscriptions",
     "xap.rotate_step",

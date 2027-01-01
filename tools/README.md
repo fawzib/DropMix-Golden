@@ -34,7 +34,11 @@ Golden 1.2.8 reuses verification from 1.2.7 when the pack hash, card directory a
 
 After a quick launch reaches the home screen, a low-priority worker checks individual files and reads changed contents for CRC32. If it finds a damaged or missing file inside a song folder, it schedules repair for the next launch. Game files stay untouched while Unity is running. Unity also scans the library independently.
 
-To time setup, run `adb logcat -d -s DropMixSetup:I`. A clean install logs `Checked 9938 files, restored 9938 from the APK`. A healthy repeat launch logs `Reused verified library` and the elapsed milliseconds. Golden 1.2.7 logs `restored 0` after checking every file on repeat launches.
+To time setup in the preview, enable **About → Logging** and relaunch the app. Run `adb pull /sdcard/Android/data/com.hasbro.dropmix/files/clone.log` and look for `Setup`. A repeat launch can report `Reused verified library` and elapsed milliseconds. The log covers setup, Swaps, board and firmware operations, backups, updates and Java errors. It keeps the existing filename across upgrades. Collect the older `clone.previous.log` if present before switching off. Switching off deletes both files.
+
+Read the older file first. The two files hold at most 10 MB combined. Each line starts with Unix milliseconds. Within each `run`, follow `#` in order and use `+…ms` for elapsed time. Restarting the app or re-enabling logging starts a new run. A `board` number groups a single Bluetooth client, including late callbacks, and `probe` counts center scans within that client. These numbers are local to the app.
+
+For a mode change, match `TX D8` to `RX playback` and the final playback result. A successful Bluetooth write alone does not confirm the setting. For Clone Card, follow the scan, light requests, review, approval, commit request and final result. Only a verified result confirms the data. Unity owns normal gameplay traffic, so the log cannot reconstruct every movement of a physical card.
 
 ### Card storage in Golden 1.2.7
 

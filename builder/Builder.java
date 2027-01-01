@@ -101,7 +101,7 @@ public class Builder {
                 "-d", classes, config.toString(), "launcher/Prepare.java", "launcher/Library.java", "launcher/Swaps.java",
                 "launcher/CardArt.java", "launcher/CardStorage.java", "launcher/Golden.java", "launcher/About.java",
                 "launcher/SaveBackup.java", "launcher/Backups.java",
-                "launcher/BoardCheck.java", "launcher/BoardReport.java", "launcher/BoardWriter.java",
+                "launcher/BoardCheck.java", "launcher/BoardReport.java", "launcher/BoardWriter.java", "launcher/AppLog.java",
                 "launcher/Firmware.java",
                 "launcher/Release.java", "launcher/Updater.java");
         run(null, "jar", "cf", jar, "-C", classes, ".");

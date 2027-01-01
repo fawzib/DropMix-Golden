@@ -89,8 +89,9 @@ public final class Updater {
                     release = result;
                     refresh();
                 });
-            } catch (Exception ignored) {
-                // Offline, malformed, rate-limited and incompatible installations are silent.
+            } catch (Exception failure) {
+                // Keep automatic check failures out of the game UI.
+                AppLog.error("Update check failed", failure);
             }
         });
     }
@@ -114,6 +115,7 @@ public final class Updater {
     }
 
     private void show(State next) {
+        if (state != next) AppLog.info("App update " + next);
         state = next;
         refresh();
     }
@@ -157,6 +159,7 @@ public final class Updater {
                     }
                 });
             } catch (Exception failure) {
+                AppLog.error("Update download or verification failed", failure);
                 main.post(() -> { if (transfer == this) fail(); });
             }
         }
@@ -209,6 +212,7 @@ public final class Updater {
                         Uri.parse("package:" + PACKAGE)));
             }
         } catch (RuntimeException unavailable) {
+            AppLog.error("Update settings unavailable", unavailable);
             fail();
         }
     }
@@ -236,6 +240,7 @@ public final class Updater {
                 int ready = id;
                 main.post(() -> commit(installer, ready));
             } catch (Exception failure) {
+                AppLog.error("Update staging failed", failure);
                 if (id >= 0) abandon(installer, id);
                 main.post(this::fail);
             } finally {
@@ -259,6 +264,7 @@ public final class Updater {
             session.commit(callback.getIntentSender());
             show(State.INSTALLING);
         } catch (Exception failure) {
+            AppLog.error("Update install failed", failure);
             worker.execute(() -> abandon(installer, id));
             fail();
         }
@@ -275,6 +281,7 @@ public final class Updater {
     private void status(Intent intent) {
         if (sessionId < 0 || intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1) != sessionId) return;
         int result = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+        AppLog.info("App installer status=" + result);
         if (result == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             confirmation = intent.getParcelableExtra(Intent.EXTRA_INTENT);
             if (confirmation == null) fail();
@@ -295,6 +302,7 @@ public final class Updater {
         try {
             activity.startActivity(prompt);
         } catch (RuntimeException unavailable) {
+            AppLog.error("Update confirmation unavailable", unavailable);
             PackageInstaller installer = app.getPackageManager().getPackageInstaller();
             int id = sessionId;
             worker.execute(() -> abandon(installer, id));

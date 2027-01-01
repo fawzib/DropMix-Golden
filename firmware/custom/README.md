@@ -8,13 +8,13 @@ Edit DG firmware directly in this folder. For a file that is missing, copy it fr
 
 ## DG01 dual reader
 
-**Private preview, 2027-01-01.** This [diagnostic build](../ENGINEERING.md#clone-card-reply-logging) includes the [Swaps and light update](../ENGINEERING.md#swaps-playback-and-center-light) and [automatic recovery](../ENGINEERING.md#dg01-automatic-reader-recovery). Use [the checksum](firmware.sha256) to distinguish it from earlier DG01 images. The new replies have only been tested in simulation.
+**Private preview, 2027-01-01.** This [interrupted scan build](../ENGINEERING.md#dg01-panel-recovery) retains [one-tap mode confirmation](../ENGINEERING.md#dg01-mode-confirmation), [diagnostic replies](../ENGINEERING.md#clone-card-reply-logging), the [Swaps and light update](../ENGINEERING.md#swaps-playback-and-center-light) and [automatic recovery](../ENGINEERING.md#dg01-automatic-reader-recovery). Use [the checksum](firmware.sha256) to distinguish it from earlier DG01 images. One-tap switching still needs a physical test.
 
-**About → Clone Card logging** starts off. It records writer events locally, up to 10 MB total. Turning it off deletes both files immediately. Retrieve them first. Earlier DG01 builds return decoded status only. Raw replies require the matching image on the board. For an intentional update with fresh batteries, use **Swaps → Firmware → Reflash custom** and check for **Transfer complete**. The revision label alone cannot distinguish these builds. Never test a write on an original card.
+**About → Logging** starts off. It records app errors and board events locally, including failed Mode 3 replies. Turning it off deletes both files immediately. Retrieve them first. Earlier DG01 builds return decoded status only. Raw replies require the matching image on the board. For an intentional update with fresh batteries, use **Swaps → Firmware → Reflash custom** and check for **Transfer complete**. The revision label alone cannot distinguish these builds. Never test a write on an original card.
 
 **After a reader error**, let the game or Clone Card scan again. This preview retries reader setup automatically. If a write was interrupted, use **Scan again** to check the tag. The board never retries the write. If every slot stays silent, clear the board and try one original in Freestyle. Persistent hardware faults or older previews may still require a power cycle.
 
-In **Swaps → Firmware → Switch gameplay mode**, select a mode to save it in Golden. **Saved** shows the local preference. **Active** appears after the connected board confirms it. The board starts each game connection in Maximum Performance. Golden applies Extended Compatibility to the connected board. D8 actions 8 and 9 select the modes outside a writer session. Only the corresponding one-byte B8 or B9 reply confirms the choice. A D8 echo leaves it unconfirmed. A1 and A3 masks keep their original meaning.
+In **Swaps → Firmware → Switch gameplay mode**, tap a mode once and wait for **Active**. **Saved** shows the local preference. **Active** appears after the connected board confirms it. The board starts each game connection in Maximum Performance. Golden applies Extended Compatibility to the connected board. D8 actions 8 and 9 select the modes outside a writer session. Only the corresponding one-byte B8 or B9 reply confirms the choice. The next command read returns that reply even if A1–A6 arrive first. Later reads echo the latest command. Another D8 or a new game connection clears an unread reply. A D8 echo leaves the selection unconfirmed. A1 and A3 masks keep their original meaning.
 
 | Mode | Work per selected slot |
 | --- | --- |
@@ -31,6 +31,10 @@ In **Swaps**, long-press a card to see its details, then choose **Clone Card**. 
 
 D8 action 7 opts into the combined probe. A busy reader returns zero and Golden retries the combined probe. Only a one-byte D8 echo at initial discovery allows the older action 5. A review never switches protocols. Action 6 must approve the same print and token before action 3. The writer rechecks for another family and compares the reviewed tag and old data. NFC-V uses family 1, reads back immediately and requires status 5. Mode 3 retains status 15 before its verification-only action 3. Gameplay uses native scans during a writer session. Clear all slots before leaving the panel.
 
+**Interrupted scans.** Gameplay keeps the scheduled scan. If it displaces a center probe, Golden can scan again. A displaced commit or verification stops with an unconfirmed result. Inspect the tag before any new approval. A failed native inventory launch or an incomplete NFC-V receive interrupt cannot establish an empty field.
+
+If Exit was lost, the next mode check can cancel the released panel only on the same game connection and with the same session token. Golden retries the mode once after the cancellation succeeds. A clean exit preserves Maximum Performance confirmation. A new connection discards the old session. See the [review and offline test evidence](../ENGINEERING.md#dg01-panel-recovery).
+
 ### Stacks and limits
 
 The [reader](opt_extra.c) uses one-slot inventory with a UID mask. On collision it narrows the mask one bit at a time, up to 56 bits. After an addressed read it silences that tag and starts again to find weaker replies. This fits the existing FIFO without a 16-window inventory queue. The limit is 256 inventory requests per selected slot, with **35 records shared between families**. Overflow, unresolved replies or a repeated game identity in the same scan mark the slot unavailable (`FF`) and suppress partial A4/A5 records until a complete rescan. If both immediate restore attempts fail, the board rejects the incomplete result. It tries native setup once before each later slot. Original cards can still play if the radio responds. NFC-V and cloning resume only after loading the native protocol, verifying all 13 saved settings and clearing the radio. Changing modes updates the selection while recovery is pending. An active mode confirms the selection and cannot guarantee a successful read. Neither the limit nor a simulated stack predicts physical capacity.
@@ -38,6 +42,20 @@ The [reader](opt_extra.c) uses one-slot inventory with a UID mask. On collision 
 A3 counts and XOR, A4 identities and A5 prints use the same records. Sequential placement and lifting use the game's own history. If several cards appear at once the game uses enumeration order, native then NFC-V. Radio inventory cannot measure physical height. The game consumes six identity bytes after the print. The reader folds the manufacturer into the serial so common serial suffixes remain distinct. Identical UIDs and some cross-manufacturer collisions remain indistinguishable. Golden selects catalog prints. Firmware recognizes any nonzero `DG` print and leaves unknown IDs to the game's catalog lookup. No NFC-V collection support is established.
 
 ### Dual reader offline runs
+
+**Panel recovery, 2027-01-01.** [Build, review and results](../ENGINEERING.md#dg01-panel-recovery). The new replay covers interrupted probes, lost exits, failed commit and verification scheduling, incomplete radio replies and fresh scans in both gameplay modes.
+
+**Mode confirmation, 2027-01-01.** [Build, review and results](../ENGINEERING.md#dg01-mode-confirmation). The private replays compare game commands with PR03, insert an A3 scan before each Android confirmation and check reconnects. On hardware, switch once each way, check **Active**, then lift and replace an original in each slot in Freestyle. Check an existing NFC-V copy in Extended Compatibility if available.
+
+```powershell
+$base = "$env:LOCALAPPDATA/DropMix-Golden/firmware-builds"
+$tests = "$base/20270101T0728Z-mode-ack"
+$saved = "$base/20270101T074215.039195Z-layout-custom"
+foreach ($name in 'dispatch','switch','reopen') {
+    uv run --offline --python 3.14.6 --with pycparser==3.0 --with unicorn==2.1.4 python -B "$tests/$name.py" $saved "$saved/C3410_CSR_DG01_update.img"
+    if ($LASTEXITCODE) { throw $name }
+}
+```
 
 **Clone Card reply logging, 2027-01-01.** See [the review record](../ENGINEERING.md#clone-card-reply-logging). The private replay supplies synthetic reader replies.
 

@@ -1,7 +1,6 @@
 package com.hasbro.dropmix.preservation;
 
 import android.bluetooth.BluetoothGatt;
-import android.util.Log;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -45,6 +44,7 @@ final class Firmware {
     String version = "";
     private String beforeUpdate = "";
     volatile String customVersion = "";
+    String bundledHash = "";
 
     Firmware(ByteBuffer buffer) {
         map = buffer.duplicate().order(ByteOrder.LITTLE_ENDIAN);
@@ -74,6 +74,8 @@ final class Firmware {
             throw new IOException(e);
         }
         int at = line.indexOf("DG");
+        // Several previews share DG01. This identifies the checked asset only.
+        bundledHash = line.substring(0, 64);
         customVersion = line.substring(at, at + 4);
         return data;
     }
@@ -246,11 +248,11 @@ final class Firmware {
             if (now < discoveryAt) return true;
             if (unityGatt() == discoveryGatt && discoveryGatt.getServices().isEmpty()) {
                 boolean started = discoveryGatt.discoverServices();
-                Log.i("GoldenFirmware", (returning ? "Empty application" : "Empty loader")
+                AppLog.info((returning ? "Empty application" : "Empty loader")
                         + " services. Discovery retry accepted=" + started);
             }
         } catch (RuntimeException disconnected) {
-            Log.w("GoldenFirmware", "Board unavailable during service discovery retry");
+            AppLog.error("Board unavailable during service discovery retry", disconnected);
         }
         return false;
     }

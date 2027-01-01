@@ -502,7 +502,7 @@ public class TestLink implements BoardWriter.Screen {
 
 def compile_client(folder, javac, *extra):
     """Use the production writer and the same Android stubs with either board peer."""
-    sources = [ROOT / "launcher" / name for name in ("BoardWriter.java", "BoardCheck.java", "BoardReport.java")]
+    sources = [ROOT / "launcher" / name for name in ("BoardWriter.java", "BoardCheck.java", "BoardReport.java", "AppLog.java")]
     for key, text in STUBS.items():
         package, _, cls = key.rpartition(".")
         name = folder / (cls + ".java")

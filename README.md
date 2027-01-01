@@ -28,7 +28,7 @@ Original cards and [in-game swaps](#in-game-card-swaps) work on Stock. Custom ad
 - **Maximum Performance** (default) scans original cards and other Mode 3 tags, such as ICODE ILT and ILT-M.
 - **Extended Compatibility** scans Mode 3 first, then NFC-V tags such as SLIX and SLIX2. It checks for mixed stacks in all five slots. Scans can take longer.
 
-Under **Swaps → Firmware → Switch gameplay mode**, tap a mode. **Saved** means Golden remembers your choice. **Active** means the connected board confirmed it.
+Under **Swaps → Firmware → Switch gameplay mode**, tap a mode once and wait for **Active**. **Saved** means Golden remembers your choice. **Active** means the connected board confirmed it.
 
 ## Clone Card
 
@@ -44,8 +44,6 @@ Choose any of the 440 cards in the preview app. The board uses Custom firmware t
 
 **Data verified** means the board read back the expected ID. Successful writing, playback and stacking with replacement tags [have only been demonstrated in simulation](https://github.com/fawzib/DropMix-Golden/wiki/NFC-chip-reference#what-we-tested). See the [illustrated Clone Card guide](https://github.com/fawzib/DropMix-Golden/wiki/Clone-Card) for tag requirements and troubleshooting.
 
-For troubleshooting, turn on **About → Clone Card logging** before opening Clone Card. Logs stay on the device and use up to 10 MB. Turning logging off deletes them immediately.
-
 ## Install and play
 
 **Keep DropMix installed when updating** to preserve your mixes, collection and swaps. Leave the [SD card](https://github.com/fawzib/DropMix-Golden/wiki/Install-and-update#sd-card-storage) inserted if you use one. For a test or personal copy, [check the signer first](https://github.com/fawzib/DropMix-Golden/wiki/Install-and-update#choose-the-right-update).
@@ -55,6 +53,8 @@ For troubleshooting, turn on **About → Clone Card logging** before opening Clo
 3. For physical cards, enable Bluetooth and location, allow location **while using the app** and [connect your board](https://github.com/fawzib/DropMix-Golden/wiki/Board-pairing). Press the **DropMix** button when prompted.
 
 Golden checks for updates at launch. Tap the [download arrow](https://github.com/fawzib/DropMix-Golden/wiki/Install-and-update#update-from-the-game) beside **Swaps**, choose **Update** and confirm in Android.
+
+Before testing, turn on **About → Logging**. Golden records the sequence of app actions and board replies locally, up to 10 MB. Save the logs before turning logging off, which deletes them immediately.
 
 ## In-game card swaps
 

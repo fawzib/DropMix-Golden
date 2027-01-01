@@ -18,7 +18,6 @@ import android.system.Os;
 import android.text.*;
 import android.text.style.ForegroundColorSpan;
 import android.text.style.UnderlineSpan;
-import android.util.Log;
 import android.util.LruCache;
 import android.util.TypedValue;
 import android.view.*;
@@ -35,7 +34,6 @@ import java.util.concurrent.*;
 
 /** Adds About, Swaps and Update to the home screen's top bar. */
 public final class Golden extends Application implements Application.ActivityLifecycleCallbacks {
-    private static final String TAG = "GoldenSwaps";
     private static final int BG = 0xff101323, PANEL = 0xff1e2338, EDGE = 0xff363d55, MUTED = 0xffb2bad3;
     static final int INK = 0xfffafaff, MINT = 0xff56e6d2, GOLD = 0xffffcf73;
     final Updater updates = new Updater(this);
@@ -52,7 +50,6 @@ public final class Golden extends Application implements Application.ActivityLif
     private boolean loadingFirmware;
     private Swaps swaps;
     private SharedPreferences prefs;
-    BoardWriter.CloneLog cloneLog;
     private String saved;
     private final ExecutorService decoder = Executors.newSingleThreadExecutor();
     private final LruCache<String, Bitmap> covers = new LruCache<>(48);
@@ -78,7 +75,8 @@ public final class Golden extends Application implements Application.ActivityLif
             }
         }, media);
         prefs = getSharedPreferences("golden_swaps", MODE_PRIVATE);
-        if (prefs.contains("cloneLogging")) setCloneLogging(prefs.getBoolean("cloneLogging", false));
+        // Keep the original preference so a pending deletion survives the upgrade.
+        if (prefs.contains("cloneLogging")) setLogging(prefs.getBoolean("cloneLogging", false));
         try (InputStream first = getAssets().open(prefix + 243);
              InputStream second = getAssets().open(prefix + 244);
              InputStream level = getAssets().open("bin/Data/level0.split4")) {
@@ -86,7 +84,7 @@ public final class Golden extends Application implements Application.ActivityLif
             try {
                 swaps.restore(prefs.getString("pairs", ""));
             } catch (IllegalArgumentException invalid) {
-                Log.w(TAG, "Ignoring invalid saved pairs", invalid);
+                AppLog.error("Invalid saved swaps", invalid);
                 prefs.edit().remove("pairs").apply();
             }
             saved = swaps.save();
@@ -103,10 +101,10 @@ public final class Golden extends Application implements Application.ActivityLif
             SaveBackup.initialize(shared, swaps);
             swaps.publish(shared);
             Os.setenv("GOLDEN_SCAN_MAP", scanMap.getAbsolutePath(), true);
-            Log.i(TAG, "Loaded " + swaps.cards.size() + " cards, " + swaps.enabledCount()
+            AppLog.info("Loaded " + swaps.cards.size() + " cards, " + swaps.enabledCount()
                     + " enabled of " + swaps.count() + " saved swaps");
         } catch (Exception error) {
-            Log.e(TAG, "Cannot initialize swaps", error);
+            AppLog.error("Cannot initialize swaps", error);
             shared = null;
         }
     }
@@ -149,6 +147,7 @@ public final class Golden extends Application implements Application.ActivityLif
                             storage.request(destination);
                             activity.finishAffinity();
                         } catch (IOException failure) {
+                            AppLog.error("Storage move request failed", failure);
                             Toast.makeText(activity, failure.getMessage(), Toast.LENGTH_LONG).show();
                         }
                     });
@@ -157,20 +156,27 @@ public final class Golden extends Application implements Application.ActivityLif
         storageDialog.setOnDismissListener(d -> { if (storageDialog == d) storageDialog = null; });
     }
 
-    boolean setCloneLogging(boolean enabled) {
+    boolean setLogging(boolean enabled) {
         // Persist opt-out first. A pending false value retries cleanup after a storage failure.
         if (!enabled) prefs.edit().putBoolean("cloneLogging", false).apply();
-        if (cloneLog == null) {
-            File directory = getExternalFilesDir(null);
-            if (directory == null || !directory.isDirectory()) return false;
-            cloneLog = new BoardWriter.CloneLog(directory, decoder);
+        AppLog log = AppLog.session;
+        if (log == null) {
+            try {
+                File directory = getExternalFilesDir(null);
+                if (directory == null || !directory.isDirectory()) return false;
+                log = new AppLog(directory, decoder);
+            } catch (SecurityException unavailable) {
+                return false;
+            }
         }
         if (enabled) {
+            if (AppLog.session == null) log.start();
             prefs.edit().putBoolean("cloneLogging", true).apply();
+            log.record("Golden " + BuildConfig.RELEASE_TAG + " Android API " + Build.VERSION.SDK_INT
+                    + " savedExtended=" + prefs.getBoolean("extendedNfc", false));
             return true;
         }
-        boolean cleared = cloneLog.clear();
-        cloneLog = null;
+        boolean cleared = log.clear();
         if (cleared) prefs.edit().remove("cloneLogging").apply();
         return cleared;
     }
@@ -214,8 +220,10 @@ public final class Golden extends Application implements Application.ActivityLif
         String status;
         try {
             apply(SaveBackup.load(file, swaps));
+            AppLog.info("Restore complete");
             status = "Restored your mixes, collection and swaps.";
         } catch (IOException | RuntimeException failure) {
+            AppLog.error("Restore failed, recovering previous data", failure);
             apply(SaveBackup.load(previous(), swaps));
             status = "Restore failed. Your previous data was recovered.";
         }
@@ -226,6 +234,7 @@ public final class Golden extends Application implements Application.ActivityLif
 
     public void onActivityResumed(Activity a) {
         if (!a.getClass().getName().equals("com.harmonixmusic.dropmix.DropmixActivity")) return;
+        AppLog.info("Game resumed");
         foreground = a;
         if (cards != null && cards.external && !cards.sd.equals(CardStorage.removable(this))) lostCard = true;
         if (lostCard || needsSetup) showStorage(a);
@@ -255,12 +264,16 @@ public final class Golden extends Application implements Application.ActivityLif
                 if (storage.readyForResume(plan)) useCards(plan, false);
                 else needsSetup = true;
             } catch (IOException unavailable) {
+                AppLog.error("Storage unavailable", unavailable);
                 needsSetup = true;
             }
         }
     }
     public void onActivityPaused(Activity a) {
-        if (foreground == a) foreground = null;
+        if (foreground == a) {
+            AppLog.info("Game paused");
+            foreground = null;
+        }
         if (menu != null && menu.a == a) {
             if (menu.boardPanel != null) menu.boardPanel.close();
             if (menu.firmwarePanel != null) menu.firmwarePanel.pause();
@@ -349,7 +362,7 @@ public final class Golden extends Application implements Application.ActivityLif
                         if (name.equals(request)) setImageBitmap(image);
                     });
                 } catch (IOException | RuntimeException error) {
-                    Log.w(TAG, "Cannot read preview for " + name, error);
+                    AppLog.error("Cannot read card preview", error);
                 }
             });
         }
@@ -735,9 +748,12 @@ public final class Golden extends Application implements Application.ActivityLif
         String modeStatus = extended ? "Waiting for a connected board." : "Mode 3 only by default.";
         BluetoothGatt modeLink;
         BoardWriter modeClient;
+        BoardWriter.Cleanup panelExit;
         final Runnable checkPlayback = this::applyPlayback;
 
         void savePlayback(boolean value) {
+            AppLog.info("Tap playback source=" + (boardPanel == null ? "Firmware" : "Clone Card")
+                    + " extended=" + value + " previous=" + extended);
             extended = value;
             prefs.edit().putBoolean("extendedNfc", value).apply();
             resetMode = !value;
@@ -746,6 +762,7 @@ public final class Golden extends Application implements Application.ActivityLif
         }
 
         void schedulePlayback() {
+            AppLog.info("Playback scheduled extended=" + extended);
             modeConfirmed = false;
             modeLink = null;
             modeStatus = "Saved. Waiting for a connected board.";
@@ -757,6 +774,7 @@ public final class Golden extends Application implements Application.ActivityLif
         void stopPlaybackCheck() {
             main.removeCallbacks(checkPlayback);
             if (modeClient != null) {
+                modeClient.trace("Cancel playback check");
                 modeClient.close();
                 modeClient = null;
                 modeLink = null;
@@ -765,13 +783,26 @@ public final class Golden extends Application implements Application.ActivityLif
 
         void applyPlayback() {
             main.removeCallbacks(checkPlayback);
-            if (foreground != a || (!extended && !resetMode)) return;
+            if (foreground != a || (!extended && !resetMode && panelExit == null)) return;
             main.postDelayed(checkPlayback, 2000);
             // The writer has closed before it reports a verified NFC-V result.
             if ((boardPanel != null && !boardPanel.playbackResult()) || firmware.active() || modeClient != null) return;
+            // Resume can run before the panel's last Bluetooth callback.
+            if (panelExit != null && !panelExit.released) return;
             BluetoothGatt link = Firmware.unityGatt();
+            if (panelExit != null) {
+                if (panelExit.token < 0 || link == null || !panelExit.current(link.getDevice())) {
+                    panelExit = null;
+                    if (!extended && !resetMode) return;
+                } else if (!panelExit.checked) {
+                    // Keep an existing confirmation on a clean exit. Check a lost exit once.
+                    panelExit.checked = true;
+                    modeLink = null;
+                }
+            }
             if (link == null || link.getService(BoardCheck.GAME) == null) {
                 boolean changed = modeLink != null;
+                if (changed) AppLog.info("Board disconnected");
                 modeLink = null;
                 modeConfirmed = false;
                 modeStatus = "Saved. Waiting for a connected board.";
@@ -796,9 +827,11 @@ public final class Golden extends Application implements Application.ActivityLif
                     modeStatus = "Setting unconfirmed. Reconnect the board and retry with the bundled custom firmware.";
                     if (boardPanel == null) Toast.makeText(a, modeStatus, Toast.LENGTH_LONG).show();
                 }
+                AppLog.info("Playback extended=" + extended + " " + modeStatus);
                 if (boardPanel != null) boardPanel.showPlayback();
             });
             if (boardPanel != null) boardPanel.showPlayback();
+            modeClient.cleanup = panelExit;
             modeClient.configure(a, link.getDevice(), extended);
         }
 
@@ -966,7 +999,10 @@ public final class Golden extends Application implements Application.ActivityLif
                 shared.put(Swaps.STORAGE_REQUEST, (byte) 0);
                 if (storageDialog == null && foreground == a) showStorage(a);
             }
-            header.setVisibility(onHome() ? View.VISIBLE : View.GONE);
+            int visibility = onHome() ? View.VISIBLE : View.GONE;
+            if (header.getVisibility() != visibility)
+                AppLog.info(visibility == View.VISIBLE ? "Home shown" : "Home hidden");
+            header.setVisibility(visibility);
             header.postOnAnimation(checkHeader);
         }
 
@@ -1058,9 +1094,11 @@ public final class Golden extends Application implements Application.ActivityLif
                 @Override protected void onStart() {
                     super.onStart();
                     shared.put(Firmware.OVERLAY, (byte) 1);
+                    AppLog.info("Swaps opened");
                 }
                 @Override protected void onStop() {
                     shared.put(Firmware.OVERLAY, (byte) 0);
+                    AppLog.info("Swaps closed");
                     super.onStop();
                 }
                 @Override public void onBackPressed() {
@@ -1189,7 +1227,7 @@ public final class Golden extends Application implements Application.ActivityLif
                      InputStream manifest = getAssets().open(Firmware.MANIFEST)) {
                     checked = firmware.readCustom(in, manifest);
                 } catch (IOException error) {
-                    Log.w(TAG, "Custom firmware unavailable", error);
+                    AppLog.error("Custom firmware unavailable", error);
                 }
                 byte[] bytes = checked;
                 main.post(() -> {
@@ -1211,6 +1249,7 @@ public final class Golden extends Application implements Application.ActivityLif
         }
 
         final class FirmwarePanel extends ScrollView implements Runnable {
+            boolean loggedImage;
             final LinearLayout body = box(false);
             final TextView percent = label("", 17, MINT, true);
             final ProgressBar bar = new ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal);
@@ -1244,11 +1283,13 @@ public final class Golden extends Application implements Application.ActivityLif
             }
 
             void resume() {
+                AppLog.info("Firmware panel resumed");
                 firmware.listen(true, SystemClock.elapsedRealtime());
                 run();
             }
 
             void pause() {
+                AppLog.info("Firmware panel paused");
                 main.removeCallbacks(this);
                 // Keep receiving the result across Activity recreation. Closing an
                 // idle screen or a prompt must instead revoke any pending consent.
@@ -1259,7 +1300,14 @@ public final class Golden extends Application implements Application.ActivityLif
 
             void send(int command) {
                 if (modeClient != null && (command == Firmware.CUSTOM || command == Firmware.STOCK)) return;
-                if (foreground == a && firmwarePanel == this && firmware.request(command)) run();
+                if (foreground == a && firmwarePanel == this) {
+                    boolean queued = firmware.request(command);
+                    AppLog.info("Firmware request=" + (command == Firmware.CUSTOM ? "custom" : command == Firmware.STOCK
+                            ? "stock" : command == Firmware.ACCEPT ? "continue" : command == Firmware.CONFIRM
+                            ? "confirm" : command == Firmware.CANCEL ? "cancel" : "reset")
+                            + " queued=" + queued + " target=" + firmware.selected);
+                    if (queued) run();
+                }
             }
 
             public void run() {
@@ -1282,6 +1330,14 @@ public final class Golden extends Application implements Application.ActivityLif
                         "/" + f.recovery + "/" + extended + "/" + modeStatus + "/" + (modeClient != null);
                 if (!key.equals(previous)) {
                     previous = key;
+                    AppLog.info("Firmware phase=" + f.phase + " state=" + f.state + " ready=" + f.ready()
+                            + " acknowledged=" + f.acknowledged + " stale=" + f.stale + " sent=" + f.sent + "/" + f.total
+                            + " reported=" + (f.recognized() && !f.stale && !f.wrongPeer ? f.revision() : "unknown")
+                            + " pending=" + f.pending + " waiting=" + f.waiting + " wrongPeer=" + f.wrongPeer);
+                    if (f.customReady && !loggedImage && AppLog.session != null) {
+                        AppLog.info("Bundled " + f.customVersion + " sha256=" + f.bundledHash);
+                        loggedImage = true;
+                    }
                     render(f);
                 }
                 if (f.state == 14 && f.total > 0) {
@@ -1684,7 +1740,7 @@ public final class Golden extends Application implements Application.ActivityLif
                         panel.addView(bar, -1, dp(20));
                     }
                 } else {
-                    Log.i("GoldenFirmware", "Update result phase=" + f.phase + " acknowledged=" + f.acknowledged
+                    AppLog.info("Firmware result phase=" + f.phase + " acknowledged=" + f.acknowledged
                             + " running=" + (f.recognized() && !f.stale && !f.wrongPeer ? f.revision() : "unknown"));
                     if (confirmed) {
                         GradientDrawable glow = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
@@ -2486,7 +2542,7 @@ public final class Golden extends Application implements Application.ActivityLif
 
             BoardPanel(Swaps.Card card) {
                 this.card = card;
-                boardWriter = new BoardWriter(card.cti, this, cloneLog);
+                boardWriter = new BoardWriter(card.cti, this);
                 FrameLayout root = new FrameLayout(a);
                 page = sheet(root, new Dialog(a, android.R.style.Theme_Material_NoActionBar_Fullscreen) {
                     @Override public void dismiss() {
@@ -2553,14 +2609,14 @@ public final class Golden extends Application implements Application.ActivityLif
                 }, -1, -1);
                 page.setOnCancelListener(d -> stopBoardSession());
                 page.setOnDismissListener(d -> {
-                    if (cloneLog != null) cloneLog.record("close phase=" + phase);
+                    boardWriter.trace("Clone Card closed phase=" + phase);
                     stopBoardSession();
                     if (phase == BoardWriter.Step.WRITE || phase == BoardWriter.Step.VERIFY)
                         Toast.makeText(a, "Verification was not confirmed. Check the card before reuse.", Toast.LENGTH_LONG).show();
                     if (boardPanel == this) {
                         boardPanel = null;
                         if (extended && !playbackResult()) schedulePlayback();
-                        else if (resetMode) main.postDelayed(checkPlayback, 1100);
+                        else if (resetMode || panelExit != null) main.postDelayed(checkPlayback, 1100);
                     }
                 });
             }
@@ -2589,7 +2645,8 @@ public final class Golden extends Application implements Application.ActivityLif
                         + "/" + boardWriter.modelCode + "/" + boardWriter.epcHex;
                 if (next == phase && text.equals(note) && old == previous && report.equals(lastReport)) return;
                 lastReport = report;
-                if (cloneLog != null) cloneLog.record("phase=" + next + " scan=" + boardWriter.scanState);
+                boardWriter.trace("Clone Card phase=" + next + " scan=" + boardWriter.scanState
+                        + " family=" + boardWriter.profile + " emptyScans=" + emptyScans);
                 phase = next;
                 note = text;
                 old = previous;
@@ -2924,7 +2981,10 @@ public final class Golden extends Application implements Application.ActivityLif
                         if (boardPanel != this || !page.isShowing()) return;
                         if (retry && phase == BoardWriter.Step.RETRY) boardWriter.retry();
                         else if (ask && phase == BoardWriter.Step.CONFIRM) boardWriter.confirmOverwrite();
-                        else if (start && phase == BoardWriter.Step.READY) boardWriter.review();
+                        else if (start && phase == BoardWriter.Step.READY) {
+                            boardWriter.trace("Review write");
+                            boardWriter.review();
+                        }
                     });
                     go.setTextColor(BG);
                     go.setBackground(shape(color, 10));
@@ -3020,7 +3080,15 @@ public final class Golden extends Application implements Application.ActivityLif
                 if (boardPanel != null || foreground != a) return;
                 stopPlaybackCheck();
                 boardPanel = new BoardPanel(card);
+                boardPanel.boardWriter.trace("Tap Clone Card extended=" + extended + " confirmed=" + modeConfirmed);
                 boardPanel.page.show();
+                BluetoothGatt game = Firmware.unityGatt();
+                panelExit = game == null ? null : new BoardWriter.Cleanup() {
+                    @Override boolean current(android.bluetooth.BluetoothDevice device) {
+                        return panelExit == this && Firmware.unityGatt() == game && device.equals(game.getDevice());
+                    }
+                };
+                boardPanel.boardWriter.cleanup = panelExit;
                 boardPanel.boardWriter.detect(a);
             });
             grow(options, write, 1);
@@ -3392,9 +3460,11 @@ public final class Golden extends Application implements Application.ActivityLif
             String changed = swaps.save();
             if (prefs.edit().putString("pairs", changed).commit()) {
                 saved = changed;
+                AppLog.info("Swaps saved count=" + swaps.count());
                 swaps.publish(shared);
                 updateHandle();
             } else {
+                AppLog.info("ERROR saving swaps");
                 swaps.restore(saved);
                 prefs.edit().putString("pairs", saved).apply();
                 Toast.makeText(a, "Could not save swaps. Check device storage.", Toast.LENGTH_LONG).show();

@@ -19,6 +19,7 @@
 !/launcher/Library.java
 !/launcher/CardStorage.java
 !/launcher/Golden.java
+!/launcher/AppLog.java
 !/launcher/Firmware.java
 !/tools/firmware_menu.c
 !/tools/firmware_menu.py

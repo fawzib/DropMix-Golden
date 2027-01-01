@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.os.Bundle;
 import android.os.SystemClock;
-import android.util.Log;
 import android.util.TypedValue;
 import android.content.Intent;
 import android.content.res.ColorStateList;
@@ -17,7 +16,6 @@ import java.util.concurrent.ExecutorService;
 import static com.hasbro.dropmix.preservation.Library.PACK;
 
 public final class Prepare extends Activity implements Library.Listener, CardStorage.Volumes {
-    private static final String TAG="DropMixSetup";
     private static final ExecutorService QUEUE=Executors.newSingleThreadExecutor();
     private TextView title, subtitle;
     private Button retry, alternative;
@@ -111,7 +109,7 @@ public final class Prepare extends Activity implements Library.Listener, CardSto
             try {
                 if(install())runOnUiThread(this::ready);
             } catch(Exception e){
-                Log.e(TAG,"Setup did not finish",e);
+                AppLog.error("Setup did not finish",e);
                 runOnUiThread(() -> paused(e));
             }
         });
@@ -189,8 +187,8 @@ public final class Prepare extends Activity implements Library.Listener, CardSto
             bar.setProgress(progress);
         });
     }
-    @Override public void cleaned(int count){Log.i(TAG,"Removed "+count+" verified duplicates");}
-    @Override public void cleanupFailed(Exception error){Log.w(TAG,"Deferred duplicate cleanup",error);}
+    @Override public void cleaned(int count){AppLog.info("Removed "+count+" verified duplicates");}
+    @Override public void cleanupFailed(Exception error){AppLog.error("Deferred duplicate cleanup",error);}
     @Override public void progress(final long pos, final int n, final boolean writing){
         long now=SystemClock.uptimeMillis();
         if(now-tick<150 && pos<PACK)return;
@@ -211,7 +209,7 @@ public final class Prepare extends Activity implements Library.Listener, CardSto
             if(restored<0)return false;
             ((Golden) getApplication()).restorePending();
             String result=reused?"Reused verified library":"Checked "+Library.FILES+" files, restored "+restored+" from the APK";
-            Log.i(TAG,result+" in "+(SystemClock.elapsedRealtime()-start)+" ms");
+            AppLog.info("Setup "+result+" in "+(SystemClock.elapsedRealtime()-start)+" ms");
             return true;
         }
     }
@@ -231,7 +229,7 @@ public final class Prepare extends Activity implements Library.Listener, CardSto
                     public void progress(long pos,int index,boolean writing){}
                 });
             } catch(IOException | SecurityException failure){
-                Log.w(TAG,"Deferred background library check",failure);
+                AppLog.error("Deferred background library check",failure);
             } finally {
                 android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DEFAULT);
             }

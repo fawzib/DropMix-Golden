@@ -144,7 +144,6 @@ void unpack_record(word *data, word length)
         if (i) data[i++] = low;
         data[i++] = high;
     } while (i < length + 1);
-    high_byte = high;
     byte_index = i;
     rx_index = n;
 }
@@ -399,13 +398,8 @@ void rotate_step(void)
 
 void toggle_ends(void)
 {
-    if (!alternate_end) {
-        status_update(light_number(&alternate_end), 0x00f);
-        alternate_end = 9;
-    } else {
-        status_update(light_number(&alternate_end), 0x00f);
-        alternate_end = 0;
-    }
+    status_update(light_number(&alternate_end), 0x00f);
+    alternate_end = alternate_end ? 0 : 9;
 }
 
 void enable_pwm(word enabled)
@@ -622,9 +616,11 @@ enum { BUSY = 1, REVIEW, ARMED, AUTHORIZED, WRITTEN, NO_TAG, BAD_READ, CHANGED, 
        UNSUPPORTED = 13, MULTIPLE, READBACK, MODEL_UNREAD, WRITE_STOPPED };
 #define CENTER scan_buffer.slots[2]
 #define PANEL 0x104
-/* unpack_record now keeps the low byte local. No other PR03 routine
- * uses its former scratch word. A fault must never enable NFC-V. */
+/* unpack_record keeps both bytes local. No other PR03 routine uses
+ * these scratch words. Keep the one-read mode reply separate from the
+ * latest game opcode, reader recovery, card buffers and button reads. */
 #define scan_mode low_byte
+#define mode_ack high_byte
 enum { EXTENDED = 1, RADIO_FAULT = 2 };
 #define SESSION (scan_context.options[0] == 0xd702)
 #define status_code CENTER[RESPONSE+1]
@@ -673,6 +669,7 @@ void open_game(word *cid, word flags)
     /* Golden reapplies the preference on reconnect. Keep a pending
      * register check until it passes, even across reader_start. */
     scan_mode &= RADIO_FAULT;
+    mode_ack = 0;
     scan_context.options[0] = 0;
     connection = *cid;
     result_code = 0;
@@ -717,49 +714,47 @@ void get_button(Access *event)
 
 void get_command(Access *event)
 {
-    word *response = &opcode;
+    word cid = event->connection;
+    word *response = &reply_byte;
     word size = 1;
     if (SESSION) {
         response = CENTER+RESPONSE;
         size = native_probe && family >= 2 ? 19 : 9;
+    } else {
+        /* PR03 echoes the latest command after the single pending reply. */
+        reply_byte = mode_ack ? mode_ack : opcode;
+        mode_ack = 0;
     }
-    rom_GattAccessRsp(event->connection, 0x1f, 0, size, response);
+    rom_GattAccessRsp(cid, 0x1f, 0, size, response);
 }
 
-/* PR03 uses the same flag and response handle for these two queries. */
+/* PR03 uses the same flag and response handle for the first two queries.
+ * open_game, restore_subscriptions and GAME writes set each flag to 0 or 1.
+ * Shift it into the indication bit to make room for the one-read reply. */
 word get_report_cccd(Access *event)
 {
-    cccd[0] = 0;
+    word cid = event->connection;
+    cccd[0] = report_enabled << 1;
     cccd[1] = 0;
-    if (report_enabled == 1)
-        cccd[0] = 2;
-    else
-        cccd[0] = 0;
-    rom_GattAccessRsp(event->connection, 0x22, 0, 2, cccd);
+    rom_GattAccessRsp(cid, 0x22, 0, 2, cccd);
     return 1;
 }
 
 word get_status_cccd(Access *event)
 {
-    cccd[0] = 0;
+    word cid = event->connection;
+    cccd[0] = report_enabled << 1;
     cccd[1] = 0;
-    if (report_enabled == 1)
-        cccd[0] = 2;
-    else
-        cccd[0] = 0;
-    rom_GattAccessRsp(event->connection, 0x22, 0, 2, cccd);
+    rom_GattAccessRsp(cid, 0x22, 0, 2, cccd);
     return 1;
 }
 
 word get_button_cccd(Access *event)
 {
-    cccd[0] = 0;
+    word cid = event->connection;
+    cccd[0] = button_enabled << 1;
     cccd[1] = 0;
-    if (button_enabled == 1)
-        cccd[0] = 2;
-    else
-        cccd[0] = 0;
-    rom_GattAccessRsp(event->connection, 0x28, 0, 2, cccd);
+    rom_GattAccessRsp(cid, 0x28, 0, 2, cccd);
     return 1;
 }
 
@@ -936,7 +931,8 @@ word custom_wait(void)
         if (tx[0] & 18) return 1;
         if (send_size == V_WRITE_SIZE && (!read_reg(0x0e, &reg) || !(reg & 16))) return 0;
     }
-    write_step = (tx[0] & 8) ? NO_REPLY : NO_TX;
+    /* TxIRQ alone can mean silence. RxIRQ without completion is ambiguous. */
+    write_step = (tx[0] & 12) == 8 ? NO_REPLY : NO_TX;
     return 0;
 }
 
@@ -1307,9 +1303,10 @@ word custom_begin(register word *b, register word *p)
 word custom_action(word *b);
 word custom_action(register word *b)
 {
+    word i;
     if (!SESSION) return 0;
-    if (b[4] != CENTER[RESPONSE+4] || b[5] != CENTER[RESPONSE+5] ||
-        b[6] != CENTER[RESPONSE+6] || b[7] != CENTER[RESPONSE+7]) return 0;
+    for (i = 4; i < 8; i++)
+        if (b[i] != CENTER[RESPONSE+i]) return 0;
     if (b[1] == CANCEL) {
         scan_context.options[0] = 0;
         return 0;
@@ -1318,11 +1315,16 @@ word custom_action(register word *b)
         /* Only explicit approval for this reviewed print can skip ARM. */
         if (b[1] == APPROVE && native_probe && b[2] == CENTER[TARGET] &&
             b[3] == CENTER[TARGET+1]) status_code = AUTHORIZED;
-        if (b[1] == ARM && !dual_probe) status_code = ARMED;
+        else if (b[1] == ARM && !dual_probe) status_code = ARMED;
         return 0;
     }
-    if (b[1] != COMMIT || scan_timer_id) return 0;
-    if (status_code != AUTHORIZED && status_code != READBACK) return 0;
+    if (b[1] != COMMIT || (status_code != AUTHORIZED && status_code != READBACK)) return 0;
+    /* Gameplay owns the timer. End this approval instead of echoing
+     * AUTHORIZED or READBACK to a client expecting the final result. */
+    if (scan_timer_id) {
+        scan_context.options[0] = 0;
+        return 0;
+    }
     CENTER[REQUEST+2] = status_code; /* Save the COMMIT phase before incoming sets BUSY. */
     /* Zero in place of the already approved nonzero print requests
      * diagnostics. A3 ignores this request scratch word. */
@@ -1339,17 +1341,21 @@ void incoming(Access *event)
         game_parse(b, length);
         return;
     }
+    /* A new D8 supersedes any unread reply, even if malformed or busy.
+     * A1-A6 above still schedule the normal game work immediately. */
+    mode_ack = 0;
     if (length != 8) return;
-    /* One connection only. Echo a distinct acknowledgement on GAME
-     * command reads. Old DG builds echo D8 or a stale writer reply. */
     if ((b[1] | 1) == 9 && !SESSION) {
         /* A mode selection cannot bypass a pending radio check. */
         scan_mode = (scan_mode & RADIO_FAULT) | (b[1] & EXTENDED);
-        opcode = 0xb0 + b[1];
+        mode_ack = 0xb0 + b[1];
         return;
     }
     if (b[1] == PROBE || (b[1] | 2) == DUAL) {
         if (!custom_begin(b, CENTER)) {
+            /* The app discarded its old token on refresh. Retire that
+             * review, preserving a queued panel operation and A6 data. */
+            if (SESSION && !(scan_timer_id && last_command == 0xd8)) scan_context.options[0] = 0;
             /* D8 would advertise a legacy writer to the new app. */
             opcode = 0;
             return;
@@ -1362,16 +1368,6 @@ void incoming(Access *event)
     CENTER[OLD_CMD] = scan_context.command;
     last_command = opcode;
     game_parse(CENTER+REQUEST, 8);
-}
-
-word custom_press(word press);
-word custom_press(word press)
-{
-    if (press == 1 && status_code == ARMED) {
-        status_code = AUTHORIZED;
-        return 1;
-    }
-    return 0;
 }
 
 void align_bits(word *data, word size)
@@ -1427,11 +1423,11 @@ word inventory_round(word slots)
     fifo[1] = slots == 0 ? 0 : slots <= 32 ? 2 : 3;
     fifo[2] = slots & (32 | 128) ? 128 : 0;
     fifo[2] |= (check_bits(fifo, 17) & 31) << 2;
-    write_reg(5, &fifo[0]);
-    write_reg(5, &fifo[1]);
-    write_reg(5, &fifo[2]);
+    /* Never launch a truncated poll. A failed launch cannot establish
+     * an empty field, even if three unconsumed FIFO bytes look like a reply. */
+    if (!write_reg(5, fifo) || !write_reg(5, fifo+1) || !write_reg(5, fifo+2)) return 2;
     fifo[0] = 7;
-    write_reg(0, &fifo[0]);
+    if (!write_reg(0, fifo)) return 2;
     return wait_pin(200);
 }
 
@@ -1475,33 +1471,27 @@ word custom_restore(void)
     return scan_buffer.status[2];
 }
 
-/* NXP ILT / ILT-M. Ignore only the four subversion bits (model bits 10..7). */
-word custom_model(word *tid);
-word custom_model(register word *tid)
-{
-    if (tid[0] == 0xe2 && !tid[1] && (tid[2] & 0xf8) == 0x68 && (tid[3] & 0x7e) == 2)
-        return (tid[3] & 1)+3;
-    return 2;
-}
-
-
 /* Report the public model and at most four EPC bytes, before the serial.
  * On short records the FIFO may contain CRC bytes after the declared EPC. */
 void custom_public(word *p);
 void custom_public(register word *p)
 {
     word i;
-    word n = (fifo[0] >> 2) & 62;
+    word n = (p[EPC-TYPE] >> 2) & 62;
     word valid = p[REQUEST+4-TYPE];
     /* Keep the print independent of chip support. */
     *p = 2;
-    p[1] = fifo[0];
-    p[2] = fifo[1];
-    if (fifo[0] == 0x28) {
-        p[RESPONSE+2-TYPE] = fifo[4];
-        p[RESPONSE+3-TYPE] = fifo[5];
+    p[1] = p[EPC-TYPE];
+    p[2] = p[EPC-TYPE+1];
+    if (p[EPC-TYPE] == 0x28) {
+        p[RESPONSE+2-TYPE] = p[EPC-TYPE+4];
+        p[RESPONSE+3-TYPE] = p[EPC-TYPE+5];
     }
+    /* NXP ILT / ILT-M. Ignore only model subversion bits 10..7. */
     if (p[TID-TYPE] != 0xe2) valid = 0;
+    else if (valid && !p[TID-TYPE+1] && (p[TID-TYPE+2] & 0xf8) == 0x68 &&
+             (p[TID-TYPE+3] & 0x7e) == 2)
+        *p = 3 + (p[TID-TYPE+3] & 1);
     for (i = 0; i < 4; ++i, ++p) {
         p[3] = valid ? p[TID-TYPE] : 0;
         p[7] = i < n ? p[EPC+2-TYPE] : 0;
@@ -1605,7 +1595,6 @@ word custom_native(word details)
     if (CENTER[REQUEST+2] == PROBE) {
         custom_public(CENTER+TYPE);
         if (!CENTER[REQUEST+4]) goto unread;
-        family = custom_model(CENTER+TID);
         if (family < 3) return UNSUPPORTED;
         custom_copy(CENTER+ORIGINAL, CENTER+TID, 24);
         return REVIEW;
@@ -1636,7 +1625,9 @@ word scan_slot(word *mask, word *count, word *data, word *options, word detailed
     if ((scan_mode & RADIO_FAULT) && fill_buffer[0] != 0xffff) custom_mode(7);
     if (selected == PANEL && !custom_ready()) goto finish;
     clear_irq();
-    if (!inventory_round(0) && irq != 1 && !(*read_reg_0d() & 128) && !reader_error_flag()) {
+    result = inventory_round(0);
+    /* clear_irq and wait_pin leave this GPIO sample at zero or one. */
+    if (!result && !irq && !(*read_reg_0d() & 128) && !reader_error_flag()) {
         if (selected == PANEL) {
             custom_scan();
             goto finish;
@@ -1646,7 +1637,11 @@ word scan_slot(word *mask, word *count, word *data, word *options, word detailed
         result = NO_CARDS;
         goto complete;
     }
-    if (selected == PANEL) goto reply;
+    if (selected == PANEL) {
+        if (result == 2) goto finish;
+        goto reply;
+    }
+    result = 0;
     inventory.retries = 0;
     inventory.count = 0;
     inventory.collision = 0;
@@ -1751,7 +1746,6 @@ void AppProcessSystemEvent(word event, PinEvent *pins)
 {
     word press;
     event_pending = 0;
-    press = 0;
     if (event == 2) {
         switch (game_state) {
         case 1:
@@ -1767,10 +1761,13 @@ void AppProcessSystemEvent(word event, PinEvent *pins)
         case 4:
             press = classify_press(pins, 0);
             if (press != 3) {
-                if (SESSION && custom_press(press)) return;
-                if (press == 1)
+                if (press == 1) {
+                    if (SESSION && status_code == ARMED) {
+                        status_code = AUTHORIZED;
+                        return;
+                    }
                     game_button = 1;
-                else
+                } else
                     game_button = 0;
                 queue_button(&press);
             }
@@ -1973,7 +1970,14 @@ void schedule_scan(word delay, word enable)
     /* A queued panel timer belongs to the game if a game command arrives first. */
     if (enable == 1) {
         word command = last_command;
-        if (command == 0xd8 && scan_timer_id) return;
+        if (command == 0xd8 && scan_timer_id) {
+            /* A1-A6 just took the panel timer. Retire the displaced
+             * operation before it can report BUSY forever. A6 has already
+             * replaced the marker with its target. A2 leaves the old mask. */
+            if (scan_context.mask == PANEL) scan_context.mask = CENTER[OLD_MASK];
+            if (SESSION) scan_context.options[0] = 0;
+            return;
+        }
         register unsigned long duration = delay;
         register void (*callback)(word) = scan_timer;
         scan_timer_id = rom_TimerCreate(duration, 1, callback);
@@ -2301,14 +2305,21 @@ word make_packet(register word *prefix)
 
 word begin_report(word *out, word size, word command)
 {
-    reset_report();
+    /* Reset the cursor and byte count exactly once. Leave segments intact. */
+    report.state = 0x802;
+    report.current = 0;
+    report.sent = 0;
     if (size && command != 0xa0) {
         report.command = command;
         report.result = out;
         report.total = size;
         report.phase = START;
-    } else
+    } else {
+        report.result = 0;
+        report.total = 0;
+        report.command = 0xa0;
         report.phase = INVALID;
+    }
     return report.phase;
 }
 
@@ -2474,6 +2485,21 @@ word reader_error_flag(void)
 }
 
 #include "game.h"
+
+/* Also used by command 61. Clear only the five segment pairs. */
+void prepare_report(void)
+{
+    Segment *part = report.part;
+    report.state = 0x803;
+    report.sent = 0;
+    report.total = 0;
+    report.command = 0xa0;
+    report.phase = 1;
+    do {
+        part->data = 0;
+        part->length = 0;
+    } while (++part != report.part + 5);
+}
 
 /* Keep the entry called by the fixed report_prints switch. copy_packet
  * now reads the IDs directly so a second request sees the same cards. */

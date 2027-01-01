@@ -6,7 +6,6 @@ import android.net.Uri;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
-import android.text.style.RelativeSizeSpan;
 import android.text.style.StyleSpan;
 import android.util.TypedValue;
 import android.view.*;
@@ -101,23 +100,19 @@ final class About extends FrameLayout {
 
         Golden app = (Golden) context.getApplicationContext();
         Switch logging = new Switch(context);
-        String titleText = "Clone Card logging · 10 MB";
-        SpannableString caption = new SpannableString(titleText + "\nTurning off deletes all Clone Card logs.");
-        caption.setSpan(new RelativeSizeSpan(.78f), titleText.length(), caption.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        caption.setSpan(new ForegroundColorSpan(MUTED), titleText.length(), caption.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        logging.setSingleLine(false);
-        logging.setText(caption);
+        logging.setText("Logging");
+        logging.setTypeface(MEDIUM);
         logging.setTextColor(INK);
         logging.setTextSize(TypedValue.COMPLEX_UNIT_PX, 28);
         logging.setGravity(Gravity.CENTER_VERTICAL);
         logging.setShowText(false);
-        logging.setChecked(app.cloneLog != null);
+        logging.setChecked(AppLog.session != null);
         logging.setOnCheckedChangeListener((button, on) -> {
-            boolean ok = app.setCloneLogging(on);
-            if (!ok) button.setChecked(false);
-            Toast.makeText(context, ok ? (on ? "Clone Card logging enabled." : "Clone Card logs deleted.")
-                    : on ? "Log storage unavailable." : "Logging stopped. Could not delete all logs.",
-                    Toast.LENGTH_LONG).show();
+            if (!app.setLogging(on)) {
+                button.setChecked(false);
+                Toast.makeText(context, on ? "Log storage unavailable." : "Could not delete all logs.",
+                        Toast.LENGTH_LONG).show();
+            }
         });
         place(logging, 0, top, 605, 84);
     }

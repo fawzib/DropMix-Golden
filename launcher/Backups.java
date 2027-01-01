@@ -112,6 +112,7 @@ public final class Backups extends Activity {
         try {
             startActivityForResult(intent, request);
         } catch (ActivityNotFoundException | SecurityException e) {
+            AppLog.error("Backup file picker unavailable", e);
             status.setText("Android’s file picker is unavailable.");
         }
     }
@@ -130,6 +131,7 @@ public final class Backups extends Activity {
                 if (output == null) throw new IOException();
                 save.write(new BufferedOutputStream(output));
             }
+            AppLog.info("Backup saved");
             done("Backup saved. Keep this file somewhere safe.");
         });
         if (request == IMPORT) run("Checking backup…", () -> {
@@ -146,10 +148,12 @@ public final class Backups extends Activity {
 
     private void run(String message, Task task) {
         busy = true;
+        AppLog.info("Backup " + message);
         status.setText(message);
         WORK.execute(() -> {
             try { task.execute(); }
             catch (IOException | RuntimeException error) {
+                AppLog.error("Backup operation failed", error);
                 done("Couldn’t complete this operation. Check the file and free space. Your current saves are unchanged.");
             }
         });
